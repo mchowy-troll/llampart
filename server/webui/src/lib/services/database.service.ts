@@ -13,7 +13,12 @@ import {
 } from '$lib/services/interactive-forms';
 import type { FormValues, InteractiveForm } from '$lib/types/interactive-forms';
 import { LEGACY_MIGRATION_DONE_KEY, type LegacyMessagePlanner } from '$lib/types/legacy-migration';
-import type { DatabaseMessageExtra, McpServerOverride } from '$lib/types/database';
+import type {
+	CommittedMessageBranch,
+	ConversationBranchSelection,
+	DatabaseMessageExtra,
+	McpServerOverride
+} from '$lib/types/database';
 import { AttachmentType } from '$lib/enums/attachment';
 import type {
 	AgenticMessageIdentity,
@@ -280,6 +285,43 @@ export class DatabaseService {
 		return await db.transaction('rw', [db.conversations, db.messages], operation);
 	}
 
+	/** Operation-owned graph write. Unlike explicit branch creation, extending a
+	 * generation must not select it over a later user choice. CAS and the live
+	 * selection lease are checked inside the same transaction as the graph write.
+	 * A failed CAS preserves the message, parent edge and timestamp, not selection.
+	 */
+	static async createOperationMessageBranch(
+		message: Omit<DatabaseMessage, 'id'>,
+		parentId: string,
+		selection: ConversationBranchSelection
+	): Promise<CommittedMessageBranch> {
+		if (selection.conversationId !== message.convId)
+			throw new Error('Branch selection belongs to another conversation');
+		const operation = async (): Promise<CommittedMessageBranch> => {
+			const previous = await requireConversation(message.convId);
+			const parent = await requireOwnedMessage(message.convId, parentId);
+			const maySelect =
+				(previous.currNode || null) === selection.expectedCurrentNode && selection.isCurrent();
+			const created = await this.createMessageBranch(message, parentId);
+			let selected = maySelect && selection.isCurrent();
+			if (!selected) await db.conversations.update(message.convId, { currNode: previous.currNode });
+			const committed = await requireConversation(message.convId);
+			// Selection may change while the last IndexedDB request is pending.
+			if (selected && !selection.isCurrent()) {
+				selected = false;
+				await db.conversations.update(message.convId, { currNode: previous.currNode });
+			}
+			return {
+				message: created,
+				parentIsRoot: parent.type === MessageType.ROOT && parent.parent === null,
+				selected,
+				lastModified: committed.lastModified
+			};
+		};
+		if (Dexie.currentTransaction) return operation();
+		return db.transaction('rw', [db.conversations, db.messages], operation);
+	}
+
 	/**
 	 * Creates a root message for a new conversation.
 	 * Root messages are not displayed but serve as the tree root for branching.
@@ -486,8 +528,11 @@ export class DatabaseService {
 		convId: string,
 		messageId: string,
 		content: string,
-		extra?: DatabaseMessage['extra']
+		extra?: DatabaseMessage['extra'],
+		selection?: ConversationBranchSelection
 	): Promise<{ deletedIds: string[]; lastModified: number }> {
+		if (selection && selection.conversationId !== convId)
+			throw new Error('Branch selection belongs to another conversation');
 		return await db.transaction('rw', [db.conversations, db.messages], async () => {
 			const conversation = await requireConversation(convId);
 			const target = await requireOwnedMessage(convId, messageId);
@@ -515,10 +560,20 @@ export class DatabaseService {
 			);
 			if (deletedIds.length > 0) await db.messages.bulkDelete(deletedIds);
 			const lastModified = nextLastModified(conversation);
+			const mustRepairPointer = deletedIdSet.has(conversation.currNode ?? '');
+			const maySelect =
+				!selection ||
+				((conversation.currNode || null) === selection.expectedCurrentNode &&
+					selection.isCurrent());
 			await requireUpdated(
-				await db.conversations.update(convId, { currNode: messageId, lastModified }),
+				await db.conversations.update(convId, {
+					currNode: mustRepairPointer || maySelect ? messageId : conversation.currNode,
+					lastModified
+				}),
 				`Conversation ${convId}`
 			);
+			if (!mustRepairPointer && selection && !selection.isCurrent())
+				await db.conversations.update(convId, { currNode: conversation.currNode });
 			return { deletedIds, lastModified };
 		});
 	}
@@ -526,8 +581,11 @@ export class DatabaseService {
 	/** Removes an assistant response branch and selects its parent for regeneration. */
 	static async truncateBranchForRegeneration(
 		convId: string,
-		messageId: string
+		messageId: string,
+		selection?: ConversationBranchSelection
 	): Promise<{ parentId: string; deletedIds: string[]; lastModified: number }> {
+		if (selection && selection.conversationId !== convId)
+			throw new Error('Branch selection belongs to another conversation');
 		return await db.transaction('rw', [db.conversations, db.messages], async () => {
 			const conversation = await requireConversation(convId);
 			const target = await requireOwnedMessage(convId, messageId);
@@ -548,10 +606,20 @@ export class DatabaseService {
 			);
 			await db.messages.bulkDelete(deletedIds);
 			const lastModified = nextLastModified(conversation);
+			const mustRepairPointer = deletedIds.includes(conversation.currNode ?? '');
+			const maySelect =
+				!selection ||
+				((conversation.currNode || null) === selection.expectedCurrentNode &&
+					selection.isCurrent());
 			await requireUpdated(
-				await db.conversations.update(convId, { currNode: parent.id, lastModified }),
+				await db.conversations.update(convId, {
+					currNode: mustRepairPointer || maySelect ? parent.id : conversation.currNode,
+					lastModified
+				}),
 				`Conversation ${convId}`
 			);
+			if (!mustRepairPointer && selection && !selection.isCurrent())
+				await db.conversations.update(convId, { currNode: conversation.currNode });
 			return { parentId: parent.id, deletedIds, lastModified };
 		});
 	}
@@ -808,6 +876,17 @@ export class DatabaseService {
 		return await db.messages.where('convId').equals(convId).sortBy('timestamp');
 	}
 
+	/** Pointer and graph must describe the same committed snapshot. */
+	static async getConversationSnapshot(convId: string): Promise<{
+		conversation: DatabaseConversation | undefined;
+		messages: DatabaseMessage[];
+	}> {
+		return db.transaction('r', [db.conversations, db.messages], async () => ({
+			conversation: await this.getConversation(convId),
+			messages: await this.getConversationMessages(convId)
+		}));
+	}
+
 	/**
 	 * Updates a conversation.
 	 *
@@ -893,6 +972,26 @@ export class DatabaseService {
 		});
 	}
 
+	/** Explicit navigation can supersede older navigation, including during IDB awaits. */
+	static async selectCurrentNode(
+		convId: string,
+		nodeId: string,
+		isCurrent: () => boolean
+	): Promise<boolean> {
+		return db.transaction('rw', [db.conversations, db.messages], async () => {
+			const previous = await requireConversation(convId);
+			await requireOwnedMessage(convId, nodeId);
+			if (!isCurrent()) return false;
+			await db.conversations.update(convId, {
+				currNode: nodeId,
+				lastModified: nextLastModified(previous)
+			});
+			if (isCurrent()) return true;
+			await db.conversations.update(convId, { currNode: previous.currNode });
+			return false;
+		});
+	}
+
 	/**
 	 * Updates a message.
 	 *
@@ -958,10 +1057,18 @@ export class DatabaseService {
 	static async prepareInteractiveFormSubmission(
 		convId: string,
 		messageId: string,
-		formId: string
-	): Promise<{ owner: DatabaseMessage; user: DatabaseMessage }> {
+		formId: string,
+		selection?: ConversationBranchSelection
+	): Promise<{ owner: DatabaseMessage; user: DatabaseMessage; branch?: CommittedMessageBranch }> {
 		return db.transaction('rw', [db.conversations, db.messages], async () => {
 			const conversation = await requireConversation(convId);
+			if (
+				selection &&
+				(selection.conversationId !== convId ||
+					!selection.isCurrent() ||
+					(conversation.currNode || null) !== selection.expectedCurrentNode)
+			)
+				throw new Error('Form branch selection changed');
 			const owner = await requireOwnedMessage(convId, messageId);
 			const form = validateInteractiveForm(owner.interactiveForm, owner);
 			if (form.id !== formId || owner.content !== form.sourceContent || form.status !== 'draft')
@@ -985,7 +1092,7 @@ export class DatabaseService {
 			}
 			const checked = validateFormValues(form.spec, form.values);
 			if (!checked.valid) throw new Error('Invalid form answers');
-			const user = await this.createMessageBranch(
+			const branch = await this.createOperationMessageBranch(
 				{
 					convId,
 					role: MessageRole.USER,
@@ -995,15 +1102,21 @@ export class DatabaseService {
 					children: [],
 					toolCalls: ''
 				},
-				conversation.currNode
+				conversation.currNode!,
+				selection ?? {
+					conversationId: convId,
+					expectedCurrentNode: conversation.currNode || null,
+					isCurrent: () => true
+				}
 			);
+			const user = branch.message;
 			const next: InteractiveForm = {
 				...form,
 				revision: form.revision + 1,
 				result: { values: checked.values, content: user.content, messageId: user.id }
 			};
 			await db.messages.update(messageId, { interactiveForm: next });
-			return { owner: { ...owner, interactiveForm: next }, user };
+			return { owner: { ...owner, interactiveForm: next }, user, branch };
 		});
 	}
 
@@ -1140,8 +1253,13 @@ export class DatabaseService {
 		identity: AgenticMessageIdentity,
 		toolCallId: string,
 		outcome: AgenticToolOutcome,
-		parentId: string
-	): Promise<{ assistant: DatabaseMessage; result?: DatabaseMessage }> {
+		parentId: string,
+		selection?: ConversationBranchSelection
+	): Promise<{
+		assistant: DatabaseMessage;
+		result?: DatabaseMessage;
+		branch?: CommittedMessageBranch;
+	}> {
 		return db.transaction('rw', [db.conversations, db.messages], async () => {
 			await requireConversation(identity.conversationId);
 			const assistant = await requireOwnedMessage(
@@ -1188,9 +1306,9 @@ export class DatabaseService {
 				);
 			}
 			let result: DatabaseMessage | undefined;
+			let branch: CommittedMessageBranch | undefined;
 			if (outcome.result) {
 				let parent = await requireOwnedMessage(identity.conversationId, parentId);
-				const previousCurrentNode = (await requireConversation(identity.conversationId)).currNode;
 				const visited = new Set<string>();
 				while (parent.id !== assistant.id) {
 					if (
@@ -1206,7 +1324,7 @@ export class DatabaseService {
 					visited.add(parent.id);
 					parent = await requireOwnedMessage(identity.conversationId, parent.parent);
 				}
-				result = await this.createMessageBranch(
+				const committed = await this.createOperationMessageBranch(
 					{
 						convId: identity.conversationId,
 						role: MessageRole.TOOL,
@@ -1219,18 +1337,15 @@ export class DatabaseService {
 						parent: parentId,
 						children: []
 					},
-					parentId
+					parentId,
+					selection ?? {
+						conversationId: identity.conversationId,
+						expectedCurrentNode: parentId,
+						isCurrent: () => true
+					}
 				);
-				// Preserve existing branches and their causal context. A late result
-				// must not reparent/select a newer user message or continuation.
-				if (previousCurrentNode !== parentId) {
-					await requireUpdated(
-						await db.conversations.update(identity.conversationId, {
-							currNode: previousCurrentNode
-						}),
-						`Conversation ${identity.conversationId}`
-					);
-				}
+				result = committed.message;
+				branch = committed;
 			}
 			execution.status = outcome.status;
 			execution.error = outcome.error;
@@ -1241,7 +1356,8 @@ export class DatabaseService {
 			);
 			return {
 				assistant: await requireOwnedMessage(identity.conversationId, assistant.id),
-				result
+				result,
+				branch
 			};
 		});
 	}

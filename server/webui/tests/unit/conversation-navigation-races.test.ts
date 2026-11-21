@@ -49,6 +49,10 @@ describe('conversation navigation generations', () => {
 			startedB.resolve();
 			return messagesB.promise;
 		});
+		vi.spyOn(DatabaseService, 'getConversationSnapshot').mockImplementation(async (id) => ({
+			conversation: await DatabaseService.getConversation(id),
+			messages: await DatabaseService.getConversationMessages(id)
+		}));
 
 		const loadA = conversationsStore.loadConversation('A');
 		await startedA.promise;

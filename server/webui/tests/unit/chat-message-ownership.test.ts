@@ -62,6 +62,12 @@ beforeEach(async () => {
 	vi.spyOn(DatabaseService, 'getConversationMessages').mockImplementation(async (id) =>
 		structuredClone(rows.filter((item) => item.convId === id))
 	);
+	// II-A reads pointer and graph through one database boundary. These in-memory
+	// mocks model its result; actual transaction isolation is covered separately.
+	vi.spyOn(DatabaseService, 'getConversationSnapshot').mockImplementation(async (id) => ({
+		conversation: await DatabaseService.getConversation(id),
+		messages: await DatabaseService.getConversationMessages(id)
+	}));
 	vi.spyOn(DatabaseService, 'createMessageBranch').mockImplementation(async (input, parent) => {
 		const created = { ...input, parent, id: `created-${++sequence}` } as DatabaseMessage;
 		expect(rows.find((item) => item.id === parent)?.convId).toBe(input.convId);
@@ -69,6 +75,30 @@ beforeEach(async () => {
 		rows.find((item) => item.id === parent)!.children.push(created.id);
 		conversations.find((item) => item.id === input.convId)!.currNode = created.id;
 		return structuredClone(created);
+	});
+	vi.spyOn(DatabaseService, 'createOperationMessageBranch').mockImplementation(
+		async (input, parent, selection) => {
+			expect(selection.conversationId).toBe(input.convId);
+			const target = conversations.find((item) => item.id === input.convId)!;
+			const previous = target.currNode;
+			const maySelect =
+				(previous || null) === selection.expectedCurrentNode && selection.isCurrent();
+			const created = await DatabaseService.createMessageBranch(input, parent);
+			const selected = maySelect && selection.isCurrent();
+			if (!selected) target.currNode = previous;
+			return {
+				message: created,
+				parentIsRoot: rows.find((item) => item.id === parent)?.type === MessageType.ROOT,
+				selected,
+				lastModified: ++target.lastModified
+			};
+		}
+	);
+	vi.spyOn(DatabaseService, 'selectCurrentNode').mockImplementation(async (id, node, isCurrent) => {
+		if (!isCurrent()) return false;
+		expect(rows.find((item) => item.id === node)?.convId).toBe(id);
+		conversations.find((item) => item.id === id)!.currNode = node;
+		return true;
 	});
 	vi.spyOn(DatabaseService, 'updateCurrentNode').mockImplementation(async (id, node) => {
 		// Deliberately allow the old broken write; assertions must catch it, not hide it.
@@ -377,10 +407,15 @@ describe('conversation-owned MCP operation snapshot', () => {
 	});
 });
 
-function assertOwned(activeId: string) {
+function assertOwned(activeId: string, unadmittedConversationId?: string) {
 	expect(conversationsStore.activeConversation?.id).toBe(activeId);
 	expect(conversationsStore.activeMessages.every((item) => item.convId === activeId)).toBe(true);
 	for (const conversation of conversations) {
+		// Pre-admission navigation may leave a new conversation without a selected user.
+		if (conversation.id === unadmittedConversationId) {
+			expect(conversation.currNode).toBe('');
+			continue;
+		}
 		expect(rows.find((item) => item.id === conversation.currNode)?.convId).toBe(conversation.id);
 	}
 	expect(conversations.find((item) => item.id === 'B')?.currNode).toBe('B-user');
@@ -388,7 +423,7 @@ function assertOwned(activeId: string) {
 
 describe('conversation-owned asynchronous message writes', () => {
 	it.each(['before', 'after'])(
-		'keeps a new chat system/user/assistant chain owned across navigation %s system creation',
+		'rejects an unadmitted new chat without foreign writes on navigation %s system creation',
 		async (phase) => {
 			settingsStore.config = {
 				...originalConfig,
@@ -396,12 +431,18 @@ describe('conversation-owned asynchronous message writes', () => {
 				titleGenerationUseLLM: false
 			};
 			conversationsStore.clearActiveConversation();
-			vi.spyOn(conversationsStore, 'createConversation').mockImplementation(async () => {
-				const created = { id: 'C', name: 'New', currNode: '', lastModified: 1 };
-				conversations.push(created);
-				conversationsStore.activeConversation = { ...created };
-				return created.id;
-			});
+			vi.spyOn(conversationsStore, 'createConversation').mockImplementation(
+				async (_name, activation) => {
+					conversationsStore.selectionRevision += 1;
+					const created = { id: 'C', name: 'New', currNode: '', lastModified: 1 };
+					conversations.push(created);
+					if (activation && !activation.isCurrent()) return created.id;
+					conversationsStore.activeConversation = { ...created };
+					conversationsStore.composerBranchId = null;
+					activation?.onActivated(created.id);
+					return created.id;
+				}
+			);
 			vi.spyOn(DatabaseService, 'createRootMessage').mockImplementation(async (id) => {
 				rows.push(message(`${id}-root`, id, null));
 				return `${id}-root`;
@@ -426,18 +467,15 @@ describe('conversation-owned asynchronous message writes', () => {
 					updates
 				);
 			});
-			await chatStore.sendMessage('First question');
-			assertOwned('B');
+			await expect(chatStore.sendMessage('First question')).resolves.toMatchObject({
+				status: 'rejected',
+				reason: 'context-changed'
+			});
+			assertOwned('B', 'C');
 			const created = rows.filter((item) => item.convId === 'C');
-			expect(created.map((item) => item.role)).toEqual([
-				MessageRole.SYSTEM,
-				MessageRole.SYSTEM,
-				MessageRole.USER,
-				MessageRole.ASSISTANT
-			]);
-			expect(created[2].parent).toBe('C-system');
-			expect(created[3].parent).toBe(created[2].id);
-			expect(created[3].content).toBe('Synthetic answer');
+			expect(created.map((item) => item.role)).toEqual([MessageRole.SYSTEM, MessageRole.SYSTEM]);
+			expect(created[0].parent).toBeNull();
+			expect(created[1].parent).toBe('C-root');
 			expect(chatStore.errorDialogState).toBeNull();
 		}
 	);
@@ -488,11 +526,11 @@ describe('conversation-owned asynchronous message writes', () => {
 	it('captures the view owner across the current-node persistence await', async () => {
 		const ready = deferred(),
 			gate = deferred();
-		const original = vi.mocked(DatabaseService.updateCurrentNode).getMockImplementation()!;
-		vi.spyOn(DatabaseService, 'updateCurrentNode').mockImplementation(async (...args) => {
+		const original = vi.mocked(DatabaseService.selectCurrentNode).getMockImplementation()!;
+		vi.spyOn(DatabaseService, 'selectCurrentNode').mockImplementation(async (...args) => {
 			ready.resolve();
 			await gate.promise;
-			await original(...args);
+			return original(...args);
 		});
 		const selecting = conversationsStore.updateCurrentNode('A-user');
 		await ready.promise;

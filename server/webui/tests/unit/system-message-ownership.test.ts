@@ -49,6 +49,10 @@ beforeEach(async () => {
 	vi.spyOn(DatabaseService, 'getConversationMessages').mockImplementation(async (id) =>
 		structuredClone(rows.filter((row) => row.convId === id))
 	);
+	vi.spyOn(DatabaseService, 'getConversationSnapshot').mockImplementation(async (id) => ({
+		conversation: await DatabaseService.getConversation(id),
+		messages: await DatabaseService.getConversationMessages(id)
+	}));
 	vi.spyOn(DatabaseService, 'updateConversationMessage').mockImplementation(
 		async (convId, id, updates) => {
 			const row = rows.find((row) => row.id === id && row.convId === convId);

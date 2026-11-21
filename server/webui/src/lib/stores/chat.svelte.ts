@@ -11,7 +11,7 @@
  * @see ChatService in services/chat.service.ts for API operations
  */
 
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { t } from '$lib/i18n';
 import { DatabaseService } from '$lib/services/database.service';
 import { ChatService } from '$lib/services/chat.service';
@@ -29,7 +29,7 @@ import { getApiProvider } from '$lib/services/providers';
 import { conversationsStore } from '$lib/stores/conversations.svelte';
 import { config, settingsStore } from '$lib/stores/settings.svelte';
 import { agenticStore } from '$lib/stores/agentic.svelte';
-import { mcpStore } from '$lib/stores/mcp.svelte';
+import { mcpResourceStore } from '$lib/stores/mcp-resources.svelte';
 import { contextSize, isRouterMode } from '$lib/stores/backend.svelte';
 import { modelsStore } from '$lib/stores/models.svelte';
 import { isAbortError, withAbortSignal } from '$lib/utils/abort';
@@ -55,11 +55,20 @@ import type {
 	ChatMessageTimings,
 	ChatMessagePromptProgress,
 	ChatStreamCallbacks,
+	ChatComposerDraft,
+	ChatSendAdmission,
+	ChatSendCompletion,
+	ChatSendOperation,
+	ChatSendRejectionReason,
 	ErrorDialogState
 } from '$lib/types/chat';
 import type { ApiProcessingState, DatabaseMessage, DatabaseMessageExtra } from '$lib/types';
 import type { ChatStreamCheckpoint } from '$lib/types/settings';
-import type { McpServerOverride } from '$lib/types/database';
+import type {
+	CommittedMessageBranch,
+	ConversationBranchSelection,
+	McpServerOverride
+} from '$lib/types/database';
 import type { OperationModel, ProviderRequestContext } from '$lib/types/provider';
 import { ErrorDialogType, MessageRole, MessageType } from '$lib/enums';
 import {
@@ -71,6 +80,50 @@ import {
 
 interface ConversationStateEntry {
 	lastAccessed: number;
+}
+
+class ComposerDraft implements ChatComposerDraft {
+	readonly id = uuid();
+	private text = $state('');
+	private attachments = $state<ChatUploadedFile[]>([]);
+	revision = $state(0);
+	get message(): string {
+		return this.text;
+	}
+	set message(value: string) {
+		this.text = value;
+		this.revision++;
+	}
+	get files(): ChatUploadedFile[] {
+		return this.attachments;
+	}
+	set files(value: ChatUploadedFile[]) {
+		this.attachments = value;
+		this.revision++;
+	}
+}
+
+interface SendReservation {
+	operationId: string;
+	controller: AbortController;
+	conversationId: string | null;
+	parentId: string | null;
+	selectionRevision: number;
+	branchSelection: ConversationBranchSelection | null;
+	generationModel: GenerationModel;
+	activeConversation: DatabaseConversation | null;
+	systemPrompt: string;
+	admit: (message: DatabaseMessage) => void;
+	assertCurrent: () => void;
+}
+
+class SendRejectedError extends Error {
+	constructor(
+		readonly reason: ChatSendRejectionReason,
+		message = `Message not accepted: ${reason}`
+	) {
+		super(message);
+	}
 }
 
 export interface GenerationModel {
@@ -121,7 +174,73 @@ class ChatStore {
 	}
 	private conversationStateTimestamps = new SvelteMap<string, ConversationStateEntry>();
 	private resumingStreams = new Set<string>();
-	private conversationOperationLocks = new Set<string>();
+	private conversationOperationLocks = new SvelteSet<string>();
+	private sendReservations = new Map<string, SendReservation>();
+	private assistantOperations = new SvelteMap<
+		string,
+		{
+			operationId: string;
+			messageId: string;
+			branchTailId: string;
+			controller: AbortController;
+		}
+	>();
+
+	/** Exact message/operation ownership; never infer activity from list position. */
+	isAssistantActive(conversationId: string, messageId: string): boolean {
+		const operation = this.assistantOperations.get(conversationId);
+		return (
+			operation?.messageId === messageId &&
+			!operation.controller.signal.aborted &&
+			this.abortControllers.get(conversationId) === operation.controller &&
+			conversationsStore.isMessageInActiveProjection(conversationId, operation.branchTailId)
+		);
+	}
+
+	private trackAssistantOperation(
+		message: DatabaseMessage,
+		operationId: string,
+		controller: AbortController
+	): void {
+		this.assistantOperations.set(message.convId, {
+			operationId,
+			messageId: message.id,
+			branchTailId: message.id,
+			controller
+		});
+		controller.signal.addEventListener(
+			'abort',
+			() => {
+				const operation = this.assistantOperations.get(message.convId);
+				if (operation?.operationId === operationId && operation.controller === controller) {
+					// Notify Svelte about signal.aborted, but retain startup ownership so
+					// entering the stream cannot replace a stopped controller with a new one.
+					this.assistantOperations.set(message.convId, { ...operation });
+				}
+			},
+			{ once: true }
+		);
+	}
+
+	private clearAssistantOperation(
+		conversationId: string,
+		controller: AbortController,
+		operationId: string
+	): void {
+		const operation = this.assistantOperations.get(conversationId);
+		if (operation?.controller === controller && operation.operationId === operationId)
+			this.assistantOperations.delete(conversationId);
+	}
+
+	private publishOperationBranch(
+		branch: CommittedMessageBranch,
+		selection: ConversationBranchSelection
+	): void {
+		conversationsStore.publishCommittedBranch(branch, selection);
+		if (branch.selected && selection.isCurrent()) selection.expectedCurrentNode = branch.message.id;
+	}
+	private composerDrafts = new Map<string, ChatComposerDraft>();
+	private composerDraftVersion = $state(0);
 	private systemMessageSaveLocks = new Set<string>();
 	private activeConversationId = $state<string | null>(null);
 	private isStreamingActive = $state(false);
@@ -130,8 +249,92 @@ class ChatStore {
 	pendingEditMessageId = $state<string | null>(null);
 	private messageUpdateCallback:
 		((messageId: string, updates: Partial<DatabaseMessage>) => void) | null = null;
-	private _pendingDraftMessage = $state<string>('');
-	private _pendingDraftFiles = $state<ChatUploadedFile[]>([]);
+
+	private composerOwnerKey(): string {
+		return JSON.stringify([
+			conversationsStore.activeConversation?.id ?? null,
+			conversationsStore.composerBranchId
+		]);
+	}
+
+	getComposerDraft(): ChatComposerDraft {
+		void this.composerDraftVersion;
+		const key = this.composerOwnerKey();
+		let draft = this.composerDrafts.get(key);
+		if (!draft) this.composerDrafts.set(key, (draft = new ComposerDraft()));
+		return draft;
+	}
+
+	async prepareComposerFiles(
+		files: File[],
+		prepare: (files: File[]) => Promise<ChatUploadedFile[]>
+	): Promise<void> {
+		const draft = this.getComposerDraft();
+		const placeholders: ChatUploadedFile[] = files.map((file) => ({
+			id: uuid(),
+			name: file.name,
+			size: file.size,
+			type: file.type,
+			file,
+			isLoading: true
+		}));
+		// Own the raw files before the first await. Removing a placeholder is an
+		// explicit user action; late preview work must not reinsert it elsewhere.
+		draft.files = [...draft.files, ...placeholders];
+		let processed: ChatUploadedFile[] = [];
+		try {
+			processed = await prepare(files);
+		} catch {
+			this.showErrorDialog({
+				type: ErrorDialogType.SERVER,
+				message: t('attachments.fileUploadError')
+			});
+		} finally {
+			const replacements = new Map<string, ChatUploadedFile>(
+				placeholders.map((placeholder, index) => [
+					placeholder.id,
+					processed[index]
+						? { ...processed[index], id: placeholder.id, isLoading: false }
+						: { ...placeholder, isLoading: false, loadError: t('attachments.fileUploadError') }
+				])
+			);
+			draft.files = draft.files.map((file) => replacements.get(file.id) ?? file);
+		}
+	}
+
+	private moveComposerDraft(draft: ChatComposerDraft): void {
+		const key = this.composerOwnerKey();
+		const target = this.composerDrafts.get(key);
+		if (target && target !== draft && target.revision !== 0) return;
+		for (const [owner, candidate] of this.composerDrafts) {
+			if (candidate === draft) this.composerDrafts.delete(owner);
+		}
+		this.composerDrafts.set(key, draft);
+		this.composerDraftVersion++;
+	}
+
+	/** A committed extension is still the same draft branch on a later revisit. */
+	private linkComposerDraft(
+		draft: ChatComposerDraft,
+		conversationId: string,
+		nodeId: string
+	): void {
+		const key = JSON.stringify([conversationId, nodeId]);
+		const existing = this.composerDrafts.get(key);
+		if (existing !== draft && (!existing || existing.revision === 0)) {
+			this.composerDrafts.set(key, draft);
+			this.composerDraftVersion++;
+		}
+	}
+
+	/** UI reflects the same reservation/operation lock as admission, including titles. */
+	isSendPending(): boolean {
+		const key = conversationsStore.activeConversation?.id ?? '__new_conversation__';
+		return (
+			this.conversationOperationLocks.has('__new_conversation__') ||
+			this.conversationOperationLocks.has(key)
+		);
+	}
 
 	private setChatLoading(convId: string, loading: boolean): void {
 		this.touchConversationState(convId);
@@ -287,6 +490,7 @@ class ChatStore {
 	}
 
 	handleProviderSourceSwitch(): void {
+		for (const reservation of this.sendReservations.values()) reservation.controller.abort();
 		const activeConversationIds = [...this.abortControllers.keys()];
 		ChatService.invalidateProviderRequestContexts();
 		this.cancelPreEncode();
@@ -336,23 +540,6 @@ class ChatStore {
 
 	clearPendingEditMessageId(): void {
 		this.pendingEditMessageId = null;
-	}
-
-	savePendingDraft(message: string, files: ChatUploadedFile[]): void {
-		this._pendingDraftMessage = message;
-		this._pendingDraftFiles = [...files];
-	}
-
-	consumePendingDraft(): { message: string; files: ChatUploadedFile[] } | null {
-		if (!this._pendingDraftMessage && this._pendingDraftFiles.length === 0) return null;
-		const d = { message: this._pendingDraftMessage, files: [...this._pendingDraftFiles] };
-		this._pendingDraftMessage = '';
-		this._pendingDraftFiles = [];
-		return d;
-	}
-
-	hasPendingDraft(): boolean {
-		return Boolean(this._pendingDraftMessage) || this._pendingDraftFiles.length > 0;
 	}
 
 	getAllLoadingChats(): string[] {
@@ -450,7 +637,10 @@ class ChatStore {
 		type: MessageType = MessageType.TEXT,
 		parent: string = '-1',
 		extras?: DatabaseMessageExtra[],
-		convId = conversationsStore.activeConversation?.id
+		convId = conversationsStore.activeConversation?.id,
+		onPersisted?: (message: DatabaseMessage) => void,
+		beforePersist?: () => void,
+		selection = conversationsStore.captureBranchSelection(convId ?? '')
 	): Promise<DatabaseMessage> {
 		if (!convId) throw new Error('No active conversation');
 		let parentId: string | null;
@@ -471,7 +661,8 @@ class ChatStore {
 					conversation?.currNode || r?.id || (await DatabaseService.createRootMessage(convId));
 			}
 		} else parentId = parent;
-		const message = await DatabaseService.createMessageBranch(
+		beforePersist?.();
+		const branch = await DatabaseService.createOperationMessageBranch(
 			{
 				convId,
 				role,
@@ -482,22 +673,37 @@ class ChatStore {
 				children: [],
 				extra: extras
 			},
-			parentId
+			parentId!,
+			selection
 		);
-		conversationsStore.addMessageToActive(message);
-		await conversationsStore.updateConversationCurrentNode(convId, message.id);
-		await conversationsStore.refreshConversationTimestamp(convId);
+		const message = branch.message;
+		// createMessageBranch has committed. Later projection/metadata failures must
+		// never turn this durable user into a rejected intent.
+		onPersisted?.(message);
+		this.publishOperationBranch(branch, selection);
 		return message;
 	}
 
 	async addSystemPrompt(): Promise<void> {
-		await this.withActiveConversationWriter(() => this.addSystemPromptImpl());
+		const draft = this.getComposerDraft();
+		await this.withActiveConversationWriter(() => this.addSystemPromptImpl(draft));
 	}
 
-	private async addSystemPromptImpl(): Promise<void> {
+	private async addSystemPromptImpl(draft: ChatComposerDraft): Promise<void> {
 		let activeConv = conversationsStore.activeConversation;
 		if (!activeConv) {
-			const convId = await conversationsStore.createConversation();
+			const selectionRevision = conversationsStore.selectionRevision + 1;
+			const convId = await conversationsStore.createConversation(undefined, {
+				isCurrent: () =>
+					conversationsStore.selectionRevision === selectionRevision &&
+					!conversationsStore.activeConversation,
+				onActivated: () => this.moveComposerDraft(draft)
+			});
+			if (
+				conversationsStore.selectionRevision !== selectionRevision ||
+				conversationsStore.activeConversation?.id !== convId
+			)
+				return;
 			activeConv =
 				conversationsStore.activeConversation?.id === convId
 					? conversationsStore.activeConversation
@@ -521,7 +727,10 @@ class ChatStore {
 				if (conversationsStore.activeConversation?.id !== activeConv.id) return;
 				this.pendingEditMessageId = existingSystemMessage.id;
 				if (!conversationsStore.activeMessages.some((m) => m.id === existingSystemMessage.id))
-					conversationsStore.activeMessages.unshift(existingSystemMessage);
+					conversationsStore.prependSystemMessageToActive(
+						existingSystemMessage,
+						firstActiveMessage?.id
+					);
 				return;
 			}
 			const systemMessage = await DatabaseService.insertSystemPrompt(
@@ -530,14 +739,9 @@ class ChatStore {
 				rootId,
 				firstActiveMessage?.parent === rootId ? firstActiveMessage.id : undefined
 			);
+			conversationsStore.messagePublished(activeConv.id);
 			if (conversationsStore.activeConversation?.id === activeConv.id) {
-				if (firstActiveMessage) {
-					const firstMsgIndex = conversationsStore.findMessageIndex(firstActiveMessage.id);
-					if (firstMsgIndex !== -1)
-						conversationsStore.updateMessageAtIndex(firstMsgIndex, { parent: systemMessage.id });
-				}
-				if (conversationsStore.findMessageIndex(systemMessage.id) === -1)
-					conversationsStore.activeMessages.unshift(systemMessage);
+				conversationsStore.prependSystemMessageToActive(systemMessage, firstActiveMessage?.id);
 				this.pendingEditMessageId = systemMessage.id;
 			}
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
@@ -575,6 +779,7 @@ class ChatStore {
 				throw new Error('System message not found in the target conversation');
 			}
 			await DatabaseService.updateConversationMessage(convId, messageId, { content: newContent });
+			conversationsStore.messagePublished(convId, messageId);
 			if (conversationsStore.activeConversation?.id === convId) {
 				const index = conversationsStore.findMessageIndex(messageId);
 				// Replace only content; preserve current graph metadata and operation snapshots.
@@ -608,6 +813,7 @@ class ChatStore {
 				return true;
 			}
 			await DatabaseService.removeSystemPrompt(activeConv.id, messageId);
+			conversationsStore.messagePublished(activeConv.id);
 			if (conversationsStore.activeConversation?.id === activeConv.id) {
 				for (const childId of systemMessage.children) {
 					const childIndex = conversationsStore.findMessageIndex(childId);
@@ -615,7 +821,7 @@ class ChatStore {
 						conversationsStore.updateMessageAtIndex(childIndex, { parent: rootMessage.id });
 				}
 				const systemIndex = conversationsStore.findMessageIndex(messageId);
-				if (systemIndex !== -1) conversationsStore.activeMessages.splice(systemIndex, 1);
+				if (systemIndex !== -1) conversationsStore.removeMessageAtIndex(systemIndex);
 			}
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
 			return false;
@@ -625,8 +831,15 @@ class ChatStore {
 		}
 	}
 
-	private async createAssistantMessage(convId: string, parentId: string): Promise<DatabaseMessage> {
-		return await DatabaseService.createMessageBranch(
+	private async createAssistantMessage(
+		convId: string,
+		parentId: string,
+		selection: ConversationBranchSelection,
+		controller = new AbortController(),
+		operationId = uuid()
+	): Promise<DatabaseMessage> {
+		this.abortControllers.set(convId, controller);
+		const branch = await DatabaseService.createOperationMessageBranch(
 			{
 				convId,
 				type: MessageType.TEXT,
@@ -637,15 +850,235 @@ class ChatStore {
 				children: [],
 				model: null
 			},
-			parentId
+			parentId,
+			selection
+		);
+		this.trackAssistantOperation(branch.message, operationId, controller);
+		this.publishOperationBranch(branch, selection);
+		return branch.message;
+	}
+
+	/** Legacy callers still await completion; the return value is the durable admission. */
+	async sendMessage(content: string, extras?: DatabaseMessageExtra[]): Promise<ChatSendAdmission> {
+		const operation = this.beginSendMessage(content, extras);
+		await operation.completion;
+		return operation.admission;
+	}
+
+	beginSendMessage(content: string, extras?: DatabaseMessageExtra[]): ChatSendOperation {
+		return this.startSendMessage(content, extras);
+	}
+
+	sendComposerDraft(
+		prepare: (
+			files: ChatUploadedFile[],
+			model: string | null,
+			signal: AbortSignal
+		) => Promise<DatabaseMessageExtra[]>,
+		attachmentModelId: string | null = null
+	): ChatSendOperation {
+		const draft = this.getComposerDraft();
+		const files = $state.snapshot(draft.files);
+		return this.startSendMessage(
+			draft.message.trim(),
+			undefined,
+			// A single-model backend may intentionally omit model on the wire while
+			// conversion still needs its captured catalog ID (e.g. PDF vision policy).
+			(model, signal) => prepare(files, model ?? attachmentModelId, signal),
+			draft
 		);
 	}
 
-	async sendMessage(content: string, extras?: DatabaseMessageExtra[]): Promise<void> {
-		await this.withActiveConversationWriter(
-			() => this.sendMessageImpl(content, extras),
-			'generation'
-		);
+	private startSendMessage(
+		content: string,
+		extras?: DatabaseMessageExtra[],
+		prepare?: (model: string | null, signal: AbortSignal) => Promise<DatabaseMessageExtra[]>,
+		draft?: ChatComposerDraft,
+		formSubmission?: { messageId: string; formId: string },
+		boundModel?: GenerationModel
+	): ChatSendOperation {
+		const operationId = uuid();
+		let admitted: ChatSendAdmission | undefined;
+		let resolveAdmission!: (result: ChatSendAdmission) => void;
+		const admission = new Promise<ChatSendAdmission>((resolve) => (resolveAdmission = resolve));
+		const reject = (reason: ChatSendRejectionReason, error?: Error): ChatSendCompletion => {
+			admitted ??= { status: 'rejected', operationId, reason, error };
+			resolveAdmission(admitted);
+			return { status: 'rejected', admission: admitted, error };
+		};
+		const activeConversation = conversationsStore.activeConversation;
+		const conversationId = activeConversation?.id ?? null;
+		const operationKey = conversationId ?? '__new_conversation__';
+		if (
+			this.isSendPending() ||
+			draft?.files.some((file) => file.isLoading) ||
+			(conversationId && this.isChatLoadingInternal(conversationId))
+		) {
+			return { admission, completion: Promise.resolve(reject('busy')) };
+		}
+		// Reserve before any writer queue, file conversion or database await.
+		this.conversationOperationLocks.add(operationKey);
+		const controller = new AbortController();
+		const revision = draft?.revision;
+		let reservation: SendReservation | undefined;
+		let failureReason: ChatSendRejectionReason = 'preparation-failed';
+		const completion = (async (): Promise<ChatSendCompletion> => {
+			try {
+				// URL/form sends extend the branch without consuming its composer draft.
+				const branchDraft = draft ?? this.getComposerDraft();
+				const generationModel = boundModel ?? this.captureGenerationModel();
+				const resources = formSubmission ? [] : [...mcpResourceStore.attachments];
+				const resourceExtras = formSubmission
+					? []
+					: $state.snapshot(mcpResourceStore.toMessageExtras());
+				const frozenExtras = extras ? $state.snapshot(extras) : undefined;
+				const selectionRevision = conversationsStore.selectionRevision;
+				// DatabaseService represents an empty conversation with currNode: ''.
+				// It is no parent, not a message ID; preserve real IDs for branch checks.
+				const parentId =
+					conversationsStore.activeMessages.at(-1)?.id ?? (activeConversation?.currNode || null);
+				const currentReservation: SendReservation = {
+					operationId,
+					controller,
+					conversationId,
+					parentId,
+					selectionRevision,
+					branchSelection: conversationId
+						? conversationsStore.captureBranchSelection(conversationId)
+						: null,
+					generationModel,
+					activeConversation: activeConversation ? $state.snapshot(activeConversation) : null,
+					systemPrompt: config().systemMessage?.toString().trim() ?? '',
+					assertCurrent: () => {
+						if (controller.signal.aborted) throw new SendRejectedError('cancelled');
+						const currentParent =
+							conversationsStore.activeMessages.at(-1)?.id ??
+							(conversationsStore.activeConversation?.currNode || null);
+						if (
+							!ChatService.isProviderRequestContextCurrent(
+								generationModel.providerRequestContext
+							) ||
+							conversationsStore.selectionRevision !== currentReservation.selectionRevision ||
+							(conversationsStore.activeConversation?.id ?? null) !==
+								currentReservation.conversationId ||
+							currentParent !== currentReservation.parentId
+						) {
+							throw new SendRejectedError('context-changed');
+						}
+					},
+					admit: (message) => {
+						if (admitted) return;
+						admitted = {
+							status: 'accepted',
+							operationId,
+							conversationId: message.convId,
+							userMessageId: message.id,
+							parentId: message.parent
+						};
+						resolveAdmission(admitted);
+						this.linkComposerDraft(branchDraft, message.convId, message.id);
+						if (draft && draft.revision === revision) {
+							draft.message = '';
+							draft.files = [];
+						}
+						// Acknowledge only the submitted snapshot, not newly attached resources.
+						if (resourceExtras.length) {
+							for (const resource of resources) {
+								if (mcpResourceStore.attachments.includes(resource))
+									mcpResourceStore.removeAttachment(resource.id);
+							}
+						}
+					}
+				};
+				reservation = currentReservation;
+				this.sendReservations.set(operationKey, currentReservation);
+				if (conversationId) this.abortControllers.set(conversationId, controller);
+				return await withConversationWriter(
+					conversationId ?? undefined,
+					async () => {
+						currentReservation.assertCurrent();
+						let preparedExtras = frozenExtras;
+						if (prepare) {
+							try {
+								preparedExtras = await withAbortSignal(
+									prepare(generationModel.operationModel.model, controller.signal),
+									controller.signal
+								);
+							} catch (error) {
+								if (controller.signal.aborted || isAbortError(error))
+									throw new SendRejectedError('cancelled');
+								if (formSubmission) throw error;
+								throw new SendRejectedError('attachment-failed', this.getErrorMessage(error));
+							}
+						}
+						currentReservation.assertCurrent();
+						const allExtras = resourceExtras.length
+							? [...(preparedExtras ?? []), ...resourceExtras]
+							: preparedExtras;
+						if (!formSubmission && !content.trim() && !preparedExtras?.length)
+							throw new SendRejectedError('invalid-input');
+						failureReason = 'storage-failed-before-user';
+						return this.sendMessageImpl(
+							content,
+							allExtras,
+							formSubmission,
+							currentReservation,
+							branchDraft
+						);
+					},
+					'generation'
+				);
+			} catch (error) {
+				const failure = error instanceof Error ? error : new Error(this.getErrorMessage(error));
+				if (admitted?.status === 'accepted') {
+					return {
+						status: controller.signal.aborted || isAbortError(error) ? 'stopped' : 'failed',
+						admission: admitted,
+						error: failure
+					};
+				}
+				const reason =
+					error instanceof SendRejectedError
+						? error.reason
+						: isAbortError(error)
+							? 'cancelled'
+							: failureReason;
+				if (!(error instanceof SendRejectedError) && !isAbortError(error)) {
+					console.error(
+						'Message admission failed before user persistence:',
+						{
+							operationId,
+							conversationId: reservation?.conversationId ?? conversationId,
+							parentId: reservation?.parentId
+						},
+						error
+					);
+					this.showErrorDialog({
+						type:
+							failure.name === 'TimeoutError' ? ErrorDialogType.TIMEOUT : ErrorDialogType.SERVER,
+						message: failure.message,
+						contextInfo: (
+							failure as Error & {
+								contextInfo?: { n_prompt_tokens: number; n_ctx: number };
+							}
+						).contextInfo
+					});
+				}
+				return reject(reason, failure);
+			} finally {
+				this.conversationOperationLocks.delete(operationKey);
+				this.sendReservations.delete(operationKey);
+				const id = reservation?.conversationId;
+				if (id) {
+					this.conversationOperationLocks.delete(id);
+					if (this.abortControllers.get(id) === controller) {
+						this.abortControllers.delete(id);
+						this.setChatLoading(id, false);
+					}
+				}
+			}
+		})();
+		return { admission, completion };
 	}
 
 	/** Same controlled send owner as the composer; no renderer-owned network or tools. */
@@ -654,207 +1087,258 @@ class ChatStore {
 		const conversationId = conversationsStore.activeConversation?.id;
 		if (!conversationId || !globalThis.navigator?.locks)
 			throw new Error('Safe form submission is unavailable');
+		if (this.isSendPending() || this.isChatLoadingInternal(conversationId))
+			throw new Error('Conversation unavailable or busy');
+		const selectionRevision = conversationsStore.selectionRevision;
+		const parentId = conversationsStore.activeMessages.at(-1)?.id;
+		const generationModel = this.captureGenerationModel();
 		await navigator.locks.request(
 			`llampart-form:${conversationId}:${formId}`,
 			{ ifAvailable: true },
 			async (lock) => {
-				if (!lock || conversationsStore.activeConversation?.id !== conversationId)
+				if (
+					!lock ||
+					conversationsStore.activeConversation?.id !== conversationId ||
+					conversationsStore.selectionRevision !== selectionRevision ||
+					conversationsStore.activeMessages.at(-1)?.id !== parentId
+				)
 					throw new Error('Form submission is already in progress or the conversation changed');
-				await conversationsStore.flushInteractiveForm(formId);
-				await this.withActiveConversationWriter(
-					() => this.sendMessageImpl('', undefined, { messageId, formId }),
-					'generation'
+				const operation = this.startSendMessage(
+					'',
+					undefined,
+					async () => {
+						await conversationsStore.flushInteractiveForm(formId);
+						return [];
+					},
+					undefined,
+					{ messageId, formId },
+					generationModel
 				);
+				const result = await operation.completion;
+				if (result.status !== 'completed')
+					throw result.error ?? new Error('Answers not sent; retry the saved submission');
 			}
 		);
 	}
 
 	private async sendMessageImpl(
 		content: string,
-		extras?: DatabaseMessageExtra[],
-		formSubmission?: { messageId: string; formId: string }
-	): Promise<void> {
-		if (!formSubmission && !content.trim() && (!extras || extras.length === 0)) return;
-		const activeConv = conversationsStore.activeConversation;
-		if (
-			formSubmission &&
-			(!activeConv ||
-				config().interactiveFormsEnabled !== true ||
-				this.isChatLoadingInternal(activeConv.id))
-		)
-			throw new Error('Conversation unavailable or busy');
-		const operationKey = activeConv?.id ?? '__new_conversation__';
-		if (this.conversationOperationLocks.has('__new_conversation__')) return;
-		if (this.conversationOperationLocks.has(operationKey)) return;
-		if (activeConv && this.isChatLoadingInternal(activeConv.id)) return;
-		this.conversationOperationLocks.add(operationKey);
-		let lockedConversationId: string | null = activeConv?.id ?? null;
-		let generationModel = this.captureGenerationModel();
+		extras: DatabaseMessageExtra[] | undefined,
+		formSubmission: { messageId: string; formId: string } | undefined,
+		reservation: SendReservation,
+		draft?: ChatComposerDraft
+	): Promise<ChatSendCompletion> {
+		reservation.assertCurrent();
+		const activeConv = reservation.activeConversation;
+		if (formSubmission && (!activeConv || config().interactiveFormsEnabled !== true))
+			throw new SendRejectedError('context-changed');
+		let generationModel = reservation.generationModel;
+		let userAdmission: ChatSendAdmission | undefined;
+		const admit = (message: DatabaseMessage) => {
+			reservation.admit(message);
+			userAdmission = {
+				status: 'accepted',
+				operationId: reservation.operationId,
+				conversationId: message.convId,
+				userMessageId: message.id,
+				parentId: message.parent
+			};
+		};
 
+		this.cancelPreEncode();
+		const isNewConversation = !activeConv;
+		if (isNewConversation) {
+			// Transfer the draft before navigation can mount the new composer, even
+			// if navigation itself fails. No other selection may activate this send.
+			const creationRevision = reservation.selectionRevision + 1;
+			await conversationsStore.createConversation(undefined, {
+				isCurrent: () =>
+					!reservation.controller.signal.aborted &&
+					ChatService.isProviderRequestContextCurrent(generationModel.providerRequestContext) &&
+					conversationsStore.selectionRevision === creationRevision &&
+					!conversationsStore.activeConversation,
+				onActivated: (conversationId) => {
+					reservation.selectionRevision = creationRevision;
+					reservation.conversationId = conversationId;
+					reservation.parentId = null;
+					reservation.branchSelection = conversationsStore.captureBranchSelection(conversationId);
+					this.abortControllers.set(conversationId, reservation.controller);
+					this.conversationOperationLocks.add(conversationId);
+					if (draft) this.moveComposerDraft(draft);
+				}
+			});
+		}
+		reservation.assertCurrent();
+		const currentConv = activeConv ?? conversationsStore.activeConversation;
+		if (!currentConv) throw new SendRejectedError('context-changed');
+		const branchSelection = reservation.branchSelection!;
+		// Preserve the existing manual-name/version protection before persistence.
+		let firstTitleNameVersion = conversationsStore.getNameUpdateVersion(currentConv.id);
+		if (!generationModel.operationModel.conversationId) {
+			generationModel = Object.freeze({
+				...generationModel,
+				operationModel: Object.freeze({
+					...generationModel.operationModel,
+					conversationId: currentConv.id
+				})
+			});
+		}
+		const perChatOverrides = currentConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
+			...override
+		}));
+		this.showErrorDialog(null);
+		this.setChatLoading(currentConv.id, true);
+		this.clearChatStreaming(currentConv.id);
 		try {
-			// Cancel any in-flight pre-encode request
-			this.cancelPreEncode();
-
-			// Consume MCP resource attachments - converts them to extras and clears the live store
-			const resourceExtras = formSubmission ? [] : mcpStore.consumeResourceAttachmentsAsExtras();
-			const allExtras = resourceExtras.length > 0 ? [...(extras || []), ...resourceExtras] : extras;
-
-			let isNewConversation = false;
-			if (!activeConv) {
-				lockedConversationId = await conversationsStore.createConversation();
-				isNewConversation = true;
+			let parentIdForUserMessage = reservation.parentId ?? undefined;
+			if (isNewConversation) {
+				const rootId = await DatabaseService.createRootMessage(currentConv.id);
+				reservation.assertCurrent();
+				if (reservation.systemPrompt) {
+					const systemMessage = await DatabaseService.createSystemMessage(
+						currentConv.id,
+						reservation.systemPrompt,
+						rootId
+					);
+					conversationsStore.messagePublished(currentConv.id);
+					reservation.assertCurrent();
+					conversationsStore.addMessageToActive(systemMessage);
+					reservation.parentId = systemMessage.id;
+					parentIdForUserMessage = systemMessage.id;
+				} else parentIdForUserMessage = rootId;
 			}
-			const currentConv =
-				activeConv ??
-				(conversationsStore.activeConversation?.id === lockedConversationId
-					? conversationsStore.activeConversation
-					: lockedConversationId
-						? await DatabaseService.getConversation(lockedConversationId)
-						: null);
-			if (!currentConv) return;
-			// Capture ownership before message persistence, so even an early manual
-			// rename takes precedence over both standard and LLM naming.
-			let firstTitleNameVersion = conversationsStore.getNameUpdateVersion(currentConv.id);
-			if (!generationModel.operationModel.conversationId) {
-				generationModel = Object.freeze({
-					...generationModel,
-					operationModel: Object.freeze({
-						...generationModel.operationModel,
-						conversationId: currentConv.id
-					})
-				});
-			}
-			const perChatOverrides = currentConv.mcpServerOverrides?.map(
-				(override: McpServerOverride) => ({ ...override })
-			);
-			this.conversationOperationLocks.add(currentConv.id);
-			lockedConversationId = currentConv.id;
-			this.showErrorDialog(null);
-			this.setChatLoading(currentConv.id, true);
-			this.clearChatStreaming(currentConv.id);
-			try {
-				let parentIdForUserMessage: string | undefined;
-				if (isNewConversation) {
-					const rootId = await DatabaseService.createRootMessage(currentConv.id);
-					const currentConfig = config();
-					const systemPrompt = currentConfig.systemMessage?.toString().trim();
-					if (systemPrompt) {
-						const systemMessage = await DatabaseService.createSystemMessage(
-							currentConv.id,
-							systemPrompt,
-							rootId
-						);
-						conversationsStore.addMessageToActive(systemMessage);
-						parentIdForUserMessage = systemMessage.id;
-					} else parentIdForUserMessage = rootId;
-				}
-				const preparedForm = formSubmission
-					? await DatabaseService.prepareInteractiveFormSubmission(
-							currentConv.id,
-							formSubmission.messageId,
-							formSubmission.formId
-						)
-					: undefined;
-				if (preparedForm) {
-					content = preparedForm.user.content;
-					if (conversationsStore.activeConversation?.id === currentConv.id) {
-						const index = conversationsStore.findMessageIndex(preparedForm.owner.id);
-						if (index !== -1)
-							conversationsStore.updateMessageAtIndex(index, {
-								interactiveForm: preparedForm.owner.interactiveForm
-							});
-						// The transaction advanced currNode to the reserved user message.
-						// Reload that pointer too, so the first Submit shows its user result.
-						await conversationsStore.loadConversation(currentConv.id);
-					}
-				}
-				const userMessage =
-					preparedForm?.user ??
-					(await this.addMessage(
-						MessageRole.USER,
-						content,
-						MessageType.TEXT,
-						parentIdForUserMessage ?? '-1',
-						allExtras,
-						currentConv.id
-					));
-				if (
-					isNewConversation &&
-					content &&
-					conversationsStore.getNameUpdateVersion(currentConv.id) === firstTitleNameVersion
-				) {
-					firstTitleNameVersion += 1;
-					await conversationsStore
-						.updateConversationName(
-							currentConv.id,
-							generateConversationTitle(content, Boolean(config().titleGenerationUseFirstLine))
-						)
-						.catch((error) => {
-							// Naming is best-effort: the user message is already persisted.
-							console.warn('Failed to name new conversation:', error);
+			// Once the transaction starts, a committed user always means accepted,
+			// even if navigation/Stop happens while IndexedDB finishes that commit.
+			reservation.assertCurrent();
+			const preparedForm = formSubmission
+				? await DatabaseService.prepareInteractiveFormSubmission(
+						currentConv.id,
+						formSubmission.messageId,
+						formSubmission.formId,
+						branchSelection
+					)
+				: undefined;
+			if (preparedForm) {
+				admit(preparedForm.user);
+				content = preparedForm.user.content;
+				if (conversationsStore.activeConversation?.id === currentConv.id) {
+					const index = conversationsStore.findMessageIndex(preparedForm.owner.id);
+					if (index !== -1)
+						conversationsStore.updateMessageAtIndex(index, {
+							interactiveForm: preparedForm.owner.interactiveForm
 						});
 				}
-				const assistantMessage = await this.createAssistantMessage(currentConv.id, userMessage.id);
-				conversationsStore.addMessageToActive(assistantMessage);
-				const history = await conversationsStore.getConversationMessages(currentConv.id);
-				await this.streamChatCompletion(
-					filterByLeafNodeId(history, userMessage.id, false) as DatabaseMessage[],
-					assistantMessage,
-					formSubmission
-						? async () => {
-								const saved = await DatabaseService.completeInteractiveFormSubmission(
-									currentConv.id,
-									formSubmission.messageId,
-									formSubmission.formId,
-									userMessage.id
-								);
-								if (conversationsStore.activeConversation?.id === currentConv.id) {
-									const index = conversationsStore.findMessageIndex(saved.id);
-									if (index !== -1)
-										conversationsStore.updateMessageAtIndex(index, {
-											interactiveForm: saved.interactiveForm
-										});
-								}
-							}
-						: undefined,
-					undefined,
-					generationModel,
-					config().titleGenerationUseLLM && isNewConversation
-						? { userContent: content, nameVersion: firstTitleNameVersion }
-						: undefined,
-					perChatOverrides
+				if (preparedForm.branch) this.publishOperationBranch(preparedForm.branch, branchSelection);
+			}
+			const userMessage =
+				preparedForm?.user ??
+				(await this.addMessage(
+					MessageRole.USER,
+					content,
+					MessageType.TEXT,
+					parentIdForUserMessage ?? '-1',
+					extras,
+					currentConv.id,
+					admit,
+					reservation.assertCurrent,
+					branchSelection
+				));
+			admit(userMessage);
+			const assistantMessage = await this.createAssistantMessage(
+				currentConv.id,
+				userMessage.id,
+				branchSelection,
+				reservation.controller,
+				reservation.operationId
+			);
+			if (draft) this.linkComposerDraft(draft, currentConv.id, assistantMessage.id);
+			if (
+				isNewConversation &&
+				content &&
+				conversationsStore.getNameUpdateVersion(currentConv.id) === firstTitleNameVersion
+			) {
+				firstTitleNameVersion += 1;
+				await conversationsStore
+					.updateConversationName(
+						currentConv.id,
+						generateConversationTitle(content, Boolean(config().titleGenerationUseFirstLine))
+					)
+					.catch((error) => console.warn('Failed to name new conversation:', error));
+			}
+			const history = await conversationsStore.getConversationMessages(currentConv.id);
+			let generationCompleted = false;
+			let generationError: Error | undefined;
+			await this.streamChatCompletion(
+				filterByLeafNodeId(history, userMessage.id, false) as DatabaseMessage[],
+				assistantMessage,
+				async () => {
+					if (formSubmission) {
+						const saved = await DatabaseService.completeInteractiveFormSubmission(
+							currentConv.id,
+							formSubmission.messageId,
+							formSubmission.formId,
+							userMessage.id
+						);
+						if (conversationsStore.activeConversation?.id === currentConv.id) {
+							const index = conversationsStore.findMessageIndex(saved.id);
+							if (index !== -1)
+								conversationsStore.updateMessageAtIndex(index, {
+									interactiveForm: saved.interactiveForm
+								});
+						}
+					}
+					generationCompleted = true;
+				},
+				(error) => {
+					generationError = error;
+				},
+				generationModel,
+				config().titleGenerationUseLLM && isNewConversation
+					? { userContent: content, nameVersion: firstTitleNameVersion }
+					: undefined,
+				perChatOverrides,
+				reservation.controller,
+				draft
+			);
+			if (formSubmission) {
+				const owner = (await conversationsStore.getConversationMessages(currentConv.id)).find(
+					(m) => m.id === formSubmission.messageId
 				);
-				if (formSubmission) {
-					const owner = (await conversationsStore.getConversationMessages(currentConv.id)).find(
-						(m) => m.id === formSubmission.messageId
-					);
-					if (owner?.interactiveForm?.status !== 'submitted')
-						throw new Error('Answers not sent; retry the saved submission');
-				}
-			} catch (error) {
-				if (isAbortError(error)) {
-					this.setChatLoading(currentConv.id, false);
-					return;
-				}
-				console.error('Failed to send message:', error);
+				if (owner?.interactiveForm?.status !== 'submitted')
+					throw new Error('Answers not sent; retry the saved submission');
+			}
+			return {
+				status: reservation.controller.signal.aborted
+					? 'stopped'
+					: generationError || !generationCompleted
+						? 'failed'
+						: 'completed',
+				admission: userAdmission!,
+				error: generationError
+			};
+		} catch (error) {
+			this.clearAssistantOperation(currentConv.id, reservation.controller, reservation.operationId);
+			if (!userAdmission) throw error;
+			if (isAbortError(error)) return { status: 'stopped', admission: userAdmission };
+			console.error('Failed to send message:', error);
+			if (this.abortControllers.get(currentConv.id) === reservation.controller)
 				this.setChatLoading(currentConv.id, false);
-				const dialogType =
+			const contextInfo = (
+				error as Error & { contextInfo?: { n_prompt_tokens: number; n_ctx: number } }
+			).contextInfo;
+			this.showErrorDialog({
+				type:
 					error instanceof Error && error.name === 'TimeoutError'
 						? ErrorDialogType.TIMEOUT
-						: ErrorDialogType.SERVER;
-				const contextInfo = (
-					error as Error & { contextInfo?: { n_prompt_tokens: number; n_ctx: number } }
-				).contextInfo;
-				this.showErrorDialog({
-					type: dialogType,
-					message: this.getErrorMessage(error),
-					contextInfo
-				});
-				if (formSubmission) throw error;
-			}
-		} finally {
-			this.conversationOperationLocks.delete(operationKey);
-			if (lockedConversationId) this.conversationOperationLocks.delete(lockedConversationId);
+						: ErrorDialogType.SERVER,
+				message: this.getErrorMessage(error),
+				contextInfo
+			});
+			return {
+				status: 'failed',
+				admission: userAdmission,
+				error: error instanceof Error ? error : new Error(this.getErrorMessage(error))
+			};
 		}
 	}
 
@@ -868,27 +1352,7 @@ class ChatStore {
 				? await DatabaseService.deleteEmptyAssistantMessage(convId, assistant.id, assistant.parent)
 				: null;
 			if (!removed) return;
-			const repair = (conversation: DatabaseConversation): DatabaseConversation => ({
-				...conversation,
-				currNode: conversation.currNode === assistant.id ? removed.parentId : conversation.currNode,
-				lastModified: Math.max(conversation.lastModified, removed.lastModified)
-			});
-			if (conversationsStore.activeConversation?.id === convId) {
-				conversationsStore.activeMessages = conversationsStore.activeMessages
-					.filter((message) => message.id !== assistant.id)
-					.map((message) =>
-						message.children.includes(assistant.id)
-							? {
-									...message,
-									children: message.children.filter((id: string) => id !== assistant.id)
-								}
-							: message
-					);
-				conversationsStore.activeConversation = repair(conversationsStore.activeConversation);
-			}
-			conversationsStore.conversations = conversationsStore.conversations.map((conversation) =>
-				conversation.id === convId ? repair(conversation) : conversation
-			);
+			conversationsStore.removeCommittedEmptyAssistant(assistant, removed);
 		} catch (error) {
 			console.error('Failed to remove cancelled pending assistant:', error);
 		} finally {
@@ -930,15 +1394,61 @@ class ChatStore {
 		onError: ((error: Error) => void) | undefined,
 		generationModel: GenerationModel,
 		firstTitle?: { userContent: string; nameVersion: number },
-		perChatOverrides?: McpServerOverride[]
+		perChatOverrides?: McpServerOverride[],
+		startupController?: AbortController,
+		composerDraft?: ChatComposerDraft
 	): Promise<void> {
+		const tracked = this.assistantOperations.get(assistantMessage.convId);
+		const ownsTracked = tracked?.messageId === assistantMessage.id;
+		const operationId = tracked && ownsTracked ? tracked.operationId : uuid();
+		const abortController =
+			startupController ?? (tracked && ownsTracked ? tracked.controller : new AbortController());
+		if (!startupController && !ownsTracked) {
+			this.abortControllers.set(assistantMessage.convId, abortController);
+			this.trackAssistantOperation(assistantMessage, operationId, abortController);
+		}
+		try {
+			await this.streamChatCompletionImpl(
+				allMessages,
+				assistantMessage,
+				onComplete,
+				onError,
+				generationModel,
+				firstTitle,
+				perChatOverrides,
+				abortController,
+				composerDraft
+			);
+		} finally {
+			this.clearAssistantOperation(assistantMessage.convId, abortController, operationId);
+		}
+	}
+
+	private async streamChatCompletionImpl(
+		allMessages: DatabaseMessage[],
+		assistantMessage: DatabaseMessage,
+		onComplete: ((content: string) => Promise<void>) | undefined,
+		onError: ((error: Error) => void) | undefined,
+		generationModel: GenerationModel,
+		firstTitle: { userContent: string; nameVersion: number } | undefined,
+		perChatOverrides: McpServerOverride[] | undefined,
+		abortController: AbortController,
+		composerDraft: ChatComposerDraft | undefined
+	): Promise<void> {
+		const tracked = this.assistantOperations.get(assistantMessage.convId);
 		const requestBinding = generationModel;
 		const { providerRequestContext, operationModel } = requestBinding;
 		if (operationModel.conversationId && operationModel.conversationId !== assistantMessage.convId)
 			throw new Error('Generation belongs to a different conversation');
 		const effectiveModel = operationModel.model;
 		const apiOptions = requestBinding.apiOptions;
-		const abortController = new AbortController();
+		if (
+			abortController.signal.aborted ||
+			this.abortControllers.get(assistantMessage.convId) !== abortController
+		) {
+			await this.cancelPendingAssistant(assistantMessage, abortController);
+			return;
+		}
 		this.abortControllers.set(assistantMessage.convId, abortController);
 		queuedGenerationReady(assistantMessage.convId);
 
@@ -981,7 +1491,8 @@ class ChatStore {
 		// Mutable state for the current message being streamed
 		let currentAssistantMessageId = assistantMessage.id;
 		let branchTailId = assistantMessage.id;
-		const operationId = uuid();
+		const operationId = tracked?.messageId === assistantMessage.id ? tracked.operationId : uuid();
+		if (!tracked) this.trackAssistantOperation(assistantMessage, operationId, abortController);
 		const assistants = new SvelteMap([[assistantMessage.id, assistantMessage]]);
 		const persistedResultIds: string[] = [];
 		let flowFinalized = false;
@@ -1007,7 +1518,6 @@ class ChatStore {
 		// conversation later must not revive an abandoned auxiliary form request.
 		const formMessages = conversationsStore.activeMessages;
 		let formNode = conversationsStore.activeConversation?.currNode;
-		let pendingFormNode: string | undefined;
 		const isFormPreparationCurrent = () =>
 			!abortController.signal.aborted &&
 			this.abortControllers.get(convId) === abortController &&
@@ -1016,8 +1526,7 @@ class ChatStore {
 			config().interactiveFormsEnabled === true &&
 			operationModel.interactiveFormsEpoch === settingsStore.interactiveFormsEpoch &&
 			conversationsStore.activeConversation?.id === convId &&
-			(conversationsStore.activeConversation.currNode === formNode ||
-				conversationsStore.activeConversation.currNode === pendingFormNode) &&
+			conversationsStore.activeConversation.currNode === formNode &&
 			conversationsStore.activeMessages === formMessages;
 		const clearFormPreparation = () => {
 			if (this.formPreparations.get(convId)?.operationId === operationId) {
@@ -1134,21 +1643,22 @@ class ChatStore {
 			);
 		};
 		const updateActiveMessage = (messageId: string, update: Partial<DatabaseMessage>): void => {
+			conversationsStore.messagePublished(convId, messageId);
 			if (conversationsStore.activeConversation?.id !== convId) return;
 			const index = conversationsStore.findMessageIndex(messageId);
 			if (index !== -1) conversationsStore.updateMessageAtIndex(index, update);
 		};
-		const updateConversationCurrentNode = async (messageId: string): Promise<void> => {
-			// Only a still-current operation may advance its expected branch. Accept
-			// both endpoints while IDB awaits and the owned UI pointer is published.
+		const publishBranch = (
+			branch: CommittedMessageBranch,
+			selection: ConversationBranchSelection
+		): void => {
 			const advancesFormBranch = isFormPreparationCurrent();
-			if (advancesFormBranch) pendingFormNode = messageId;
-			try {
-				await conversationsStore.updateConversationCurrentNode(convId, messageId);
-				if (advancesFormBranch) formNode = messageId;
-			} finally {
-				pendingFormNode = undefined;
-			}
+			this.publishOperationBranch(branch, selection);
+			if (
+				advancesFormBranch &&
+				conversationsStore.activeConversation?.currNode === branch.message.id
+			)
+				formNode = branch.message.id;
 		};
 
 		const recordCompletionId = (() => {
@@ -1212,6 +1722,7 @@ class ChatStore {
 
 		const cleanupStreamingState = () => {
 			clearFormPreparation();
+			this.clearAssistantOperation(convId, abortController, operationId);
 			if (this.abortControllers.get(convId) !== abortController) return;
 			if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
 			this.setChatReasoning(convId, false);
@@ -1335,23 +1846,23 @@ class ChatStore {
 				if (resolvedModel) uiUpdate.model = resolvedModel;
 				if (currentModelInfo) uiUpdate.modelInfo = currentModelInfo;
 				updateActiveMessage(identity.assistantMessageId, { ...uiUpdate, agentic: saved.agentic });
-				await updateConversationCurrentNode(branchTailId);
 			},
 			onToolCallState: async (identity, toolCallId, outcome) => {
 				assertIdentity(identity);
-				const { assistant, result } = await DatabaseService.transitionAgenticToolCall(
+				const selection = conversationsStore.captureBranchSelection(convId, branchTailId);
+				const { assistant, result, branch } = await DatabaseService.transitionAgenticToolCall(
 					identity,
 					toolCallId,
 					outcome,
-					branchTailId
+					branchTailId,
+					selection
 				);
 				updateActiveMessage(assistant.id, {
 					agentic: assistant.agentic,
 					children: assistant.children
 				});
 				if (result) {
-					if (!flowFinalized && conversationsStore.activeConversation?.id === convId)
-						conversationsStore.addMessageToActive(result);
+					if (!flowFinalized && branch) publishBranch(branch, selection);
 					if (
 						!flowFinalized &&
 						!persistedResultIds.includes(result.id) &&
@@ -1359,7 +1870,10 @@ class ChatStore {
 					) {
 						persistedResultIds.push(result.id);
 						branchTailId = result.id;
-						await updateConversationCurrentNode(result.id);
+						const activeOperation = this.assistantOperations.get(convId);
+						if (activeOperation?.operationId === operationId)
+							this.assistantOperations.set(convId, { ...activeOperation, branchTailId });
+						if (composerDraft) this.linkComposerDraft(composerDraft, convId, result.id);
 					}
 				}
 				return result;
@@ -1371,8 +1885,9 @@ class ChatStore {
 				// Reset streaming state for new message
 				streamedContent = '';
 				streamedReasoningContent = '';
+				const selection = conversationsStore.captureBranchSelection(convId, branchTailId);
 
-				const msg = await DatabaseService.createMessageBranch(
+				const branch = await DatabaseService.createOperationMessageBranch(
 					{
 						convId,
 						type: MessageType.TEXT,
@@ -1385,14 +1900,26 @@ class ChatStore {
 						modelInfo: currentModelInfo,
 						agentic: { operationId, calls: [] }
 					},
-					branchTailId
+					branchTailId,
+					selection
 				);
-				if (conversationsStore.activeConversation?.id === convId) {
-					conversationsStore.addMessageToActive(msg);
-				}
+				const msg = branch.message;
+				if (
+					!abortController.signal.aborted &&
+					this.abortControllers.get(convId) === abortController &&
+					this.assistantOperations.get(convId)?.operationId === operationId
+				)
+					this.assistantOperations.set(convId, {
+						operationId,
+						messageId: msg.id,
+						branchTailId: msg.id,
+						controller: abortController
+					});
+				publishBranch(branch, selection);
 				currentAssistantMessageId = msg.id;
 				branchTailId = msg.id;
 				assistants.set(msg.id, msg);
+				if (composerDraft) this.linkComposerDraft(composerDraft, convId, msg.id);
 				return msg;
 			},
 			onFlowComplete: async ({ identity, reason, timings }) => {
@@ -1457,10 +1984,12 @@ class ChatStore {
 				console.error('Streaming error:', error);
 				cleanupStreamingState();
 				if (streamedContent || streamedReasoningContent) {
-					await DatabaseService.updateMessage(currentAssistantMessageId, {
+					const partial = {
 						content: streamedContent,
 						reasoningContent: streamedReasoningContent || undefined
-					});
+					};
+					await DatabaseService.updateMessage(currentAssistantMessageId, partial);
+					updateActiveMessage(currentAssistantMessageId, partial);
 				}
 				await this.cancelPendingAssistant(
 					assistants.get(currentAssistantMessageId)!,
@@ -1540,10 +2069,20 @@ class ChatStore {
 						toolCalls?: string
 					) => {
 						const persistedTimings = withContextTotal(timings);
-						const completedForm = await completeForm(
-							streamedContent || finalContent || '',
-							currentAssistantMessageId
-						);
+						const raw = streamedContent || finalContent || '';
+						// The auxiliary form specification may be abandoned on navigation.
+						// Its view lease must never prevent saving the primary response.
+						if (hasFormProposal(raw)) {
+							const primary = {
+								content: raw,
+								reasoningContent: streamedReasoningContent || reasoningContent,
+								toolCalls: toolCalls || '',
+								timings: persistedTimings
+							};
+							await DatabaseService.updateMessage(currentAssistantMessageId, primary);
+							updateActiveMessage(currentAssistantMessageId, primary);
+						}
+						const completedForm = await completeForm(raw, currentAssistantMessageId);
 						if (!completedForm?.isCurrent()) {
 							cleanupStreamingState();
 							return;
@@ -1588,7 +2127,6 @@ class ChatStore {
 						if (resolvedModel) uiUpdate.model = resolvedModel;
 						if (currentModelInfo) uiUpdate.modelInfo = currentModelInfo;
 						updateActiveMessage(currentAssistantMessageId, uiUpdate);
-						await updateConversationCurrentNode(currentAssistantMessageId);
 						cleanupStreamingState();
 						if (!abortController.signal.aborted && onComplete) await onComplete(content);
 						if (isRouterMode()) modelsStore.fetchRouterModels().catch(console.error);
@@ -1676,11 +2214,19 @@ class ChatStore {
 	}
 
 	async stopGeneration(): Promise<void> {
+		for (const reservation of this.sendReservations.values()) {
+			if (reservation.conversationId === (conversationsStore.activeConversation?.id ?? null))
+				reservation.controller.abort();
+		}
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv) return;
 		await this.stopGenerationForChat(activeConv.id);
 	}
 	async stopGenerationForChat(convId: string): Promise<void> {
+		// Also covers preparation before the writer queue installs the stream controller.
+		for (const reservation of this.sendReservations.values()) {
+			if (reservation.conversationId === convId) reservation.controller.abort();
+		}
 		await withConversationWriter(convId, () => this.stopGenerationForChatImpl(convId), 'stop');
 	}
 
@@ -1736,6 +2282,8 @@ class ChatStore {
 			this.setActiveProcessingConversation(convId);
 		}
 		const abortController = this.getOrCreateAbortController(convId);
+		const operationId = uuid();
+		this.trackAssistantOperation(assistantMessage, operationId, abortController);
 		queuedGenerationReady(convId);
 		const resolvedContextTotal = this.getContextTotal(state.model);
 		const withContextTotal = (timings?: ChatMessageTimings): ChatMessageTimings | undefined =>
@@ -1743,6 +2291,7 @@ class ChatStore {
 				? { ...timings, context_total: resolvedContextTotal }
 				: timings;
 		const cleanup = () => {
+			this.clearAssistantOperation(convId, abortController, operationId);
 			this.resumingStreams.delete(convId);
 			if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
 			this.setChatReasoning(convId, false);
@@ -1751,6 +2300,14 @@ class ChatStore {
 			this.setProcessingState(convId, null);
 		};
 		let resumeSeedModel = true;
+		const publishUpdate = (update: Partial<DatabaseMessage>) => {
+			conversationsStore.messagePublished(convId, assistantMessage.id);
+			if (conversationsStore.activeConversation?.id !== convId) return;
+			conversationsStore.updateMessageAtIndex(
+				conversationsStore.findMessageIndex(assistantMessage.id),
+				update
+			);
+		};
 
 		try {
 			const resumed = await ChatService.resumeStream(
@@ -1764,14 +2321,18 @@ class ChatStore {
 					},
 					onChunk: (chunk) => {
 						assistantMessage.content += chunk;
+						publishUpdate({ content: assistantMessage.content });
+						this.setChatStreaming(convId, assistantMessage.content, assistantMessage.id);
 						this.setChatReasoning(convId, false);
 					},
 					onReasoningChunk: (chunk) => {
 						assistantMessage.reasoningContent = (assistantMessage.reasoningContent ?? '') + chunk;
+						publishUpdate({ reasoningContent: assistantMessage.reasoningContent });
 						this.setChatReasoning(convId, true);
 					},
 					onToolCallChunk: (serialized) => {
 						assistantMessage.toolCalls = serialized;
+						publishUpdate({ toolCalls: serialized });
 					},
 					onModel: (model) => {
 						// resumeStream first echoes the original request identity, not a new
@@ -1816,12 +2377,7 @@ class ChatStore {
 						if (timings) update.timings = timings;
 						await DatabaseService.updateMessage(assistantMessage.id, update);
 						Object.assign(assistantMessage, update);
-						const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-						if (idx === -1 && conversationsStore.activeConversation?.id === convId) {
-							conversationsStore.addMessageToActive(assistantMessage);
-						} else if (idx !== -1) {
-							conversationsStore.updateMessageAtIndex(idx, update);
-						}
+						publishUpdate(update);
 						this.setChatStreaming(convId, checkpoint.content, assistantMessage.id);
 					},
 					onComplete: async (content, reasoningContent, timings, serializedToolCalls) => {
@@ -1834,9 +2390,7 @@ class ChatStore {
 							timings: withContextTotal(timings)
 						};
 						await DatabaseService.updateMessage(assistantMessage.id, update);
-						await conversationsStore.updateConversationCurrentNode(convId, assistantMessage.id);
-						const idx = conversationsStore.findMessageIndex(assistantMessage.id);
-						if (idx !== -1) conversationsStore.updateMessageAtIndex(idx, update);
+						publishUpdate(update);
 						cleanup();
 					},
 					onError: () => {
@@ -1849,6 +2403,8 @@ class ChatStore {
 		} catch (error) {
 			cleanup();
 			if (!isAbortError(error)) console.warn('Failed to resume chat stream:', error);
+		} finally {
+			this.clearAssistantOperation(convId, abortController, operationId);
 		}
 	}
 	private async savePartialResponseIfNeeded(convId?: string): Promise<void> {
@@ -1860,8 +2416,11 @@ class ChatStore {
 			conversationId === conversationsStore.activeConversation?.id
 				? conversationsStore.activeMessages
 				: await conversationsStore.getConversationMessages(conversationId);
-		if (!messages.length) return;
-		const streamingMessage = messages.find((message) => message.id === streamingState.messageId);
+		const streamingMessage =
+			messages.find((message) => message.id === streamingState.messageId) ??
+			(await conversationsStore.getConversationMessages(conversationId)).find(
+				(message) => message.id === streamingState.messageId
+			);
 		if (streamingMessage?.role === MessageRole.ASSISTANT) {
 			try {
 				const updateData: { content: string; timings?: ChatMessageTimings } = {
@@ -1885,6 +2444,12 @@ class ChatStore {
 					};
 				}
 				await DatabaseService.updateMessage(streamingMessage.id, updateData);
+				conversationsStore.messagePublished(conversationId, streamingMessage.id);
+				if (conversationsStore.activeConversation?.id === conversationId)
+					conversationsStore.updateMessageAtIndex(
+						conversationsStore.findMessageIndex(streamingMessage.id),
+						updateData
+					);
 				streamingMessage.content = streamingState.response;
 				if (updateData.timings) streamingMessage.timings = updateData.timings;
 			} catch (error) {
@@ -1904,6 +2469,7 @@ class ChatStore {
 	private async updateMessageImpl(messageId: string, newContent: string): Promise<void> {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv) return;
+		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
 		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
 			...override
 		}));
@@ -1926,11 +2492,14 @@ class ChatStore {
 				activeConv.id,
 				messageId,
 				newContent,
-				messageToUpdate.extra
+				messageToUpdate.extra,
+				branchSelection
 			);
+			conversationsStore.messagePublished(activeConv.id);
 			if (conversationsStore.activeConversation?.id === activeConv.id) {
 				await conversationsStore.loadConversation(activeConv.id);
 			}
+			branchSelection.expectedCurrentNode = messageId;
 			if (isFirstUserMessage && newContent.trim())
 				await conversationsStore
 					.updateConversationTitleWithConfirmation(
@@ -1941,9 +2510,11 @@ class ChatStore {
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
 			this.setChatLoading(activeConv.id, true);
 			this.clearChatStreaming(activeConv.id);
-			const assistantMessage = await this.createAssistantMessage(activeConv.id, messageId);
-			conversationsStore.addMessageToActive(assistantMessage);
-			await conversationsStore.updateConversationCurrentNode(activeConv.id, assistantMessage.id);
+			const assistantMessage = await this.createAssistantMessage(
+				activeConv.id,
+				messageId,
+				branchSelection
+			);
 			await this.streamChatCompletion(
 				conversationPath,
 				assistantMessage,
@@ -1968,6 +2539,7 @@ class ChatStore {
 	private async regenerateMessageImpl(messageId: string): Promise<void> {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
+		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
 		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
 			...override
 		}));
@@ -1980,15 +2552,21 @@ class ChatStore {
 		try {
 			const { parentId } = await DatabaseService.truncateBranchForRegeneration(
 				activeConv.id,
-				messageId
+				messageId,
+				branchSelection
 			);
+			conversationsStore.messagePublished(activeConv.id);
+			branchSelection.expectedCurrentNode = parentId;
 			if (conversationsStore.activeConversation?.id === activeConv.id)
 				await conversationsStore.loadConversation(activeConv.id);
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
 			this.setChatLoading(activeConv.id, true);
 			this.clearChatStreaming(activeConv.id);
-			const assistantMessage = await this.createAssistantMessage(activeConv.id, parentId);
-			conversationsStore.addMessageToActive(assistantMessage);
+			const assistantMessage = await this.createAssistantMessage(
+				activeConv.id,
+				parentId,
+				branchSelection
+			);
 			await this.streamChatCompletion(
 				conversationPath,
 				assistantMessage,
@@ -2017,6 +2595,7 @@ class ChatStore {
 	): Promise<void> {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
+		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
 		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
 			...override
 		}));
@@ -2035,22 +2614,11 @@ class ChatStore {
 			if (!parentMessage) return;
 			this.setChatLoading(activeConv.id, true);
 			this.clearChatStreaming(activeConv.id);
-			const newAssistantMessage = await DatabaseService.createMessageBranch(
-				{
-					convId: msg.convId,
-					type: msg.type,
-					timestamp: Date.now(),
-					role: msg.role,
-					content: '',
-					toolCalls: '',
-					children: [],
-					model: null
-				},
-				parentMessage.id
+			const newAssistantMessage = await this.createAssistantMessage(
+				activeConv.id,
+				parentMessage.id,
+				branchSelection
 			);
-			await conversationsStore.updateConversationCurrentNode(activeConv.id, newAssistantMessage.id);
-			await conversationsStore.refreshConversationTimestamp(activeConv.id);
-			await conversationsStore.refreshActiveMessages(activeConv.id);
 			const conversationPath = filterByLeafNodeId(
 				allMessages,
 				parentMessage.id,
@@ -2163,12 +2731,7 @@ class ChatStore {
 				messageId,
 				replacementCurrentNode
 			);
-			if (conversationsStore.activeConversation?.id === activeConv.id) {
-				conversationsStore.activeConversation = {
-					...conversationsStore.activeConversation,
-					currNode: replacementCurrentNode
-				};
-			}
+			conversationsStore.messagePublished(activeConv.id);
 			await conversationsStore.refreshActiveMessages(activeConv.id);
 
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
@@ -2194,6 +2757,7 @@ class ChatStore {
 	): Promise<void> {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
+		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
 
 		const result = this.getMessageByIdWithRole(messageId, MessageRole.ASSISTANT);
 		if (!result) return;
@@ -2202,7 +2766,7 @@ class ChatStore {
 
 		try {
 			if (shouldBranch) {
-				const newMessage = await DatabaseService.createMessageBranch(
+				const branch = await DatabaseService.createOperationMessageBranch(
 					{
 						convId: msg.convId,
 						type: msg.type,
@@ -2214,14 +2778,15 @@ class ChatStore {
 						model: msg.model,
 						modelInfo: msg.modelInfo
 					},
-					msg.parent!
+					msg.parent!,
+					branchSelection
 				);
-
-				await conversationsStore.updateConversationCurrentNode(activeConv.id, newMessage.id);
+				this.publishOperationBranch(branch, branchSelection);
 			} else {
 				await DatabaseService.updateConversationMessage(activeConv.id, msg.id, {
 					content: newContent
 				});
+				conversationsStore.messagePublished(activeConv.id, msg.id);
 			}
 
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
@@ -2260,6 +2825,7 @@ class ChatStore {
 			if (newExtras !== undefined) updateData.extra = JSON.parse(JSON.stringify(newExtras));
 
 			await DatabaseService.updateConversationMessage(activeConv.id, messageId, updateData);
+			conversationsStore.messagePublished(activeConv.id, messageId);
 
 			if (conversationsStore.activeConversation?.id === activeConv.id)
 				conversationsStore.updateMessageAtIndex(
@@ -2303,6 +2869,7 @@ class ChatStore {
 	): Promise<void> {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
+		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
 		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
 			...override
 		}));
@@ -2342,12 +2909,13 @@ class ChatStore {
 					extra: extrasToUse
 				};
 				await DatabaseService.updateConversationMessage(activeConv.id, msg.id, updates);
+				conversationsStore.messagePublished(activeConv.id, msg.id);
 				messageIdForResponse = msg.id;
 			} else {
 				// Has children — create a new branch as sibling
 				const parentId = msg.parent || rootMessage?.id;
 				if (!parentId) return;
-				const newMessage = await DatabaseService.createMessageBranch(
+				const branch = await DatabaseService.createOperationMessageBranch(
 					{
 						convId: msg.convId,
 						type: msg.type,
@@ -2359,10 +2927,11 @@ class ChatStore {
 						extra: extrasToUse,
 						model: msg.model
 					},
-					parentId
+					parentId,
+					branchSelection
 				);
-				await conversationsStore.updateConversationCurrentNode(activeConv.id, newMessage.id);
-				messageIdForResponse = newMessage.id;
+				this.publishOperationBranch(branch, branchSelection);
+				messageIdForResponse = branch.message.id;
 			}
 
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
@@ -2379,7 +2948,8 @@ class ChatStore {
 					activeConv.id,
 					messageIdForResponse,
 					perChatOverrides,
-					generationModel!
+					generationModel!,
+					branchSelection
 				);
 		} catch (error) {
 			console.error('Failed to edit message with branching:', error);
@@ -2390,7 +2960,8 @@ class ChatStore {
 		convId: string,
 		userMessageId: string,
 		perChatOverrides: McpServerOverride[] | undefined,
-		generationModel: GenerationModel
+		generationModel: GenerationModel,
+		branchSelection: ConversationBranchSelection
 	): Promise<void> {
 		this.showErrorDialog(null);
 		this.setChatLoading(convId, true);
@@ -2403,21 +2974,11 @@ class ChatStore {
 				userMessageId,
 				false
 			) as DatabaseMessage[];
-			const assistantMessage = await DatabaseService.createMessageBranch(
-				{
-					convId,
-					type: MessageType.TEXT,
-					timestamp: Date.now(),
-					role: MessageRole.ASSISTANT,
-					content: '',
-					toolCalls: '',
-					children: [],
-					model: null
-				},
-				userMessageId
+			const assistantMessage = await this.createAssistantMessage(
+				convId,
+				userMessageId,
+				branchSelection
 			);
-
-			conversationsStore.addMessageToActive(assistantMessage);
 
 			await this.streamChatCompletion(
 				conversationPath,
@@ -2686,6 +3247,10 @@ class ChatStore {
 }
 
 export const chatStore = new ChatStore();
+
+conversationsStore.registerLiveMessageCallback((conversationId, messageId) =>
+	chatStore.isAssistantActive(conversationId, messageId)
+);
 
 export const activeProcessingState = () => chatStore.activeProcessingState;
 export const errorDialog = () => chatStore.errorDialogState;

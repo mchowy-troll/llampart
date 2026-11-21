@@ -4,7 +4,6 @@
 	import ChatScreenForm from '$lib/components/app/chat/ChatScreen/ChatScreenForm.svelte';
 	import ChatMessages from '$lib/components/app/chat/ChatMessages/ChatMessages.svelte';
 	import ChatScreenProcessingInfo from '$lib/components/app/chat/ChatScreen/ChatScreenProcessingInfo.svelte';
-	import DialogEmptyFileAlert from '$lib/components/app/dialogs/DialogEmptyFileAlert.svelte';
 	import DialogChatError from '$lib/components/app/dialogs/DialogChatError.svelte';
 	import ServerLoadingSplash from '$lib/components/app/connection/ServerLoadingSplash.svelte';
 	import DialogConfirmation from '$lib/components/app/dialogs/DialogConfirmation.svelte';
@@ -37,6 +36,7 @@
 	import { fade, fly, slide } from 'svelte/transition';
 	import { Trash2 } from '@lucide/svelte';
 	import ChatScreenDragOverlay from './ChatScreenDragOverlay.svelte';
+	import type { ChatSendAdmission } from '$lib/types/chat';
 
 	let { showCenteredEmpty = false } = $props();
 
@@ -49,7 +49,7 @@
 	let dragCounter = $state(0);
 	let isDragOver = $state(false);
 	let showFileErrorDialog = $state(false);
-	let uploadedFiles = $state<ChatUploadedFile[]>([]);
+	let composerDraft = $derived(chatStore.getComposerDraft());
 
 	const autoScroll = createAutoScrollController({ isColumnReverse: true });
 
@@ -67,12 +67,6 @@
 
 	let showDeleteDialog = $state(false);
 
-	let showEmptyFileDialog = $state(false);
-
-	let emptyFileNames = $state<string[]>([]);
-
-	let initialMessage = $state('');
-
 	let isEmpty = $derived(
 		showCenteredEmpty && !activeConversation() && activeMessages().length === 0 && !isLoading()
 	);
@@ -83,6 +77,7 @@
 	let delayedFlyDelay = $derived(activeTheme.motion.screenTransitions && !hasPropsError ? 300 : 0);
 
 	let isCurrentConversationLoading = $derived(isLoading() || isChatStreaming());
+	let isComposerBusy = $derived(isCurrentConversationLoading || chatStore.isSendPending());
 
 	let isRouter = $derived(isRouterMode());
 
@@ -216,7 +211,7 @@
 	}
 
 	function handleFileRemove(fileId: string) {
-		uploadedFiles = uploadedFiles.filter((f) => f.id !== fileId);
+		composerDraft.files = composerDraft.files.filter((f) => f.id !== fileId);
 	}
 
 	function handleFileUpload(files: File[]) {
@@ -238,11 +233,7 @@
 		}
 	}
 
-	async function handleSystemPromptAdd(draft: { message: string; files: ChatUploadedFile[] }) {
-		if (draft.message || draft.files.length > 0) {
-			chatStore.savePendingDraft(draft.message, draft.files);
-		}
-
+	async function handleSystemPromptAdd() {
 		await chatStore.addSystemPrompt();
 	}
 
@@ -250,34 +241,24 @@
 		autoScroll.handleScroll();
 	}
 
-	async function handleSendMessage(message: string, files?: ChatUploadedFile[]): Promise<boolean> {
-		const plainFiles = files ? $state.snapshot(files) : undefined;
-		const result = plainFiles
-			? await parseFilesToMessageExtras(plainFiles, activeModelId ?? undefined)
-			: undefined;
-
-		if (result?.emptyFiles && result.emptyFiles.length > 0) {
-			emptyFileNames = result.emptyFiles;
-			showEmptyFileDialog = true;
-
-			if (files) {
-				const emptyFileNamesSet = new Set(result.emptyFiles);
-				uploadedFiles = uploadedFiles.filter((file) => !emptyFileNamesSet.has(file.name));
-			}
-			return false;
-		}
-
-		const extras = result?.extras;
-
-		// Enable autoscroll for user-initiated message sending
+	async function handleSendMessage(): Promise<ChatSendAdmission> {
+		// The store reserves and captures context/model before conversion starts.
+		const operation = chatStore.sendComposerDraft(async (files, model, signal) => {
+			const result = await parseFilesToMessageExtras(files, model ?? undefined);
+			if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+			if (result.emptyFiles.length) throw new Error(t('attachments.emptyFilesCannotBeProcessed'));
+			if (result.failedFiles.length) throw new Error(t('attachments.fileUploadError'));
+			return result.extras;
+		}, activeModelId);
 		autoScroll.enable();
-		await chatStore.sendMessage(message, extras);
-		autoScroll.scrollToBottom();
-
-		return true;
+		const result = await operation.admission;
+		if (result.status === 'accepted' && activeConversation()?.id === result.conversationId)
+			autoScroll.scrollToBottom();
+		return result;
 	}
 
 	async function processFiles(files: File[]) {
+		const model = activeModelId;
 		const generallySupported: File[] = [];
 		const generallyUnsupported: File[] = [];
 
@@ -319,11 +300,9 @@
 		}
 
 		if (supportedFiles.length > 0) {
-			const processed = await processFilesToChatUploaded(
-				supportedFiles,
-				activeModelId ?? undefined
+			await chatStore.prepareComposerFiles(supportedFiles, (files) =>
+				processFilesToChatUploaded(files, model ?? undefined)
 			);
-			uploadedFiles = [...uploadedFiles, ...processed];
 		}
 	}
 
@@ -338,12 +317,6 @@
 
 		if (!disableAutoScroll) {
 			autoScroll.enable();
-		}
-
-		const pendingDraft = chatStore.consumePendingDraft();
-		if (pendingDraft) {
-			initialMessage = pendingDraft.message;
-			uploadedFiles = pendingDraft.files;
 		}
 	});
 
@@ -405,17 +378,18 @@
 				{/if}
 
 				<div class="conversation-chat-form pointer-events-auto relative z-20 rounded-t-3xl">
-					<ChatScreenForm
-						disabled={hasPropsError || isEditing()}
-						{initialMessage}
-						isLoading={isCurrentConversationLoading}
-						onFileRemove={handleFileRemove}
-						onFileUpload={handleFileUpload}
-						onSend={handleSendMessage}
-						onStop={() => chatStore.stopGeneration()}
-						onSystemPromptAdd={handleSystemPromptAdd}
-						bind:uploadedFiles
-					/>
+					{#key composerDraft.id}
+						<ChatScreenForm
+							disabled={hasPropsError || isEditing()}
+							draft={composerDraft}
+							isLoading={isComposerBusy}
+							onFileRemove={handleFileRemove}
+							onFileUpload={handleFileUpload}
+							onSend={handleSendMessage}
+							onStop={() => chatStore.stopGeneration()}
+							onSystemPromptAdd={handleSystemPromptAdd}
+						/>
+					{/key}
 				</div>
 			</div>
 		</div>
@@ -455,17 +429,18 @@
 			{/if}
 
 			<div in:fly={{ y: 10, duration: screenFlyDuration, delay: delayedFlyDelay }}>
-				<ChatScreenForm
-					disabled={hasPropsError}
-					{initialMessage}
-					isLoading={isCurrentConversationLoading}
-					onFileRemove={handleFileRemove}
-					onFileUpload={handleFileUpload}
-					onSend={handleSendMessage}
-					onStop={() => chatStore.stopGeneration()}
-					onSystemPromptAdd={handleSystemPromptAdd}
-					bind:uploadedFiles
-				/>
+				{#key composerDraft.id}
+					<ChatScreenForm
+						disabled={hasPropsError}
+						draft={composerDraft}
+						isLoading={isComposerBusy}
+						onFileRemove={handleFileRemove}
+						onFileUpload={handleFileUpload}
+						onSend={handleSendMessage}
+						onStop={() => chatStore.stopGeneration()}
+						onSystemPromptAdd={handleSystemPromptAdd}
+					/>
+				{/key}
 			</div>
 		</div>
 	</div>
@@ -555,16 +530,6 @@
 	icon={Trash2}
 	onConfirm={handleDeleteConfirm}
 	onCancel={() => (showDeleteDialog = false)}
-/>
-
-<DialogEmptyFileAlert
-	bind:open={showEmptyFileDialog}
-	emptyFiles={emptyFileNames}
-	onOpenChange={(open) => {
-		if (!open) {
-			emptyFileNames = [];
-		}
-	}}
 />
 
 <DialogChatError

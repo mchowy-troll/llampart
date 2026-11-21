@@ -3,6 +3,49 @@ import type { DatabaseMessage } from './database';
 import type { AgenticFlowCallbacks } from './agentic';
 export type ChatRole = `${import('$lib/enums').MessageRole}`;
 
+export interface ChatComposerDraft {
+	id: string;
+	message: string;
+	files: ChatUploadedFile[];
+	readonly revision: number;
+}
+
+export type ChatSendRejectionReason =
+	| 'busy'
+	| 'invalid-input'
+	| 'context-changed'
+	| 'cancelled'
+	| 'attachment-failed'
+	| 'preparation-failed'
+	| 'storage-failed-before-user';
+
+export type ChatSendAdmission =
+	| {
+			status: 'accepted';
+			operationId: string;
+			conversationId: string;
+			userMessageId: string;
+			parentId: string | null;
+	  }
+	| {
+			status: 'rejected';
+			operationId: string;
+			reason: ChatSendRejectionReason;
+			error?: Error;
+	  };
+
+export interface ChatSendCompletion {
+	status: 'completed' | 'failed' | 'stopped' | 'rejected';
+	admission: ChatSendAdmission;
+	error?: Error;
+}
+
+/** Admission settles at the user commit; completion also drains generation/title/writers. */
+export interface ChatSendOperation {
+	admission: Promise<ChatSendAdmission>;
+	completion: Promise<ChatSendCompletion>;
+}
+
 export interface ChatUploadedFile {
 	id: string;
 	name: string;
@@ -167,4 +210,5 @@ export interface AttachmentDisplayItemsOptions {
 export interface FileProcessingResult {
 	extras: DatabaseMessageExtra[];
 	emptyFiles: string[];
+	failedFiles: string[];
 }

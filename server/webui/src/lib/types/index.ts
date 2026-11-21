@@ -35,6 +35,11 @@ export type {
 // Chat types
 export type {
 	ChatUploadedFile,
+	ChatComposerDraft,
+	ChatSendAdmission,
+	ChatSendCompletion,
+	ChatSendOperation,
+	ChatSendRejectionReason,
 	ChatAttachmentDisplayItem,
 	ChatAttachmentPreviewItem,
 	ChatMessageSiblingInfo,

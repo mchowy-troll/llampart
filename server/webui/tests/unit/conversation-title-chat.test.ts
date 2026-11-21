@@ -49,6 +49,10 @@ beforeEach(() => {
 	vi.spyOn(DatabaseService, 'getConversationMessages').mockImplementation(async () =>
 		structuredClone(rows)
 	);
+	vi.spyOn(DatabaseService, 'getConversationSnapshot').mockImplementation(async () => ({
+		conversation: { ...owner },
+		messages: structuredClone(rows)
+	}));
 	vi.spyOn(DatabaseService, 'createConversation').mockImplementation(async () => ({ ...owner }));
 	vi.spyOn(DatabaseService, 'updateConversation').mockImplementation(async (_id, updates) => {
 		if (updates.name && failName(updates.name)) throw new Error('AUD-006 synthetic name failure');
@@ -56,6 +60,12 @@ beforeEach(() => {
 	});
 	vi.spyOn(DatabaseService, 'updateCurrentNode').mockImplementation(async (_id, node) => {
 		owner.currNode = node;
+	});
+	vi.spyOn(DatabaseService, 'selectCurrentNode').mockImplementation(async (id, node, isCurrent) => {
+		if (!isCurrent()) return false;
+		expect(rows.find((item) => item.id === node)?.convId).toBe(id);
+		owner.currNode = node;
+		return true;
 	});
 	vi.spyOn(DatabaseService, 'updateMessage').mockImplementation(async (id, updates) => {
 		Object.assign(
@@ -84,6 +94,23 @@ beforeEach(() => {
 		owner.currNode = message.id;
 		return structuredClone(message);
 	});
+	vi.spyOn(DatabaseService, 'createOperationMessageBranch').mockImplementation(
+		async (input, parent, selection) => {
+			expect(selection.conversationId).toBe(owner.id);
+			const previous = owner.currNode;
+			const maySelect =
+				(previous || null) === selection.expectedCurrentNode && selection.isCurrent();
+			const message = await DatabaseService.createMessageBranch(input, parent);
+			const selected = maySelect && selection.isCurrent();
+			if (!selected) owner.currNode = previous;
+			return {
+				message,
+				parentIsRoot: rows.find((item) => item.id === parent)?.type === MessageType.ROOT,
+				selected,
+				lastModified: ++owner.lastModified
+			};
+		}
+	);
 	vi.spyOn(DatabaseService, 'updateConversationMessage').mockImplementation(
 		async (_id, id, updates) => {
 			Object.assign(
@@ -376,7 +403,12 @@ describe('title service uses completed visible output with backend generation de
 
 describe('AUD-006 automatic naming is best-effort, not a message failure', () => {
 	it('continues the first send and response when the first-message title cannot be saved', async () => {
-		await expect(chatStore.sendMessage('First user message')).resolves.toBeUndefined();
+		await expect(chatStore.sendMessage('First user message')).resolves.toMatchObject({
+			status: 'accepted',
+			conversationId: 'A',
+			userMessageId: expect.any(String),
+			parentId: 'root'
+		});
 		expect(ChatService.sendMessage).toHaveBeenCalledTimes(1);
 		expect(
 			rows.filter((item) => item.role === MessageRole.USER).map((item) => item.content)

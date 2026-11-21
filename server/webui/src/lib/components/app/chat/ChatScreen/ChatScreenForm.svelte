@@ -2,55 +2,45 @@
 	import { afterNavigate } from '$app/navigation';
 	import ChatForm from '$lib/components/app/chat/ChatForm/ChatForm.svelte';
 	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import type { ChatComposerDraft, ChatSendAdmission } from '$lib/types/chat';
 
 	interface Props {
 		class?: string;
 		disabled?: boolean;
-		initialMessage?: string;
+		draft: ChatComposerDraft;
 		isLoading?: boolean;
 		onFileRemove?: (fileId: string) => void;
 		onFileUpload?: (files: File[]) => void;
-		onSend?: (message: string, files?: ChatUploadedFile[]) => Promise<boolean>;
+		onSend?: () => Promise<ChatSendAdmission>;
 		onStop?: () => void;
-		onSystemPromptAdd?: (draft: { message: string; files: ChatUploadedFile[] }) => void;
-		uploadedFiles?: ChatUploadedFile[];
+		onSystemPromptAdd?: () => void;
 	}
 
 	let {
 		class: className,
 		disabled = false,
-		initialMessage = '',
+		draft,
 		isLoading = false,
 		onFileRemove,
 		onFileUpload,
 		onSend,
 		onStop,
-		onSystemPromptAdd,
-		uploadedFiles = $bindable([])
+		onSystemPromptAdd
 	}: Props = $props();
 
 	let chatFormRef: ChatForm | undefined = $state(undefined);
-	let message = $derived(initialMessage);
 	let previousIsLoading = $derived(isLoading);
-	let previousInitialMessage = $derived(initialMessage);
-
-	// Sync message when initialMessage prop changes (e.g., after draft restoration)
-	$effect(() => {
-		if (initialMessage !== previousInitialMessage) {
-			message = initialMessage;
-			previousInitialMessage = initialMessage;
-		}
-	});
 
 	function handleSystemPromptClick() {
-		onSystemPromptAdd?.({ message, files: uploadedFiles });
+		onSystemPromptAdd?.();
 	}
 
-	let hasLoadingAttachments = $derived(uploadedFiles.some((f) => f.isLoading));
+	let hasLoadingAttachments = $derived(draft.files.some((f) => f.isLoading));
 
 	async function handleSubmit() {
 		if (
-			(!message.trim() && uploadedFiles.length === 0) ||
+			(!draft.message.trim() && draft.files.length === 0) ||
 			disabled ||
 			isLoading ||
 			hasLoadingAttachments
@@ -59,19 +49,17 @@
 
 		if (!chatFormRef?.checkModelSelected()) return;
 
-		const messageToSend = message.trim();
-		const filesToSend = [...uploadedFiles];
-
-		message = '';
-		uploadedFiles = [];
-
-		chatFormRef?.resetTextareaHeight();
-
-		const success = await onSend?.(messageToSend, filesToSend);
-
-		if (!success) {
-			message = messageToSend;
-			uploadedFiles = filesToSend;
+		try {
+			const result = await onSend?.();
+			if (result?.status === 'accepted') {
+				chatFormRef?.resetTextareaHeight();
+			} else if (result?.status === 'rejected' && result.reason !== 'cancelled') {
+				toast.error(result.error?.message ?? `Message not accepted: ${result.reason}`);
+			}
+		} catch (error) {
+			// No optimistic clearing: even an unexpected pre-admission exception
+			// leaves the draft with its original store owner.
+			toast.error(error instanceof Error ? error.message : 'Message not accepted');
 		}
 	}
 
@@ -103,8 +91,8 @@
 <div class="llampart-chat-composer-width relative mx-auto">
 	<ChatForm
 		bind:this={chatFormRef}
-		bind:value={message}
-		bind:uploadedFiles
+		bind:value={draft.message}
+		bind:uploadedFiles={draft.files}
 		class={className}
 		{disabled}
 		{isLoading}

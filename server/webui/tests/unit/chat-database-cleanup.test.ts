@@ -84,6 +84,10 @@ describe('ChatStore database cleanup', () => {
 		vi.spyOn(DatabaseService, 'getConversationMessages').mockImplementation(async () =>
 			persistedMessages.map((item) => ({ ...item }))
 		);
+		vi.spyOn(DatabaseService, 'getConversationSnapshot').mockImplementation(async () => ({
+			conversation: { ...persistedConversation },
+			messages: persistedMessages.map((item) => ({ ...item }))
+		}));
 		vi.spyOn(DatabaseService, 'replaceUserMessageAndTruncateBranch').mockImplementation(
 			async (_convId, messageId, content) => {
 				persistedMessages = persistedMessages
@@ -93,7 +97,24 @@ describe('ChatStore database cleanup', () => {
 				return { deletedIds: ['assistant'], lastModified: 2 };
 			}
 		);
-		vi.spyOn(DatabaseService, 'createMessageBranch').mockResolvedValue(replacementAssistant);
+		vi.spyOn(DatabaseService, 'createOperationMessageBranch').mockImplementation(
+			async (_input, parent, selection) => {
+				expect(parent).toBe('user');
+				expect(selection.expectedCurrentNode).toBe(persistedConversation.currNode);
+				expect(selection.isCurrent()).toBe(true);
+				persistedMessages.push(replacementAssistant);
+				persistedMessages
+					.find((item) => item.id === parent)!
+					.children.push(replacementAssistant.id);
+				persistedConversation.currNode = replacementAssistant.id;
+				return {
+					message: replacementAssistant,
+					parentIsRoot: false,
+					selected: true,
+					lastModified: 3
+				};
+			}
+		);
 		vi.spyOn(DatabaseService, 'updateCurrentNode').mockImplementation(async (_convId, nodeId) => {
 			persistedConversation = { ...persistedConversation, currNode: nodeId };
 		});
@@ -186,14 +207,14 @@ describe('ChatStore database cleanup', () => {
 		conversationsStore.activeConversation = {
 			id: 'stream-conversation',
 			name: 'Conversation',
-			currNode: 'assistant-2',
+			currNode: 'assistant',
 			lastModified: 1
 		};
 		const user = message('user', 'root', ['assistant'], MessageRole.USER);
 		const assistant = message('assistant', 'user', ['tool'], MessageRole.ASSISTANT);
 		const tool = message('tool', 'assistant', ['assistant-2'], MessageRole.TOOL);
 		const assistant2 = message('assistant-2', 'tool', [], MessageRole.ASSISTANT);
-		const nextUser = message('next-user', 'user', [], MessageRole.USER);
+		const nextUser = message('next-user', 'assistant-2', [], MessageRole.USER);
 		conversationsStore.activeMessages = [user, assistant];
 
 		vi.spyOn(agenticStore, 'getConfig').mockReturnValue({
@@ -211,13 +232,24 @@ describe('ChatStore database cleanup', () => {
 		);
 		vi.spyOn(DatabaseService, 'transitionAgenticToolCall').mockResolvedValue({
 			assistant,
-			result: tool
+			result: tool,
+			branch: { message: tool, parentIsRoot: false, selected: true, lastModified: 2 }
 		});
 		vi.spyOn(DatabaseService, 'deleteEmptyAssistantMessage').mockResolvedValue(null);
 		const createBranch = vi
-			.spyOn(DatabaseService, 'createMessageBranch')
-			.mockResolvedValueOnce(assistant2)
-			.mockResolvedValueOnce(nextUser);
+			.spyOn(DatabaseService, 'createOperationMessageBranch')
+			.mockImplementationOnce(async (_input, parent, selection) => {
+				expect(parent).toBe(tool.id);
+				expect(selection.expectedCurrentNode).toBe(tool.id);
+				expect(selection.isCurrent()).toBe(true);
+				return { message: assistant2, parentIsRoot: false, selected: true, lastModified: 3 };
+			})
+			.mockImplementationOnce(async (_input, parent, selection) => {
+				expect(parent).toBe(assistant2.id);
+				expect(selection.expectedCurrentNode).toBe(assistant2.id);
+				expect(selection.isCurrent()).toBe(true);
+				return { message: nextUser, parentIsRoot: false, selected: true, lastModified: 4 };
+			});
 		vi.spyOn(conversationsStore, 'updateConversationCurrentNode').mockResolvedValue();
 		vi.spyOn(conversationsStore, 'refreshConversationTimestamp').mockResolvedValue();
 		const deleteBranch = vi
@@ -265,7 +297,8 @@ describe('ChatStore database cleanup', () => {
 		await chatStore.addMessage(MessageRole.USER, 'next');
 		expect(createBranch).toHaveBeenLastCalledWith(
 			expect.objectContaining({ content: 'next' }),
-			'assistant-2'
+			'assistant-2',
+			expect.objectContaining({ conversationId: 'stream-conversation' })
 		);
 	});
 });

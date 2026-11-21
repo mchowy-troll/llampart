@@ -27,7 +27,12 @@ import { config } from '$lib/stores/settings.svelte';
 import { filterByLeafNodeId, findLeafNode } from '$lib/utils/branching';
 import { runLegacyMigration } from '$lib/utils/legacy-migration';
 import { generateConversationTitle } from '$lib/utils/text';
-import type { ConversationExportEnvelope, McpServerOverride } from '$lib/types/database';
+import type {
+	CommittedMessageBranch,
+	ConversationBranchSelection,
+	ConversationExportEnvelope,
+	McpServerOverride
+} from '$lib/types/database';
 import { MessageRole } from '$lib/enums';
 import type { FormValues } from '$lib/types/interactive-forms';
 import { parseFormValues, validateInteractiveForm } from '$lib/services/interactive-forms';
@@ -136,6 +141,7 @@ class ConversationsStore {
 		if (form.id !== formId || form.status !== 'draft' || form.result)
 			return Promise.reject(new Error('Form locked'));
 		const values = parseFormValues(form.spec, candidate);
+		this.messagePublished(message.convId, message.id);
 		message.interactiveForm!.values = values;
 		let queue = this.formWrites.get(formId);
 		if (!queue) {
@@ -163,6 +169,7 @@ class ConversationsStore {
 						state.revision
 					);
 					state.revision = saved.revision;
+					this.messagePublished(message.convId, message.id);
 					const current = this.activeMessages.find((m) => m.id === messageId)?.interactiveForm;
 					if (current?.id === formId) current.revision = saved.revision;
 				})
@@ -186,6 +193,165 @@ class ConversationsStore {
 	}
 
 	private loadGeneration = 0;
+	/** Navigation, explicit branch choice, and projection publication are separate clocks. */
+	private branchRevisions = new Map<string, number>();
+	private publicationRevisions = new Map<string, number>();
+	private graphRevisions = new Map<string, number>();
+	private messageRevisions = new Map<string, number>();
+	private projectionReadGenerations = new Map<string, number>();
+	private liveMessageCallback: (conversationId: string, messageId: string) => boolean = () => false;
+
+	registerLiveMessageCallback(
+		callback: (conversationId: string, messageId: string) => boolean
+	): void {
+		this.liveMessageCallback = callback;
+	}
+
+	captureBranchSelection(
+		conversationId: string,
+		expectedCurrentNode: string | null = this.activeConversation?.id === conversationId
+			? this.activeConversation.currNode || null
+			: this.conversations.find((conversation) => conversation.id === conversationId)?.currNode ||
+				null
+	): ConversationBranchSelection {
+		const revision = this.branchRevisions.get(conversationId) ?? 0;
+		return {
+			conversationId,
+			expectedCurrentNode,
+			isCurrent: () => (this.branchRevisions.get(conversationId) ?? 0) === revision
+		};
+	}
+
+	private invalidateBranchSelection(conversationId: string): void {
+		this.branchRevisions.set(conversationId, (this.branchRevisions.get(conversationId) ?? 0) + 1);
+	}
+
+	/** Field publications carry a message ID; graph/pointer changes do not.
+	 * Versions also cover hidden branches, without caching another copy of content.
+	 */
+	messagePublished(conversationId: string, messageId?: string): void {
+		const revision = this.publicationRevision(conversationId) + 1;
+		this.publicationRevisions.set(conversationId, revision);
+		if (messageId) this.messageRevisions.set(messageId, revision);
+		else this.graphRevisions.set(conversationId, this.graphRevision(conversationId) + 1);
+	}
+
+	private publicationRevision(conversationId: string): number {
+		return this.publicationRevisions.get(conversationId) ?? 0;
+	}
+
+	private graphRevision(conversationId: string): number {
+		return this.graphRevisions.get(conversationId) ?? 0;
+	}
+
+	private beginProjectionRead(conversationId: string): () => boolean {
+		const generation = (this.projectionReadGenerations.get(conversationId) ?? 0) + 1;
+		this.projectionReadGenerations.set(conversationId, generation);
+		return () => this.projectionReadGenerations.get(conversationId) === generation;
+	}
+
+	private hasUnprojectedPublication(messages: DatabaseMessage[], revision: number): boolean {
+		return messages.some(
+			(message) =>
+				(this.messageRevisions.get(message.id) ?? 0) > revision &&
+				!this.activeMessages.some(
+					(current) => current.id === message.id && current.convId === message.convId
+				)
+		);
+	}
+
+	private restoreProjection(messages: DatabaseMessage[], revision: number): DatabaseMessage[] {
+		const live = new Map(this.activeMessages.map((message) => [message.id, message]));
+		return this.restoreFormDrafts(
+			messages.map((message) => {
+				const current = live.get(message.id);
+				// A read begun after a chunk can still precede that chunk's durable
+				// checkpoint. Retain the existing live record, never a second content cache.
+				return current &&
+					(this.liveMessageCallback(message.convId, message.id) ||
+						(this.messageRevisions.get(message.id) ?? 0) > revision)
+					? { ...current, parent: message.parent, children: message.children }
+					: message;
+			})
+		);
+	}
+
+	/** Publish the committed pointer and its path together, only for the owned
+	 * selection. A foreign/hidden branch is never appended by conversation ID alone.
+	 */
+	publishCommittedBranch(
+		branch: CommittedMessageBranch,
+		selection: ConversationBranchSelection
+	): void {
+		const { message, selected, lastModified } = branch;
+		this.messagePublished(message.convId);
+		const ownsSelection = selected && selection.isCurrent();
+		this.conversations = sortConversationsForSidebar(
+			this.conversations.map((conversation) =>
+				conversation.id === message.convId
+					? {
+							...conversation,
+							...(ownsSelection ? { currNode: message.id } : {}),
+							lastModified: Math.max(conversation.lastModified, lastModified)
+						}
+					: conversation
+			)
+		);
+		const active = this.activeConversation;
+		if (!ownsSelection) {
+			if (active?.id === message.convId && lastModified > active.lastModified)
+				this.activeConversation = { ...active, lastModified };
+			if (
+				!selected &&
+				selection.isCurrent() &&
+				active?.id === message.convId &&
+				(active.currNode || null) === selection.expectedCurrentNode
+			) {
+				// CAS found a different durable pointer while this local view still
+				// shows the expected one. Follow the committed choice, never select ours.
+				void this.refreshActiveMessages(message.convId).catch((error) => {
+					console.error('Failed to reconcile branch selection:', error);
+				});
+			}
+			return;
+		}
+		if (active?.id !== message.convId) return;
+		const existing = this.activeMessages.find((candidate) => candidate.id === message.id);
+		const parentKnown = this.activeMessages.some((candidate) => candidate.id === message.parent);
+		// Only DatabaseService can attest that a missing parent is the undisplayed root.
+		if (
+			((active.currNode || null) !== selection.expectedCurrentNode &&
+				active.currNode !== message.id) ||
+			(!parentKnown && !branch.parentIsRoot)
+		) {
+			// The committed selection is ours, but the local path cannot safely be
+			// extended. Reconstruct it from a coherent snapshot, not an ID-only append.
+			// refreshActiveMessages captures this view generation and branch revision
+			// synchronously; navigation or a newer read supersedes this repair.
+			void this.refreshActiveMessages(message.convId).catch((error) => {
+				console.error('Failed to restore committed branch projection:', error);
+			});
+			return;
+		}
+		const graph = this.activeMessages.map((candidate) =>
+			candidate.id === message.parent && !candidate.children.includes(message.id)
+				? { ...candidate, children: [...candidate.children, message.id] }
+				: candidate
+		);
+		if (!existing) graph.push(message);
+		const path = filterByLeafNodeId(graph, message.id, false) as DatabaseMessage[];
+		// Extensions preserve the array identity used by interactive form ownership.
+		this.activeMessages.splice(0, this.activeMessages.length, ...path);
+		this.activeConversation = {
+			...active,
+			currNode: message.id,
+			lastModified: Math.max(active.lastModified, lastModified)
+		};
+	}
+	/** Invalidates an uncommitted send on navigation, including A → B → A. */
+	selectionRevision = $state(0);
+	/** Draft branch anchor changes on selection, not when a send extends its path. */
+	composerBranchId = $state<string | null>(null);
 	private nameUpdateVersions = new Map<string, number>();
 	/** List of all conversations */
 	conversations = $state<DatabaseConversation[]>([]);
@@ -308,7 +474,31 @@ class ConversationsStore {
 	addMessageToActive(message: DatabaseMessage): void {
 		if (this.activeConversation?.id !== message.convId) return;
 		if (this.findMessageIndex(message.id) !== -1) return;
+		const tip = this.activeMessages.at(-1)?.id;
+		if (tip && message.parent !== tip) return;
+		if (
+			!tip &&
+			this.activeConversation.currNode &&
+			message.parent !== this.activeConversation.currNode
+		)
+			return;
+		this.messagePublished(message.convId);
 		this.activeMessages.push(message);
+	}
+
+	prependSystemMessageToActive(message: DatabaseMessage, expectedFirstId?: string): void {
+		this.messagePublished(message.convId);
+		if (
+			this.activeConversation?.id !== message.convId ||
+			this.activeMessages[0]?.id !== expectedFirstId ||
+			this.findMessageIndex(message.id) !== -1
+		)
+			return;
+		const first = this.activeMessages[0];
+		if (first && first.parent !== message.parent && first.parent !== message.id) return;
+		if (first && message.children.includes(first.id))
+			this.activeMessages[0] = { ...first, parent: message.id };
+		this.activeMessages.unshift(message);
 	}
 
 	/**
@@ -316,6 +506,9 @@ class ConversationsStore {
 	 */
 	updateMessageAtIndex(index: number, updates: Partial<DatabaseMessage>): void {
 		if (index !== -1 && this.activeMessages[index]) {
+			this.messagePublished(this.activeMessages[index].convId, this.activeMessages[index].id);
+			if (updates.parent !== undefined || updates.children !== undefined)
+				this.messagePublished(this.activeMessages[index].convId);
 			this.activeMessages[index] = { ...this.activeMessages[index], ...updates };
 		}
 	}
@@ -327,10 +520,17 @@ class ConversationsStore {
 		return this.activeMessages.findIndex((m) => m.id === messageId);
 	}
 
+	isMessageInActiveProjection(conversationId: string, messageId: string): boolean {
+		return (
+			this.activeConversation?.id === conversationId && this.findMessageIndex(messageId) !== -1
+		);
+	}
+
 	/**
 	 * Removes messages from active messages starting at an index
 	 */
 	sliceActiveMessages(startIndex: number): void {
+		if (this.activeConversation) this.messagePublished(this.activeConversation.id);
 		this.activeMessages = this.activeMessages.slice(0, startIndex);
 	}
 
@@ -339,6 +539,7 @@ class ConversationsStore {
 	 */
 	removeMessageAtIndex(index: number): DatabaseMessage | undefined {
 		if (index !== -1) {
+			if (this.activeConversation) this.messagePublished(this.activeConversation.id);
 			return this.activeMessages.splice(index, 1)[0];
 		}
 		return undefined;
@@ -374,7 +575,10 @@ class ConversationsStore {
 	 * @param name - Optional name for the conversation
 	 * @returns The ID of the created conversation
 	 */
-	async createConversation(name?: string): Promise<string> {
+	async createConversation(
+		name?: string,
+		activation?: { isCurrent: () => boolean; onActivated: (conversationId: string) => void }
+	): Promise<string> {
 		// Metadata refresh is non-destructive. Generation has its own mandatory
 		// freshness barrier and must not rely on a successful background refresh.
 		if (browser)
@@ -382,8 +586,10 @@ class ConversationsStore {
 				.then(({ modelsStore }) => modelsStore.refreshBackend())
 				.catch(() => undefined);
 		this.loadGeneration += 1;
+		this.selectionRevision += 1;
 		const conversationName = name || `Chat ${new Date().toLocaleString()}`;
 		const conversation = await DatabaseService.createConversation(conversationName);
+		if (activation && !activation.isCurrent()) return conversation.id;
 
 		if (this.pendingMcpServerOverrides.length > 0) {
 			// Deep clone to plain objects (Svelte 5 $state uses Proxies which can't be cloned to IndexedDB)
@@ -395,12 +601,16 @@ class ConversationsStore {
 			await DatabaseService.updateConversation(conversation.id, {
 				mcpServerOverrides: plainOverrides
 			});
+			if (activation && !activation.isCurrent()) return conversation.id;
 			this.pendingMcpServerOverrides = [];
 		}
 
+		if (activation && !activation.isCurrent()) return conversation.id;
 		this.conversations = sortConversationsForSidebar([conversation, ...this.conversations]);
 		this.activeConversation = conversation;
 		this.activeMessages = [];
+		this.composerBranchId = null;
+		activation?.onActivated(conversation.id);
 
 		await goto(`#/chat/${conversation.id}`);
 
@@ -413,33 +623,42 @@ class ConversationsStore {
 	 * @returns True if conversation was loaded successfully
 	 */
 	async loadConversation(convId: string): Promise<boolean> {
+		this.selectionRevision += 1;
 		const generation = ++this.loadGeneration;
+		const isLatestRead = this.beginProjectionRead(convId);
+		const selection = this.captureBranchSelection(convId);
 		try {
-			const conversation = await DatabaseService.getConversation(convId);
-
-			if (!conversation || generation !== this.loadGeneration) {
-				return false;
-			}
-
-			const allMessages = await DatabaseService.getConversationMessages(convId);
-			this.discardFormDrafts(
-				new Set([convId]),
-				new Set(
-					allMessages.flatMap((message) =>
-						message.interactiveForm ? [message.interactiveForm.id] : []
+			while (generation === this.loadGeneration && isLatestRead()) {
+				const revision = this.publicationRevision(convId);
+				const graphRevision = this.graphRevision(convId);
+				const { conversation, messages } = await DatabaseService.getConversationSnapshot(convId);
+				if (generation !== this.loadGeneration) return false;
+				if (!selection.isCurrent()) return this.activeConversation?.id === convId;
+				if (!isLatestRead()) return this.activeConversation?.id === convId;
+				if (!conversation) return false;
+				// Retry only this requested read, never subscribe/reload per token.
+				if (graphRevision !== this.graphRevision(convId)) continue;
+				const visible = conversation.currNode
+					? (filterByLeafNodeId(messages, conversation.currNode, false) as DatabaseMessage[])
+					: messages.filter((message) => message.type !== 'root');
+				if (this.hasUnprojectedPublication(visible, revision)) continue;
+				this.discardFormDrafts(
+					new Set([convId]),
+					new Set(
+						messages.flatMap((message) =>
+							message.interactiveForm ? [message.interactiveForm.id] : []
+						)
 					)
-				)
-			);
-			const visibleMessages = conversation.currNode
-				? (filterByLeafNodeId(allMessages, conversation.currNode, false) as DatabaseMessage[])
-				: allMessages;
-
-			if (generation !== this.loadGeneration) return false;
-			this.pendingMcpServerOverrides = [];
-			this.activeConversation = conversation;
-			this.activeMessages = this.restoreFormDrafts(visibleMessages);
-
-			return true;
+				);
+				const projection = this.restoreProjection(visible, revision);
+				this.pendingMcpServerOverrides = [];
+				this.activeConversation = conversation;
+				this.activeMessages = projection;
+				this.composerBranchId = conversation.currNode || null;
+				this.messagePublished(convId);
+				return true;
+			}
+			return false;
 		} catch (error) {
 			console.error('Failed to load conversation:', error);
 			return false;
@@ -450,9 +669,11 @@ class ConversationsStore {
 	 * Clears the active conversation and messages.
 	 */
 	clearActiveConversation(): void {
+		this.selectionRevision += 1;
 		this.loadGeneration += 1;
 		this.activeConversation = null;
 		this.activeMessages = [];
+		this.composerBranchId = null;
 		// reload defaults so new chats inherit persisted state
 		this.pendingMcpServerOverrides = ConversationsStore.loadMcpDefaults();
 	}
@@ -587,30 +808,77 @@ class ConversationsStore {
 	async refreshActiveMessages(convId = this.activeConversation?.id): Promise<void> {
 		if (!convId || this.activeConversation?.id !== convId) return;
 		const generation = this.loadGeneration;
-
-		const allMessages = await DatabaseService.getConversationMessages(convId);
-		this.discardFormDrafts(
-			new Set([convId]),
-			new Set(
-				allMessages.flatMap((message) =>
-					message.interactiveForm ? [message.interactiveForm.id] : []
-				)
+		const selection = this.captureBranchSelection(convId);
+		const isLatestRead = this.beginProjectionRead(convId);
+		while (generation === this.loadGeneration && selection.isCurrent() && isLatestRead()) {
+			const revision = this.publicationRevision(convId);
+			const graphRevision = this.graphRevision(convId);
+			const { conversation, messages } = await DatabaseService.getConversationSnapshot(convId);
+			if (
+				generation !== this.loadGeneration ||
+				!selection.isCurrent() ||
+				!isLatestRead() ||
+				this.activeConversation?.id !== convId ||
+				!conversation
 			)
-		);
-		if (generation !== this.loadGeneration || this.activeConversation?.id !== convId) return;
-
-		if (allMessages.length === 0) {
-			this.activeMessages = [];
+				return;
+			if (graphRevision !== this.graphRevision(convId)) continue;
+			const path = conversation.currNode
+				? (filterByLeafNodeId(messages, conversation.currNode, false) as DatabaseMessage[])
+				: messages.filter((message) => message.type !== 'root');
+			if (this.hasUnprojectedPublication(path, revision)) continue;
+			this.discardFormDrafts(
+				new Set([convId]),
+				new Set(
+					messages.flatMap((message) =>
+						message.interactiveForm ? [message.interactiveForm.id] : []
+					)
+				)
+			);
+			this.activeMessages = this.restoreProjection(path, revision);
+			this.activeConversation = {
+				...this.activeConversation,
+				currNode: conversation.currNode,
+				lastModified: Math.max(this.activeConversation.lastModified, conversation.lastModified)
+			};
+			this.conversations = this.conversations.map((candidate) =>
+				candidate.id === convId
+					? {
+							...candidate,
+							currNode: conversation.currNode,
+							lastModified: Math.max(candidate.lastModified, conversation.lastModified)
+						}
+					: candidate
+			);
+			this.messagePublished(convId);
 			return;
 		}
+	}
 
-		const leafNodeId =
-			this.activeConversation.currNode ||
-			allMessages.reduce((latest, msg) => (msg.timestamp > latest.timestamp ? msg : latest)).id;
-
-		const currentPath = filterByLeafNodeId(allMessages, leafNodeId, false) as DatabaseMessage[];
-
-		this.activeMessages = this.restoreFormDrafts(currentPath);
+	/** Project DatabaseService's conditional removal, without selecting another branch. */
+	removeCommittedEmptyAssistant(
+		assistant: DatabaseMessage,
+		removed: { parentId: string; lastModified: number }
+	): void {
+		this.messagePublished(assistant.convId);
+		const repair = (conversation: DatabaseConversation): DatabaseConversation => ({
+			...conversation,
+			currNode: conversation.currNode === assistant.id ? removed.parentId : conversation.currNode,
+			lastModified: Math.max(conversation.lastModified, removed.lastModified)
+		});
+		if (this.activeConversation?.id === assistant.convId) {
+			this.activeMessages = this.activeMessages
+				.filter((message) => message.id !== assistant.id)
+				.map((message) =>
+					message.children.includes(assistant.id)
+						? { ...message, children: message.children.filter((id: string) => id !== assistant.id) }
+						: message
+				);
+			this.activeConversation = repair(this.activeConversation);
+		}
+		this.conversations = this.conversations.map((conversation) =>
+			conversation.id === assistant.convId ? repair(conversation) : conversation
+		);
 	}
 
 	/**
@@ -800,13 +1068,31 @@ class ConversationsStore {
 
 	/** Persists a branch selection for its owner, independently of the current view. */
 	async updateConversationCurrentNode(convId: string, nodeId: string): Promise<void> {
-		await DatabaseService.updateCurrentNode(convId, nodeId);
-		if (this.activeConversation?.id === convId) {
-			this.activeConversation = { ...this.activeConversation, currNode: nodeId };
-		}
+		this.invalidateBranchSelection(convId);
+		const inView = this.activeConversation?.id === convId;
+		if (inView) this.selectionRevision += 1;
+		const generation = this.loadGeneration;
+		const selection = this.captureBranchSelection(convId);
+		await this.persistBranchSelection(
+			convId,
+			nodeId,
+			() => selection.isCurrent() && (!inView || generation === this.loadGeneration)
+		);
+	}
+
+	private async persistBranchSelection(
+		convId: string,
+		nodeId: string,
+		isCurrent: () => boolean
+	): Promise<void> {
+		this.messagePublished(convId);
+		if (!(await DatabaseService.selectCurrentNode(convId, nodeId, isCurrent)) || !isCurrent())
+			return;
+		this.messagePublished(convId);
 		this.conversations = this.conversations.map((conversation) =>
 			conversation.id === convId ? { ...conversation, currNode: nodeId } : conversation
 		);
+		await this.refreshActiveMessages(convId);
 	}
 
 	/**
@@ -824,10 +1110,18 @@ class ConversationsStore {
 	async navigateToSibling(siblingId: string): Promise<void> {
 		const convId = this.activeConversation?.id;
 		if (!convId) return;
+		this.selectionRevision += 1;
+		this.invalidateBranchSelection(convId);
+		this.messagePublished(convId);
 		const generation = this.loadGeneration;
+		const selection = this.captureBranchSelection(convId);
+		const isCurrent = () =>
+			selection.isCurrent() &&
+			generation === this.loadGeneration &&
+			this.activeConversation?.id === convId;
 
 		const allMessages = await DatabaseService.getConversationMessages(convId);
-		if (generation !== this.loadGeneration || this.activeConversation?.id !== convId) return;
+		if (!isCurrent()) return;
 		const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
 		const currentFirstUserMessage = this.activeMessages.find(
 			(m) => m.role === MessageRole.USER && m.parent === rootMessage?.id
@@ -835,9 +1129,9 @@ class ConversationsStore {
 
 		const currentLeafNodeId = findLeafNode(allMessages, siblingId);
 
-		await this.updateConversationCurrentNode(convId, currentLeafNodeId);
-		await this.refreshActiveMessages(convId);
-		if (generation !== this.loadGeneration || this.activeConversation?.id !== convId) return;
+		await this.persistBranchSelection(convId, currentLeafNodeId, isCurrent);
+		if (!isCurrent()) return;
+		this.composerBranchId = currentLeafNodeId;
 
 		if (rootMessage && this.activeMessages.length > 0) {
 			const newFirstUserMessage = this.activeMessages.find(

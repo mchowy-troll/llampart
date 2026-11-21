@@ -66,6 +66,16 @@
 		chatStore.isPreparingForm(message.convId, message.id) ||
 			chatStore.isPreparingForm(message.convId, toolMessages.at(-1)?.id ?? '')
 	);
+	const waiting = $derived(
+		[message, ...toolMessages].some(
+			(candidate) =>
+				chatStore.isAssistantActive(candidate.convId, candidate.id) &&
+				!candidate.content?.trim() &&
+				!candidate.reasoningContent &&
+				!candidate.toolCalls &&
+				!candidate.interactiveForm
+		)
+	);
 
 	const pendingPermission = $derived(
 		isStreaming && isLastAssistantMessage ? agenticPendingPermissionRequest(message.convId) : null
@@ -443,6 +453,9 @@
 	class="agentic-content llampart-assistant-message"
 	class:minimal-agentic-mode={minimalAgenticIndicators}
 >
+	{#if waiting && !preparingForm}
+		{@render renderMinimalInlineStatus(t('messages.statsGenerationWaiting'))}
+	{/if}
 	{#if showMinimalInlineStatuses}
 		<div class="minimal-agentic-inline-statuses" aria-live="polite">
 			{#if showMinimalReasoningStatus}

@@ -229,6 +229,7 @@
 			return;
 		} else if (message.role === MessageRole.USER) {
 			const finalExtras = await getMergedExtras();
+			if (!finalExtras) return;
 			chatActions.editWithBranching(message, editedContent.trim(), finalExtras);
 		} else {
 			// For assistant messages, preserve exact content including trailing whitespace
@@ -244,6 +245,7 @@
 		if (message.role === MessageRole.USER) {
 			// For user messages, trim to avoid accidental whitespace
 			const finalExtras = await getMergedExtras();
+			if (!finalExtras) return;
 			chatActions.editUserMessagePreserveResponses(message, editedContent.trim(), finalExtras);
 		}
 
@@ -251,16 +253,23 @@
 		editedUploadedFiles = [];
 	}
 
-	async function getMergedExtras(): Promise<DatabaseMessageExtra[]> {
+	async function getMergedExtras(): Promise<DatabaseMessageExtra[] | null> {
 		if (editedUploadedFiles.length === 0) {
 			return editedExtras;
 		}
 
 		const plainFiles = $state.snapshot(editedUploadedFiles);
-		const result = await parseFilesToMessageExtras(plainFiles);
-		const newExtras = result?.extras || [];
-
-		return [...editedExtras, ...newExtras];
+		try {
+			const result = await parseFilesToMessageExtras(plainFiles);
+			if (result.emptyFiles.length || result.failedFiles.length) {
+				toast.error(t('attachments.fileUploadError'));
+				return null;
+			}
+			return [...editedExtras, ...result.extras];
+		} catch {
+			toast.error(t('attachments.fileUploadError'));
+			return null;
+		}
 	}
 
 	function handleShowDeleteDialogChange(show: boolean) {

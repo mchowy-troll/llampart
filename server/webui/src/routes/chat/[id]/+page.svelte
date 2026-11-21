@@ -70,8 +70,13 @@
 		// Handle ?q= parameter - send message in current conversation
 		if (qParam !== null) {
 			if (!isCurrent()) return;
-			await chatStore.sendMessage(qParam);
+			const admission = await chatStore.sendMessage(qParam);
 			if (!isCurrent()) return;
+			// Rejection must not consume the URL-owned intent; no automatic retry.
+			if (admission.status !== 'accepted') {
+				urlParamsProcessed = true;
+				return;
+			}
 			// Clear URL params after message is sent
 			clearUrlParams();
 		} else if (modelParam) {

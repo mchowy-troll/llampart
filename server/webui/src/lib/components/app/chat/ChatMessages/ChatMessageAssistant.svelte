@@ -9,7 +9,7 @@
 	import { getMessageModelDisplayName } from '$lib/utils/message-model-info';
 	import { getMessageEditContext } from '$lib/contexts';
 	import { useProcessingState } from '$lib/hooks/use-processing-state.svelte';
-	import { isLoading, isChatStreaming } from '$lib/stores/chat.svelte';
+	import { chatStore } from '$lib/stores/chat.svelte';
 	import { autoResizeTextarea, copyToClipboard, isIMEComposing } from '$lib/utils';
 	import { tick } from 'svelte';
 	import { Check, X, Info } from '@lucide/svelte';
@@ -154,11 +154,13 @@
 
 	let displayedModel = $derived(getMessageModelDisplayName(message));
 
-	let isCurrentlyLoading = $derived(isLastAssistantMessage && isLoading());
-	let isStreaming = $derived(isLastAssistantMessage && isChatStreaming());
+	let isStreaming = $derived(
+		chatStore.isAssistantActive(message.convId, message.id) ||
+			toolMessages.some((candidate) => chatStore.isAssistantActive(candidate.convId, candidate.id))
+	);
 
 	let hasNoContent = $derived(!message.interactiveForm && !message?.content?.trim());
-	let isActivelyProcessing = $derived(isCurrentlyLoading || isStreaming);
+	let isActivelyProcessing = $derived(isStreaming);
 
 	let showProcessingInfoTop = $derived(
 		message?.role === MessageRole.ASSISTANT &&
@@ -169,9 +171,6 @@
 			!isAgentic &&
 			isLastAssistantMessage
 	);
-
-	// llampart-show-assistant-frame-during-reasoning-tools
-	let showAssistantMessageBody = $derived(!showProcessingInfoTop || hasReasoning || isAgentic);
 
 	let showProcessingInfoBottom = $derived(
 		message?.role === MessageRole.ASSISTANT &&
@@ -264,100 +263,96 @@
 		{#if message.timings?.provider?.refusal}
 			<p class="text-sm text-muted-foreground">{message.timings.provider.refusal}</p>
 		{/if}
-		{#if showAssistantMessageBody}
-			<!-- llampart-hide-empty-assistant-frame-while-processing -->
-			<ChatMessageAgenticContent
-				{message}
-				{toolMessages}
-				{isStreaming}
-				{isLastAssistantMessage}
-				highlightTurns={highlightAgenticTurns}
-			>
-				{#snippet footer()}
-					{#if message.timestamp && !editCtx.isEditing}
-						<div class="assistant-message-footer">
-							<div class="assistant-message-footer-left">
-								<div
-									bind:this={statsContainerEl}
-									class="assistant-message-footer-meta max-w-full text-xs text-muted-foreground"
-								>
-									<!-- Render the resolved presentation name verbatim, not a transport ID. -->
-									<ModelBadge
-										class="llampart-message-model-badge"
-										model={displayedModel}
-										showRaw={true}
-										showTooltip={true}
-										onclick={displayedModel ? handleCopyModel : undefined}
-									/>
-
-									<ActionIcon
-										icon={Info}
-										tooltip={t('models.modelInformation')}
-										iconSize="h-2.5 w-2.5"
-										class="llampart-assistant-model-info-action h-3 w-3 hover:text-foreground"
-										onclick={handleShowModelInformation}
-									/>
-
-									{#if currentConfig.showMessageStats && message.timings && (message.timings.provider || (message.timings.predicted_n && message.timings.predicted_ms))}
-										{@const agentic = message.timings.agentic}
-										<ChatMessageStatistics
-											provider={message.timings.provider}
-											promptTokens={agentic ? agentic.llm.prompt_n : message.timings.prompt_n}
-											promptMs={agentic ? agentic.llm.prompt_ms : message.timings.prompt_ms}
-											predictedTokens={agentic
-												? agentic.llm.predicted_n
-												: message.timings.predicted_n}
-											predictedMs={agentic
-												? agentic.llm.predicted_ms
-												: message.timings.predicted_ms}
-											agenticTimings={agentic}
-											onActiveViewChange={handleStatsViewChange}
-										/>
-									{:else if isLoading() && currentConfig.showMessageStats}
-										{@const liveStats = processingState.getLiveProcessingStats()}
-										{@const genStats = processingState.getLiveGenerationStats()}
-										{@const promptProgress = processingState.processingState?.promptProgress}
-										{@const isStillProcessingPrompt =
-											promptProgress && promptProgress.processed < promptProgress.total}
-
-										{#if liveStats || genStats}
-											<ChatMessageStatistics
-												isLive
-												isProcessingPrompt={!!isStillProcessingPrompt}
-												promptTokens={liveStats?.tokensProcessed}
-												promptMs={liveStats?.timeMs}
-												predictedTokens={genStats?.tokensGenerated}
-												predictedMs={genStats?.timeMs}
-											/>
-										{/if}
-									{/if}
-								</div>
-							</div>
-
-							<div class="assistant-message-footer-right">
-								<ChatMessageActions
-									role={MessageRole.ASSISTANT}
-									justify="end"
-									actionsPosition="right"
-									{siblingInfo}
-									{showDeleteDialog}
-									{deletionInfo}
-									{onCopy}
-									{onDownload}
-									{onEdit}
-									{onRegenerate}
-									{onForkConversation}
-									{onDelete}
-									{onConfirmDelete}
-									{onNavigateToSibling}
-									{onShowDeleteDialogChange}
+		<!-- The same store-owned assistant frame exists before the first token. -->
+		<ChatMessageAgenticContent
+			{message}
+			{toolMessages}
+			{isStreaming}
+			{isLastAssistantMessage}
+			highlightTurns={highlightAgenticTurns}
+		>
+			{#snippet footer()}
+				{#if message.timestamp && !editCtx.isEditing}
+					<div class="assistant-message-footer">
+						<div class="assistant-message-footer-left">
+							<div
+								bind:this={statsContainerEl}
+								class="assistant-message-footer-meta max-w-full text-xs text-muted-foreground"
+							>
+								<!-- Render the resolved presentation name verbatim, not a transport ID. -->
+								<ModelBadge
+									class="llampart-message-model-badge"
+									model={displayedModel}
+									showRaw={true}
+									showTooltip={true}
+									onclick={displayedModel ? handleCopyModel : undefined}
 								/>
+
+								<ActionIcon
+									icon={Info}
+									tooltip={t('models.modelInformation')}
+									iconSize="h-2.5 w-2.5"
+									class="llampart-assistant-model-info-action h-3 w-3 hover:text-foreground"
+									onclick={handleShowModelInformation}
+								/>
+
+								{#if currentConfig.showMessageStats && message.timings && (message.timings.provider || (message.timings.predicted_n && message.timings.predicted_ms))}
+									{@const agentic = message.timings.agentic}
+									<ChatMessageStatistics
+										provider={message.timings.provider}
+										promptTokens={agentic ? agentic.llm.prompt_n : message.timings.prompt_n}
+										promptMs={agentic ? agentic.llm.prompt_ms : message.timings.prompt_ms}
+										predictedTokens={agentic
+											? agentic.llm.predicted_n
+											: message.timings.predicted_n}
+										predictedMs={agentic ? agentic.llm.predicted_ms : message.timings.predicted_ms}
+										agenticTimings={agentic}
+										onActiveViewChange={handleStatsViewChange}
+									/>
+								{:else if isActivelyProcessing && currentConfig.showMessageStats}
+									{@const liveStats = processingState.getLiveProcessingStats()}
+									{@const genStats = processingState.getLiveGenerationStats()}
+									{@const promptProgress = processingState.processingState?.promptProgress}
+									{@const isStillProcessingPrompt =
+										promptProgress && promptProgress.processed < promptProgress.total}
+
+									{#if liveStats || genStats}
+										<ChatMessageStatistics
+											isLive
+											isProcessingPrompt={!!isStillProcessingPrompt}
+											promptTokens={liveStats?.tokensProcessed}
+											promptMs={liveStats?.timeMs}
+											predictedTokens={genStats?.tokensGenerated}
+											predictedMs={genStats?.timeMs}
+										/>
+									{/if}
+								{/if}
 							</div>
 						</div>
-					{/if}
-				{/snippet}
-			</ChatMessageAgenticContent>
-		{/if}
+
+						<div class="assistant-message-footer-right">
+							<ChatMessageActions
+								role={MessageRole.ASSISTANT}
+								justify="end"
+								actionsPosition="right"
+								{siblingInfo}
+								{showDeleteDialog}
+								{deletionInfo}
+								{onCopy}
+								{onDownload}
+								{onEdit}
+								{onRegenerate}
+								{onForkConversation}
+								{onDelete}
+								{onConfirmDelete}
+								{onNavigateToSibling}
+								{onShowDeleteDialogChange}
+							/>
+						</div>
+					</div>
+				{/if}
+			{/snippet}
+		</ChatMessageAgenticContent>
 	{:else}
 		<div class="text-sm whitespace-pre-wrap">
 			{messageContent}

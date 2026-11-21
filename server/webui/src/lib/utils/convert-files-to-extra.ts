@@ -49,8 +49,15 @@ export async function parseFilesToMessageExtras(
 ): Promise<FileProcessingResult> {
 	const extras: DatabaseMessageExtra[] = [];
 	const emptyFiles: string[] = [];
+	const failedFiles: string[] = [];
 
 	for (const file of files) {
+		if (file.isLoading || file.loadError) {
+			failedFiles.push(file.name);
+			continue;
+		}
+		const extraCount = extras.length;
+		const emptyCount = emptyFiles.length;
 		const category = getUploadedFileCategory(file);
 		if (file.type === SpecialFileType.MCP_PROMPT && file.mcpPrompt) {
 			extras.push({
@@ -74,12 +81,14 @@ export async function parseFilesToMessageExtras(
 						base64Url = await svgBase64UrlToPngDataURL(base64Url);
 					} catch (error) {
 						console.error('Failed to convert SVG to PNG for database storage:', error);
+						failedFiles.push(file.name);
 					}
 				} else if (isWebpMimeType(file.type)) {
 					try {
 						base64Url = await webpBase64UrlToPngDataURL(base64Url);
 					} catch (error) {
 						console.error('Failed to convert WebP to PNG for database storage:', error);
+						failedFiles.push(file.name);
 					}
 				}
 
@@ -224,7 +233,19 @@ export async function parseFilesToMessageExtras(
 				console.error(`Failed to read file ${file.name}:`, error);
 			}
 		}
+		// Every supplied attachment must have a representation or an explicit failure.
+		if (extras.length === extraCount && emptyFiles.length === emptyCount) {
+			failedFiles.push(file.name);
+		}
+		const extra = extras.at(-1);
+		if (
+			extras.length > extraCount &&
+			extra?.type === AttachmentType.PDF &&
+			(extra.processedAsImages ? !extra.images?.length : !extra.content.trim())
+		) {
+			emptyFiles.push(file.name);
+		}
 	}
 
-	return { extras, emptyFiles };
+	return { extras, emptyFiles, failedFiles };
 }

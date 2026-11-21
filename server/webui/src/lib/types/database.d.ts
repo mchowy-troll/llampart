@@ -17,6 +17,21 @@ export interface DatabaseConversation {
 	forkedFromConversationId?: string;
 }
 
+/** A store-owned selection lease, not a serialized part of conversation history. */
+export interface ConversationBranchSelection {
+	conversationId: string;
+	expectedCurrentNode: string | null;
+	isCurrent: () => boolean;
+}
+
+/** The message commits even when selection CAS fails. Only selection is conditional. */
+export interface CommittedMessageBranch {
+	message: DatabaseMessage;
+	parentIsRoot: boolean;
+	selected: boolean;
+	lastModified: number;
+}
+
 export interface DatabaseMessageExtraAudioFile {
 	type: AttachmentType.AUDIO;
 	name: string;
