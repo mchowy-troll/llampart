@@ -42,6 +42,19 @@ function normalizeModelModalities(props?: ApiLlamaCppServerProps | null): ModelM
 	};
 }
 
+function catalogModalities(
+	architecture?: ApiModelDataEntry['architecture']
+): ModelModalities | null {
+	const inputs = architecture?.input_modalities;
+	if (!Array.isArray(inputs) || !inputs.every((value) => typeof value === 'string')) return null;
+	return {
+		vision: inputs.includes('image'),
+		audio: inputs.includes('audio'),
+		// Cold-model metadata does not establish a negative video capability.
+		video: inputs.includes('video') ? true : undefined
+	};
+}
+
 /**
  * modelsStore - Reactive store for model management in both MODEL and ROUTER modes
  *
@@ -201,9 +214,9 @@ class ModelsStore {
 			const props = await this.fetchModelProps(model);
 			if (props) {
 				modalities = {
-					vision: modalities?.vision ?? props.modalities?.vision,
-					audio: modalities?.audio ?? props.modalities?.audio,
-					video: modalities?.video ?? props.modalities?.video
+					vision: props.modalities?.vision ?? modalities?.vision,
+					audio: props.modalities?.audio ?? modalities?.audio,
+					video: props.modalities?.video ?? modalities?.video
 				};
 			}
 		}
@@ -223,6 +236,14 @@ class ModelsStore {
 				: !reference && this.models.length === 1
 					? this.models[0]
 					: null;
+		if (context.providerId === API_PROVIDER_IDS.LLAMA_SERVER) {
+			const catalog = catalogModalities(option?.architecture);
+			modalities = {
+				vision: props?.modalities?.vision ?? modalities?.vision ?? catalog?.vision,
+				audio: props?.modalities?.audio ?? modalities?.audio ?? catalog?.audio,
+				video: props?.modalities?.video ?? modalities?.video ?? catalog?.video
+			};
+		}
 		// Capture the verified generation before the next await; never reread live stores
 		// after the asynchronous capability binding or later when opening a message.
 		const modelInfo =
@@ -240,6 +261,16 @@ class ModelsStore {
 			? backendIdentity(props)
 			: backendIdentity(model ? this.modelMetadata[model] : null);
 		const toolSupport = props?.chat_template_caps?.supports_tool_calls;
+		const effortLevels = props?.chat_template_caps?.reasoning_effort_levels;
+		if (Array.isArray(effortLevels) && effortLevels.every((level) => typeof level === 'string'))
+			snapshot.features = {
+				...snapshot.features,
+				reasoning_effort: {
+					state: effortLevels.length ? 'supported' : 'unsupported',
+					source: 'server-metadata',
+					values: [...effortLevels]
+				}
+			};
 		if (typeof toolSupport === 'boolean')
 			snapshot.features = {
 				...snapshot.features,
@@ -474,18 +505,21 @@ class ModelsStore {
 	 */
 	getModelModalities(modelId: string): ModelModalities | null {
 		const model = this.models.find((m) => m.model === modelId || m.id === modelId);
-		if (model?.modalities) {
-			return model.modalities;
-		}
-
 		const props = this.modelPropsCache.get(
-			this.getSourceModelKey(this.currentRequestContext(), modelId)
+			this.getSourceModelKey(this.currentRequestContext(), model?.model ?? modelId)
 		);
+		const catalog =
+			this.currentRequestContext().providerId === API_PROVIDER_IDS.LLAMA_SERVER
+				? catalogModalities(model?.architecture)
+				: null;
 		if (props?.modalities) {
-			return normalizeModelModalities(props);
+			return {
+				vision: props.modalities.vision ?? catalog?.vision,
+				audio: props.modalities.audio ?? catalog?.audio,
+				video: props.modalities.video ?? catalog?.video
+			};
 		}
-
-		return null;
+		return catalog ?? model?.modalities ?? null;
 	}
 
 	/**
@@ -703,6 +737,9 @@ class ModelsStore {
 							provider.id === API_PROVIDER_IDS.LLAMA_SERVER ? details?.model || item.id : item.id;
 
 						return {
+							...(provider.id === API_PROVIDER_IDS.LLAMA_SERVER
+								? { architecture: item.architecture ?? details?.architecture }
+								: {}),
 							id: item.id,
 							name: displayName,
 							model: modelId,
@@ -729,8 +766,7 @@ class ModelsStore {
 				)
 					this.models = models;
 
-				// WORKAROUND: In MODEL mode, /props returns modalities for the single model,
-				// but /v1/models doesn't include modalities. We bridge this gap here.
+				// Runtime props override catalog architecture; older catalogs may omit it.
 				const serverProps = serverStore.props;
 				if (
 					provider.capabilities.supportsModelProps &&

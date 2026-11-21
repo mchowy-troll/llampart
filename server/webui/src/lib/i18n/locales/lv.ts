@@ -625,7 +625,7 @@ export const lv: TranslationDictionary = {
 		initializingConnection: 'Sagatavo savienojumu ar llampart serveri...',
 		connectionErrorTryAgain: 'Savienojuma kļūda — lūdzu, mēģiniet vēlreiz',
 		serverAddressPlaceholder:
-			'Atstājiet tukšu, lai izmantotu pašreizējo izcelsmes adresi, vai ievadiet, piemēram, http://127.0.0.1:8080',
+			'Atstājiet tukšu, lai izmantotu pašreizējo izcelsmes adresi, vai ievadiet, piemēram, {defaultAddress}',
 		serverAddressHint:
 			'Atstājiet tukšu, lai izmantotu to pašu resursdatoru un portu, ko izmanto saskarne.',
 		apiKeyPlaceholder: 'Ievadiet savu API atslēgu...',

@@ -9,7 +9,7 @@ import type {
 
 export class ToolsService {
 	/**
-	 * Fetch the list of built-in tools from the server.
+	 * Fetch server-owned tools (built-ins and server-configured MCP tools).
 	 *
 	 * @returns Array of tool definitions in OpenAI-compatible format
 	 */
@@ -25,7 +25,7 @@ export class ToolsService {
 	}
 
 	/**
-	 * Execute a built-in tool on the server.
+	 * Execute a server-owned tool; names come from discovery, not a fixed list.
 	 */
 	static async executeTool(
 		toolName: string,

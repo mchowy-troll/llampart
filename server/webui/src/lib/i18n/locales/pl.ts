@@ -639,7 +639,7 @@ export const pl: TranslationDictionary = {
 		initializingConnection: 'Inicjalizowanie połączenia z serwerem llampart...',
 		connectionErrorTryAgain: 'Błąd połączenia — spróbuj ponownie',
 		serverAddressPlaceholder:
-			'Zostaw puste, aby użyć bieżącego adresu, albo wpisz np. http://127.0.0.1:8080',
+			'Zostaw puste, aby użyć bieżącego adresu, albo wpisz np. {defaultAddress}',
 		serverAddressHint: 'Zostaw puste, aby użyć tego samego hosta i portu co frontend.',
 		apiKeyPlaceholder: 'Wpisz swój klucz API...',
 		connectionSettingsValidated:

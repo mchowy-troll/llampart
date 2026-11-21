@@ -7,6 +7,7 @@ import type {
 	ToolGroup
 } from '$lib/types';
 import { ToolsService } from '$lib/services/tools.service';
+import { ApiFetchError } from '$lib/utils/api-fetch';
 import { getApiProvider, getApiProviderCapabilities } from '$lib/services/providers';
 import { mcpStore } from '$lib/stores/mcp.svelte';
 import { HealthCheckStatus, JsonSchemaType, ToolCallType, ToolSource } from '$lib/enums';
@@ -559,7 +560,21 @@ class ToolsStore {
 		this.validateToolExecution(entry, context, scope);
 		if (signal?.aborted) throw signal.reason;
 		if (entry.source === ToolSource.BUILTIN) {
-			return ToolsService.executeTool(entry.apiName, params, context, signal);
+			const discoveryGeneration = this.requestGeneration;
+			const registryGeneration = this.registryGeneration;
+			try {
+				return await ToolsService.executeTool(entry.apiName, params, context, signal);
+			} catch (error) {
+				if (
+					discoveryGeneration === this.requestGeneration &&
+					registryGeneration === this.registryGeneration &&
+					error instanceof ApiFetchError &&
+					error.status === 403 &&
+					error.backendType === 'feature_disabled'
+				)
+					this.markBuiltinEndpointUnavailable(context);
+				throw error;
+			}
 		}
 		if (!entry.serverId)
 			throw new ToolExecutionUnavailableError(`Tool unavailable: ${entry.apiName}`);
@@ -594,7 +609,21 @@ class ToolsStore {
 		});
 	}
 
+	private markBuiltinEndpointUnavailable(context: ProviderRequestContext): void {
+		this._builtinTools = [];
+		this._toolsEndpointUnreachable = true;
+		this.builtinContext = Object.freeze({ ...context });
+	}
+
 	async fetchBuiltinTools(context = this.currentRequestContext()): Promise<void> {
+		if (
+			this._toolsEndpointUnreachable &&
+			this.builtinContext?.providerId === context.providerId &&
+			this.builtinContext.serverBaseUrl === context.serverBaseUrl &&
+			this.builtinContext.apiKey === context.apiKey &&
+			this.builtinContext.sourceGeneration === context.sourceGeneration
+		)
+			return;
 		if (!getApiProvider(context.providerId).capabilities.supportsBuiltinToolsEndpoint) {
 			this.clear();
 			return;
@@ -619,9 +648,14 @@ class ToolsStore {
 			if (generation !== this.requestGeneration || controller.signal.aborted) return;
 			const errorMessage = err instanceof Error ? err.message : String(err);
 			this._error = errorMessage;
-			// 404 from /tools means the server was started without --tools
-			if (errorMessage.includes('404') || errorMessage.toLowerCase().includes('not found')) {
-				this._toolsEndpointUnreachable = true;
+			// Older servers use 404; a generic 403 must remain an access error.
+			if (
+				(err instanceof ApiFetchError &&
+					(err.status === 404 || (err.status === 403 && err.backendType === 'feature_disabled'))) ||
+				(!(err instanceof ApiFetchError) &&
+					(errorMessage.includes('404') || errorMessage.toLowerCase().includes('not found')))
+			) {
+				this.markBuiltinEndpointUnavailable(context);
 			}
 			console.error('[ToolsStore] Failed to fetch built-in tools:', err);
 		} finally {

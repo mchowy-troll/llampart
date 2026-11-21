@@ -165,6 +165,7 @@ describe('OWN-007: one confirmed outcome has one persistence channel', () => {
 					{ id: 'call-1', type: 'function', function: { name: 'synthetic', arguments: '{}' } }
 				])
 			);
+			await options?.onComplete?.('');
 		});
 		const states: string[] = [];
 		const committed: DatabaseMessage[] = [];

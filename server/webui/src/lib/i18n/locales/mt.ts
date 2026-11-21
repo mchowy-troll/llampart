@@ -639,7 +639,7 @@ export const mt: TranslationDictionary = {
 		initializingConnection: 'Qed tinbeda l-konnessjoni mas-server ta’ llampart...',
 		connectionErrorTryAgain: 'Żball fil-konnessjoni — erġa’ pprova',
 		serverAddressPlaceholder:
-			'Ħalli vojt biex tuża l-oriġini attwali, jew daħħal eż. http://127.0.0.1:8080',
+			'Ħalli vojt biex tuża l-oriġini attwali, jew daħħal eż. {defaultAddress}',
 		serverAddressHint: 'Ħalli vojt biex tuża l-istess ospitant u port bħall-interfaċċa.',
 		apiKeyPlaceholder: 'Daħħal iċ-ċavetta API tiegħek...',
 		connectionSettingsValidated:

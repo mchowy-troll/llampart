@@ -630,7 +630,7 @@ export const da: TranslationDictionary = {
 		initializingConnection: 'Initialiserer forbindelse til llampart-serveren...',
 		connectionErrorTryAgain: 'Forbindelsesfejl — prøv igen',
 		serverAddressPlaceholder:
-			'Lad feltet stå tomt for at bruge den aktuelle oprindelse, eller indtast f.eks. http://127.0.0.1:8080',
+			'Lad feltet stå tomt for at bruge den aktuelle oprindelse, eller indtast f.eks. {defaultAddress}',
 		serverAddressHint: 'Lad feltet stå tomt for at bruge samme vært og port som grænsefladen.',
 		apiKeyPlaceholder: 'Indtast din API-nøgle...',
 		connectionSettingsValidated:

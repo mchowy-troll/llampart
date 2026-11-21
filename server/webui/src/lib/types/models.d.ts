@@ -8,6 +8,7 @@ export interface ModelModalities {
 }
 
 export interface ModelOption {
+	architecture?: ApiModelDataEntry['architecture'];
 	id: string;
 	name: string;
 	model: string;

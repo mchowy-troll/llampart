@@ -33,7 +33,7 @@ describe('same-origin gateway transport', () => {
 		);
 	});
 	it('selects the environment gateway default only for a blank llama-server address', () => {
-		expect(DEFAULT_LLAMA_SERVER_BASE_URL).toBe('http://127.0.0.1:8080');
+		expect(DEFAULT_LLAMA_SERVER_BASE_URL).toBe('http://127.0.0.1:9931');
 		for (const address of ['', '   ']) {
 			expect(normalizeGatewaySource('llama-server', address)).toEqual({
 				baseUrl: '',

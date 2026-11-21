@@ -632,8 +632,7 @@ export const en: TranslationDictionary = {
 		connectionSettings: 'Connection settings',
 		initializingConnection: 'Initializing connection to llampart server...',
 		connectionErrorTryAgain: 'Connection error - please try again',
-		serverAddressPlaceholder:
-			'Leave empty to use current origin, or enter e.g. http://127.0.0.1:8080',
+		serverAddressPlaceholder: 'Leave empty to use current origin, or enter e.g. {defaultAddress}',
 		serverAddressHint: 'Leave empty to use the same host and port as the frontend.',
 		apiKeyPlaceholder: 'Enter your API key...',
 		connectionSettingsValidated: '✓ Connection settings validated successfully! Connecting...',

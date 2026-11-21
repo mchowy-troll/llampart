@@ -628,7 +628,7 @@ export const ro: TranslationDictionary = {
 		initializingConnection: 'Se inițializează conexiunea la serverul llampart...',
 		connectionErrorTryAgain: 'Eroare de conexiune — încearcă din nou',
 		serverAddressPlaceholder:
-			'Lasă gol pentru a folosi originea curentă sau introdu, de exemplu, http://127.0.0.1:8080',
+			'Lasă gol pentru a folosi originea curentă sau introdu, de exemplu, {defaultAddress}',
 		serverAddressHint: 'Lasă gol pentru a folosi aceeași gazdă și același port ca interfața.',
 		apiKeyPlaceholder: 'Introdu cheia API...',
 		connectionSettingsValidated: '✓ Setările conexiunii au fost validate! Se conectează...',

@@ -158,13 +158,9 @@ describe('ChatStore database cleanup', () => {
 			await options?.onError?.(new Error('stream failed'));
 		});
 
-		await internalChatStore.streamChatCompletion(
-			[],
-			failedAssistant,
-			undefined,
-			undefined,
-			binding
-		);
+		await expect(
+			internalChatStore.streamChatCompletion([], failedAssistant, undefined, undefined, binding)
+		).rejects.toThrow('stream failed');
 
 		expect(deleteBranch).toHaveBeenCalledWith(
 			'stream-conversation',
@@ -277,13 +273,15 @@ describe('ChatStore database cleanup', () => {
 			return { handled: true, error: new Error('later turn failed') };
 		});
 
-		await internalChatStore.streamChatCompletion(
-			[user],
-			assistant,
-			undefined,
-			undefined,
-			internalChatStore.captureGenerationModel()
-		);
+		await expect(
+			internalChatStore.streamChatCompletion(
+				[user],
+				assistant,
+				undefined,
+				undefined,
+				internalChatStore.captureGenerationModel()
+			)
+		).rejects.toThrow('later turn failed');
 
 		expect(deleteBranch).not.toHaveBeenCalled();
 		expect(conversationsStore.activeMessages.map((item) => item.id)).toEqual([

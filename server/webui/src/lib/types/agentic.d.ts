@@ -170,6 +170,7 @@ export interface AgenticFlowOptions {
 	operationId?: string;
 	providerRequestContext?: ProviderRequestContext;
 	operationModel?: import('./provider').OperationModel;
+	onProviderResult?: import('./settings').SettingsChatServiceOptions['onProviderResult'];
 	temperature?: number;
 	max_tokens?: number;
 	onStreamCheckpoint?: (checkpoint: ChatStreamCheckpoint) => void | Promise<void>;

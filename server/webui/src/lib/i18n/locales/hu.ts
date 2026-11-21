@@ -645,7 +645,7 @@ export const hu: TranslationDictionary = {
 		initializingConnection: 'Kapcsolat előkészítése a llampart szerverrel…',
 		connectionErrorTryAgain: 'Kapcsolati hiba — próbáld újra',
 		serverAddressPlaceholder:
-			'Hagyd üresen a felület jelenlegi címének használatához, vagy adj meg egy címet, pl. http://127.0.0.1:8080',
+			'Hagyd üresen a felület jelenlegi címének használatához, vagy adj meg egy címet, pl. {defaultAddress}',
 		serverAddressHint: 'Hagyd üresen a felülettel azonos gép és port használatához.',
 		apiKeyPlaceholder: 'Add meg az API-kulcsodat…',
 		connectionSettingsValidated: '✓ A kapcsolati beállítások ellenőrzése sikerült! Csatlakozás…',

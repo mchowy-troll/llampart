@@ -622,7 +622,7 @@ export const cs: TranslationDictionary = {
 		initializingConnection: 'Navazování připojení k serveru llampart…',
 		connectionErrorTryAgain: 'Chyba připojení — zkuste to znovu',
 		serverAddressPlaceholder:
-			'Ponechte prázdné pro aktuální původ stránky nebo zadejte např. http://127.0.0.1:8080',
+			'Ponechte prázdné pro aktuální původ stránky nebo zadejte např. {defaultAddress}',
 		serverAddressHint: 'Ponechte prázdné, chcete-li použít hostitele a port frontendu.',
 		apiKeyPlaceholder: 'Zadejte svůj klíč API…',
 		connectionSettingsValidated: '✓ Nastavení připojení bylo úspěšně ověřeno! Připojování…',

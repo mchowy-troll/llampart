@@ -624,7 +624,7 @@ export const lt: TranslationDictionary = {
 		initializingConnection: 'Užmezgamas ryšys su llampart serveriu...',
 		connectionErrorTryAgain: 'Ryšio klaida — bandykite dar kartą',
 		serverAddressPlaceholder:
-			'Palikite tuščią, jei norite naudoti dabartinį svetainės adresą, arba įveskite, pvz., http://127.0.0.1:8080',
+			'Palikite tuščią, jei norite naudoti dabartinį svetainės adresą, arba įveskite, pvz., {defaultAddress}',
 		serverAddressHint:
 			'Palikite tuščią, jei norite naudoti tą patį adresą ir prievadą kaip sąsaja.',
 		apiKeyPlaceholder: 'Įveskite API raktą...',

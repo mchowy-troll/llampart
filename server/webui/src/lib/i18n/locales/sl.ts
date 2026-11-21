@@ -631,8 +631,7 @@ export const sl: TranslationDictionary = {
 		connectionSettings: 'Nastavitve povezave',
 		initializingConnection: 'Vzpostavljanje povezave s strežnikom llampart...',
 		connectionErrorTryAgain: 'Napaka povezave — poskusite znova',
-		serverAddressPlaceholder:
-			'Pustite prazno za trenutni izvor ali vnesite npr. http://127.0.0.1:8080',
+		serverAddressPlaceholder: 'Pustite prazno za trenutni izvor ali vnesite npr. {defaultAddress}',
 		serverAddressHint:
 			'Pustite prazno za uporabo istega gostitelja in vrat kot pri spletnem vmesniku.',
 		apiKeyPlaceholder: 'Vnesite ključ API...',

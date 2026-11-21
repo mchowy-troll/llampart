@@ -281,6 +281,8 @@ function startFlow(
 					}
 				])
 			);
+		// A tool-call turn still requires a confirmed terminal service callback.
+		await options?.onComplete?.('');
 	});
 	const result = agenticStore.runAgenticFlow({
 		conversationId: 'scope-test',

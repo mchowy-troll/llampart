@@ -73,7 +73,18 @@ export interface ApiModelStatus {
  * Model entry from /models endpoint (ROUTER mode)
  * Based on actual API response structure
  */
+export interface ApiModelArchitecture {
+	input_modalities?: string[];
+	output_modalities?: string[];
+}
+
+export interface ApiChatTemplateCaps extends Record<string, unknown> {
+	supports_tool_calls?: boolean;
+	reasoning_effort_levels?: string[];
+}
+
 export interface ApiModelDataEntry {
+	architecture?: ApiModelArchitecture;
 	/** Model identifier (e.g., "ggml-org/Qwen2.5-Omni-7B-GGUF:latest") */
 	id: string;
 	/** Model name (optional, usually same as id - not always returned by API) */
@@ -99,6 +110,7 @@ export interface ApiModelDataEntry {
 }
 
 export interface ApiModelDetails {
+	architecture?: ApiModelArchitecture;
 	name: string;
 	model: string;
 	modified_at?: string;
@@ -145,7 +157,9 @@ export interface ApiLlamaCppServerProps {
 			top_n_sigma: number;
 			xtc_probability: number;
 			xtc_threshold: number;
-			typ_p: number;
+			typical_p?: number;
+			/** Compatibility with older defaults; never emitted in native requests. */
+			typ_p?: number;
 			repeat_last_n: number;
 			repeat_penalty: number;
 			presence_penalty: number;
@@ -202,7 +216,7 @@ export interface ApiLlamaCppServerProps {
 		video: boolean;
 	};
 	chat_template: string;
-	chat_template_caps?: Record<string, unknown>;
+	chat_template_caps?: ApiChatTemplateCaps;
 	bos_token: string;
 	eos_token: string;
 	build_info: string;
@@ -211,6 +225,8 @@ export interface ApiLlamaCppServerProps {
 }
 
 export interface ApiChatCompletionRequest {
+	n?: 1;
+	n_cmpl?: 1;
 	messages: Array<{
 		role: ChatRole;
 		content: string | ApiChatMessageContentPart[];
@@ -241,7 +257,7 @@ export interface ApiChatCompletionRequest {
 	min_p?: number;
 	xtc_probability?: number;
 	xtc_threshold?: number;
-	typ_p?: number;
+	typical_p?: number;
 	// Penalty parameters
 	repeat_last_n?: number;
 	repeat_penalty?: number;

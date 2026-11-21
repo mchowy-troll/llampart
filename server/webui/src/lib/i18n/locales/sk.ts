@@ -623,7 +623,7 @@ export const sk: TranslationDictionary = {
 		initializingConnection: 'Inicializuje sa pripojenie k serveru llampart...',
 		connectionErrorTryAgain: 'Chyba pripojenia — skúste to znova',
 		serverAddressPlaceholder:
-			'Ponechajte prázdne pre rovnaký server ako táto stránka alebo zadajte napr. http://127.0.0.1:8080',
+			'Ponechajte prázdne pre rovnaký server ako táto stránka alebo zadajte napr. {defaultAddress}',
 		serverAddressHint:
 			'Ponechajte prázdne, ak chcete použiť rovnakého hostiteľa a port ako frontend.',
 		apiKeyPlaceholder: 'Zadajte svoj kľúč API...',

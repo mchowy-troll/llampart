@@ -42,7 +42,10 @@ import type {
 } from '$lib/types';
 import { sanitizeHeaders } from '$lib/utils/api-headers';
 import { config as settingsConfig } from '$lib/stores/settings.svelte';
-import { buildGatewayRequest } from '$lib/services/providers/provider-transport';
+import {
+	buildGatewayRequest,
+	isNativeFeatureDisabled
+} from '$lib/services/providers/provider-transport';
 import { isAbortError, throwIfAborted } from '$lib/utils/abort';
 import { buildProxiedHeaders, buildProxiedUrl } from '$lib/utils/cors-proxy';
 import { createBase64DataUrl } from '$lib/utils/data-url';
@@ -98,6 +101,7 @@ interface DiagnosticRequestDetails {
 }
 
 export class MCPService {
+	private static disabledProxySources = new Set<string>();
 	/**
 	 * Create a connection log entry for phase tracking.
 	 *
@@ -243,6 +247,13 @@ export class MCPService {
 		disable: () => void;
 	} {
 		let enabled = true;
+		// Availability belongs to the frozen native source/key, not the MCP target.
+		// Direct MCP does not consult this cache.
+		const proxySource = JSON.stringify(
+			[...new Headers(baseInit.headers)].filter(
+				([name]) => name === 'authorization' || name.startsWith('x-llampart-')
+			)
+		);
 		const logIfEnabled = (log: MCPConnectionLog) => {
 			if (enabled) {
 				onLog?.(log);
@@ -251,6 +262,8 @@ export class MCPService {
 
 		return {
 			fetch: async (input, init) => {
+				if (useProxy && this.disabledProxySources.has(proxySource))
+					throw new Error('llama-server /cors-proxy is unavailable (feature_disabled)');
 				const startedAt = performance.now();
 				const requestHeaders = new Headers(baseInit.headers);
 
@@ -339,6 +352,11 @@ export class MCPService {
 						...(useProxy ? ({ redirect: 'error', credentials: 'omit' } as const) : {}),
 						headers: requestHeaders
 					});
+					if (useProxy && (await isNativeFeatureDisabled(response))) {
+						if (this.disabledProxySources.size >= 32) this.disabledProxySources.clear();
+						this.disabledProxySources.add(proxySource);
+						throw new Error('llama-server /cors-proxy is unavailable (feature_disabled)');
+					}
 					const durationMs = Math.round(performance.now() - startedAt);
 
 					logIfEnabled(

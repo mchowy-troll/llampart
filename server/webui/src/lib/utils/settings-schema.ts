@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_LLAMA_SERVER_BASE_URL } from '$lib/services/providers/provider-transport';
 import { FONT_SIZES, normalizeFontFamily, normalizeFontVariant } from '$lib/utils/typography';
 import { API_PROVIDER_IDS } from '$lib/constants/api-providers';
 import { APPEARANCE_SETTING_KEYS, SETTING_CONFIG_DEFAULT } from '$lib/constants/settings-config';
@@ -153,6 +154,12 @@ export function parseSettingsConfig(
 }
 
 export function parseSettingsStorage(raw: string | null): SettingsConfigType {
+	if (raw === null)
+		return {
+			...SETTING_CONFIG_DEFAULT,
+			serverBaseUrl: DEFAULT_LLAMA_SERVER_BASE_URL,
+			llamaServerBaseUrl: DEFAULT_LLAMA_SERVER_BASE_URL
+		};
 	if (!raw) return { ...SETTING_CONFIG_DEFAULT };
 	const parsed = readObject(JSON.parse(raw));
 	const version = parsed[SETTINGS_STORAGE_VERSION_KEY];

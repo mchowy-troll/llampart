@@ -30,6 +30,16 @@ export interface ApiFetchOptions extends Omit<RequestInit, 'headers'> {
 	headers?: Record<string, string>;
 }
 
+export class ApiFetchError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+		readonly backendType?: string
+	) {
+		super(message);
+	}
+}
+
 /**
  * Fetch JSON data from an API endpoint with standard headers and error handling.
  *
@@ -74,9 +84,11 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
 	});
 
 	if (!response.ok) {
-		const errorMessage = await parseErrorMessage(response);
-		throw new Error(
-			source.apiKey ? errorMessage.split(source.apiKey).join('[redacted]') : errorMessage
+		const { message: errorMessage, backendType } = await parseErrorMessage(response);
+		throw new ApiFetchError(
+			source.apiKey ? errorMessage.split(source.apiKey).join('[redacted]') : errorMessage,
+			response.status,
+			backendType
 		);
 	}
 
@@ -139,21 +151,26 @@ export async function apiPost<T, B = unknown>(
  * Parse error message from a failed response.
  * Tries to extract error message from JSON body, falls back to status text.
  */
-async function parseErrorMessage(response: Response): Promise<string> {
+async function parseErrorMessage(
+	response: Response
+): Promise<{ message: string; backendType?: string }> {
 	try {
 		const errorData = await response.json();
-		if (errorData?.error?.message) {
-			return errorData.error.message;
+		if (typeof errorData?.error?.message === 'string') {
+			return {
+				message: errorData.error.message,
+				backendType: errorData.error.type === 'feature_disabled' ? 'feature_disabled' : undefined
+			};
 		}
 		if (errorData?.error && typeof errorData.error === 'string') {
-			return errorData.error;
+			return { message: errorData.error };
 		}
-		if (errorData?.message) {
-			return errorData.message;
+		if (typeof errorData?.message === 'string') {
+			return { message: errorData.message };
 		}
 	} catch {
 		// JSON parsing failed, use status text
 	}
 
-	return `Request failed: ${response.status} ${response.statusText}`;
+	return { message: `Request failed: ${response.status} ${response.statusText}` };
 }

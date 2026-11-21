@@ -627,7 +627,7 @@ export const sv: TranslationDictionary = {
 		initializingConnection: 'Initierar anslutning till llampart-servern...',
 		connectionErrorTryAgain: 'Anslutningsfel — försök igen',
 		serverAddressPlaceholder:
-			'Lämna tomt för att använda sidans ursprung eller ange t.ex. http://127.0.0.1:8080',
+			'Lämna tomt för att använda sidans ursprung eller ange t.ex. {defaultAddress}',
 		serverAddressHint: 'Lämna tomt för att använda samma värd och port som webbgränssnittet.',
 		apiKeyPlaceholder: 'Ange din API-nyckel...',
 		connectionSettingsValidated: '✓ Anslutningsinställningarna har kontrollerats! Ansluter...',

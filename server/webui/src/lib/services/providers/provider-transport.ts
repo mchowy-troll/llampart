@@ -4,7 +4,18 @@ export type GatewayProviderId = 'llama-server' | 'openai-compatible' | 'vllm';
 
 /** Standard local default; a blank UI address selects the gateway's environment
  * default, not a browser-owned concrete target. Caddy preserves its installer target. */
-export const DEFAULT_LLAMA_SERVER_BASE_URL = 'http://127.0.0.1:8080';
+export const DEFAULT_LLAMA_SERVER_BASE_URL = 'http://127.0.0.1:9931';
+
+/** Only an explicit native error disables an optional endpoint; a bare 403 is
+ * still an authorization failure. Clone so the caller retains the response. */
+export async function isNativeFeatureDisabled(response: Response): Promise<boolean> {
+	if (response.status !== 403) return false;
+	try {
+		return (await response.clone().json())?.error?.type === 'feature_disabled';
+	} catch {
+		return false;
+	}
+}
 
 export interface GatewaySource {
 	baseUrl: string;

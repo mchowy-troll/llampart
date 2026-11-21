@@ -643,7 +643,7 @@ export const el: TranslationDictionary = {
 		initializingConnection: 'Αρχικοποίηση σύνδεσης με τον διακομιστή llampart...',
 		connectionErrorTryAgain: 'Σφάλμα σύνδεσης — δοκιμάστε ξανά',
 		serverAddressPlaceholder:
-			'Αφήστε το κενό για χρήση της τρέχουσας προέλευσης ή εισαγάγετε π.χ. http://127.0.0.1:8080',
+			'Αφήστε το κενό για χρήση της τρέχουσας προέλευσης ή εισαγάγετε π.χ. {defaultAddress}',
 		serverAddressHint:
 			'Αφήστε το κενό για χρήση του ίδιου κεντρικού υπολογιστή και της ίδιας θύρας με το frontend.',
 		apiKeyPlaceholder: 'Εισαγάγετε το κλειδί API σας...',

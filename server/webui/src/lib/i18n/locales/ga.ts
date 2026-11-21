@@ -644,7 +644,7 @@ export const ga: TranslationDictionary = {
 		initializingConnection: 'Nasc le freastalaí llampart á thúsú...',
 		connectionErrorTryAgain: 'Earráid naisc — bain triail eile as',
 		serverAddressPlaceholder:
-			'Fág folamh chun an bunús reatha a úsáid, nó cuir isteach m.sh. http://127.0.0.1:8080',
+			'Fág folamh chun an bunús reatha a úsáid, nó cuir isteach m.sh. {defaultAddress}',
 		serverAddressHint:
 			'Fág folamh chun an t-óstach agus an port céanna leis an gcomhéadan a úsáid.',
 		apiKeyPlaceholder: 'Cuir isteach d’eochair API...',

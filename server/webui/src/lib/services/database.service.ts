@@ -762,6 +762,8 @@ export class DatabaseService {
 				message.children.length ||
 				message.completionId ||
 				message.model ||
+				message.modelInfo ||
+				message.agentic ||
 				message.timings ||
 				message.providerContinuation ||
 				(await db.messages.where('parent').equals(messageId).count())
@@ -1005,24 +1007,36 @@ export class DatabaseService {
 		isCurrent: () => boolean = () => true
 	): Promise<void> {
 		if (!isCurrent()) return;
-		if (updates.interactiveForm) {
-			const message = await db.messages.get(id);
-			if (!message) throw new Error('Missing form owner');
-			updates = {
-				...updates,
-				interactiveForm: validateInteractiveForm(updates.interactiveForm, message)
-			};
+		// Losing ownership while IndexedDB services the update rolls back the write.
+		const stale = new Error('Message write ownership changed');
+		try {
+			await db.transaction('rw', db.messages, async () => {
+				if (updates.interactiveForm) {
+					const message = await db.messages.get(id);
+					if (!message) throw new Error('Missing form owner');
+					updates = {
+						...updates,
+						interactiveForm: validateInteractiveForm(updates.interactiveForm, message)
+					};
+				}
+				if (updates.modelInfo) {
+					const message = await db.messages.get(id);
+					if (message?.role !== 'assistant')
+						throw new Error('Model information must belong to an assistant');
+					updates = {
+						...updates,
+						modelInfo: messageModelInfoSnapshotSchema.parse(updates.modelInfo)
+					};
+				}
+				// Form completion can be abandoned while owner/model validation awaits IDB.
+				// Check again at the existing atomic message-write boundary, not in a new writer.
+				if (!isCurrent()) return;
+				await requireUpdated(await db.messages.update(id, updates), `Message ${id}`);
+				if (!isCurrent()) throw stale;
+			});
+		} catch (error) {
+			if (error !== stale) throw error;
 		}
-		if (updates.modelInfo) {
-			const message = await db.messages.get(id);
-			if (message?.role !== 'assistant')
-				throw new Error('Model information must belong to an assistant');
-			updates = { ...updates, modelInfo: messageModelInfoSnapshotSchema.parse(updates.modelInfo) };
-		}
-		// Form completion can be abandoned while owner/model validation awaits IDB.
-		// Check again at the existing atomic message-write boundary, not in a new writer.
-		if (!isCurrent()) return;
-		await requireUpdated(await db.messages.update(id, updates), `Message ${id}`);
 	}
 
 	/** Field-only CAS: never write a stale message snapshot over streaming/graph data. */

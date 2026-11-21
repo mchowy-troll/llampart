@@ -173,7 +173,7 @@ class ChatStore {
 		return preparation?.messageId === messageId && preparation.isCurrent();
 	}
 	private conversationStateTimestamps = new SvelteMap<string, ConversationStateEntry>();
-	private resumingStreams = new Set<string>();
+	private resumingStreams = new Map<string, string>();
 	private conversationOperationLocks = new SvelteSet<string>();
 	private sendReservations = new Map<string, SendReservation>();
 	private assistantOperations = new SvelteMap<
@@ -230,6 +230,19 @@ class ChatStore {
 		const operation = this.assistantOperations.get(conversationId);
 		if (operation?.controller === controller && operation.operationId === operationId)
 			this.assistantOperations.delete(conversationId);
+	}
+
+	private ownsAssistantOperation(
+		conversationId: string,
+		controller: AbortController,
+		operationId: string
+	): boolean {
+		const operation = this.assistantOperations.get(conversationId);
+		return (
+			operation?.operationId === operationId &&
+			operation.controller === controller &&
+			this.abortControllers.get(conversationId) === controller
+		);
 	}
 
 	private publishOperationBranch(
@@ -465,15 +478,6 @@ class ChatStore {
 			},
 			kind
 		);
-	}
-
-	private getOrCreateAbortController(convId: string): AbortController {
-		let c = this.abortControllers.get(convId);
-		if (!c || c.signal.aborted) {
-			c = new AbortController();
-			this.abortControllers.set(convId, c);
-		}
-		return c;
 	}
 
 	private abortRequest(convId?: string): void {
@@ -835,10 +839,18 @@ class ChatStore {
 		convId: string,
 		parentId: string,
 		selection: ConversationBranchSelection,
-		controller = new AbortController(),
+		controller?: AbortController,
 		operationId = uuid()
 	): Promise<DatabaseMessage> {
-		this.abortControllers.set(convId, controller);
+		const operationController = controller ?? new AbortController();
+		if (!controller) this.abortControllers.set(convId, operationController);
+		const operationSelection = {
+			...selection,
+			isCurrent: () =>
+				this.abortControllers.get(convId) === operationController &&
+				!operationController.signal.aborted &&
+				selection.isCurrent()
+		};
 		const branch = await DatabaseService.createOperationMessageBranch(
 			{
 				convId,
@@ -851,10 +863,24 @@ class ChatStore {
 				model: null
 			},
 			parentId,
-			selection
-		);
-		this.trackAssistantOperation(branch.message, operationId, controller);
-		this.publishOperationBranch(branch, selection);
+			operationSelection
+		).catch((error) => {
+			if (
+				this.abortControllers.get(convId) === operationController &&
+				!operationController.signal.aborted
+			)
+				this.showErrorDialog({
+					type: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error)
+				});
+			this.clearGenerationState(convId, operationController);
+			throw error;
+		});
+		if (this.abortControllers.get(convId) === operationController)
+			this.trackAssistantOperation(branch.message, operationId, operationController);
+		this.publishOperationBranch(branch, operationSelection);
+		if (branch.selected && operationSelection.isCurrent())
+			selection.expectedCurrentNode = branch.message.id;
 		return branch.message;
 	}
 
@@ -1189,6 +1215,7 @@ class ChatStore {
 		this.showErrorDialog(null);
 		this.setChatLoading(currentConv.id, true);
 		this.clearChatStreaming(currentConv.id);
+		let pendingAssistant: DatabaseMessage | undefined;
 		try {
 			let parentIdForUserMessage = reservation.parentId ?? undefined;
 			if (isNewConversation) {
@@ -1244,14 +1271,15 @@ class ChatStore {
 					branchSelection
 				));
 			admit(userMessage);
-			const assistantMessage = await this.createAssistantMessage(
+			const assistantMessage = (pendingAssistant = await this.createAssistantMessage(
 				currentConv.id,
 				userMessage.id,
 				branchSelection,
 				reservation.controller,
 				reservation.operationId
-			);
-			if (draft) this.linkComposerDraft(draft, currentConv.id, assistantMessage.id);
+			));
+			if (draft && this.abortControllers.get(currentConv.id) === reservation.controller)
+				this.linkComposerDraft(draft, currentConv.id, assistantMessage.id);
 			if (
 				isNewConversation &&
 				content &&
@@ -1317,23 +1345,28 @@ class ChatStore {
 				error: generationError
 			};
 		} catch (error) {
+			const ownsRequest = this.abortControllers.get(currentConv.id) === reservation.controller;
+			if (pendingAssistant && ownsRequest)
+				await this.cancelPendingAssistant(pendingAssistant, reservation.controller);
 			this.clearAssistantOperation(currentConv.id, reservation.controller, reservation.operationId);
 			if (!userAdmission) throw error;
-			if (isAbortError(error)) return { status: 'stopped', admission: userAdmission };
+			if (reservation.controller.signal.aborted || isAbortError(error))
+				return { status: 'stopped', admission: userAdmission };
 			console.error('Failed to send message:', error);
 			if (this.abortControllers.get(currentConv.id) === reservation.controller)
 				this.setChatLoading(currentConv.id, false);
 			const contextInfo = (
 				error as Error & { contextInfo?: { n_prompt_tokens: number; n_ctx: number } }
 			).contextInfo;
-			this.showErrorDialog({
-				type:
-					error instanceof Error && error.name === 'TimeoutError'
-						? ErrorDialogType.TIMEOUT
-						: ErrorDialogType.SERVER,
-				message: this.getErrorMessage(error),
-				contextInfo
-			});
+			if (ownsRequest)
+				this.showErrorDialog({
+					type:
+						error instanceof Error && error.name === 'TimeoutError'
+							? ErrorDialogType.TIMEOUT
+							: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error),
+					contextInfo
+				});
 			return {
 				status: 'failed',
 				admission: userAdmission,
@@ -1356,16 +1389,26 @@ class ChatStore {
 		} catch (error) {
 			console.error('Failed to remove cancelled pending assistant:', error);
 		} finally {
-			// Never clear loading/streaming owned by a replacement request (even in the same chat).
-			if (this.abortControllers.get(convId) === controller) {
-				this.abortControllers.delete(convId);
-				this.setChatLoading(convId, false);
-				this.clearChatStreaming(convId);
-				this.setChatReasoning(convId, false);
-				this.setProcessingState(convId, null);
-				if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
-			}
+			this.clearGenerationState(convId, controller);
 		}
+	}
+
+	private clearGenerationState(
+		convId: string,
+		controller: AbortController,
+		releaseController = true
+	): void {
+		if (this.abortControllers.get(convId) !== controller) return;
+		if (releaseController) {
+			this.abortControllers.delete(convId);
+			const operation = this.assistantOperations.get(convId);
+			if (operation?.controller === controller) this.assistantOperations.delete(convId);
+		}
+		this.setChatLoading(convId, false);
+		this.clearChatStreaming(convId);
+		this.setChatReasoning(convId, false);
+		this.setProcessingState(convId, null);
+		if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
 	}
 
 	private captureGenerationModel(
@@ -1404,14 +1447,19 @@ class ChatStore {
 		const abortController =
 			startupController ?? (tracked && ownsTracked ? tracked.controller : new AbortController());
 		if (!startupController && !ownsTracked) {
+			if (tracked || this.abortControllers.has(assistantMessage.convId)) return;
 			this.abortControllers.set(assistantMessage.convId, abortController);
 			this.trackAssistantOperation(assistantMessage, operationId, abortController);
 		}
+		let completed = false;
 		try {
 			await this.streamChatCompletionImpl(
 				allMessages,
 				assistantMessage,
-				onComplete,
+				async (content) => {
+					await onComplete?.(content);
+					completed = true;
+				},
 				onError,
 				generationModel,
 				firstTitle,
@@ -1419,7 +1467,25 @@ class ChatStore {
 				abortController,
 				composerDraft
 			);
+		} catch (error) {
+			if (!isAbortError(error) && !abortController.signal.aborted) {
+				if (this.ownsAssistantOperation(assistantMessage.convId, abortController, operationId)) {
+					const failure = error instanceof Error ? error : new Error(this.getErrorMessage(error));
+					this.showErrorDialog({
+						type:
+							failure.name === 'TimeoutError' ? ErrorDialogType.TIMEOUT : ErrorDialogType.SERVER,
+						message: failure.message,
+						contextInfo: (
+							failure as Error & { contextInfo?: { n_prompt_tokens: number; n_ctx: number } }
+						).contextInfo
+					});
+					await onError?.(failure);
+				}
+				throw error;
+			}
 		} finally {
+			if (!completed) await this.cancelPendingAssistant(assistantMessage, abortController);
+			this.clearGenerationState(assistantMessage.convId, abortController);
 			this.clearAssistantOperation(assistantMessage.convId, abortController, operationId);
 		}
 	}
@@ -1446,7 +1512,6 @@ class ChatStore {
 			abortController.signal.aborted ||
 			this.abortControllers.get(assistantMessage.convId) !== abortController
 		) {
-			await this.cancelPendingAssistant(assistantMessage, abortController);
 			return;
 		}
 		this.abortControllers.set(assistantMessage.convId, abortController);
@@ -1467,9 +1532,14 @@ class ChatStore {
 		).catch(() => null);
 		if (
 			abortController.signal.aborted ||
+			this.abortControllers.get(assistantMessage.convId) !== abortController ||
 			!ChatService.isProviderRequestContextCurrent(providerRequestContext)
 		) {
-			await this.cancelPendingAssistant(assistantMessage, abortController);
+			if (
+				!abortController.signal.aborted &&
+				this.abortControllers.get(assistantMessage.convId) === abortController
+			)
+				throw new Error(t('server.connectionErrorTryAgain'));
 			return;
 		}
 
@@ -1496,6 +1566,21 @@ class ChatStore {
 		const assistants = new SvelteMap([[assistantMessage.id, assistantMessage]]);
 		const persistedResultIds: string[] = [];
 		let flowFinalized = false;
+		let completionStarted = false;
+		let completionSucceeded = false;
+		const ownsOperation = () =>
+			this.ownsAssistantOperation(assistantMessage.convId, abortController, operationId);
+		// Source invalidation detaches transport controllers. Its own partial message
+		// may still drain, but a replacement operation invalidates this persistence lease.
+		const ownsPersistence = () => {
+			const owner = this.assistantOperations.get(assistantMessage.convId);
+			return owner?.operationId === operationId && owner.controller === abortController;
+		};
+		const acceptsCallbacks = () =>
+			ownsOperation() &&
+			!completionStarted &&
+			!abortController.signal.aborted &&
+			ChatService.isProviderRequestContextCurrent(providerRequestContext);
 		const assertIdentity = (identity: AgenticMessageIdentity): void => {
 			if (
 				identity.conversationId !== assistantMessage.convId ||
@@ -1507,6 +1592,7 @@ class ChatStore {
 		};
 		let streamedContent = '';
 		let streamedReasoningContent = '';
+		let streamedToolCalls = '';
 		let formDecisionCompleted = false;
 		let formDecisionRefused = false;
 		let resolvedModel: string | null = null;
@@ -1559,7 +1645,7 @@ class ChatStore {
 		> => {
 			const text = () =>
 				formVisibleText(raw, true) || (raw ? t('interactiveForms.proposalFailed') : '');
-			if (!hasFormProposal(raw)) return { update: { content: text() }, isCurrent: () => true };
+			if (!hasFormProposal(raw)) return { update: { content: text() }, isCurrent: ownsOperation };
 			const selectedNode = conversationsStore.activeConversation?.currNode;
 			const isCurrent = () =>
 				!abortController.signal.aborted &&
@@ -1626,6 +1712,7 @@ class ChatStore {
 		const generateFirstTitle = async (content: string): Promise<void> => {
 			if (
 				titleAttempted ||
+				!ownsOperation() ||
 				!firstTitle?.userContent ||
 				!content.trim() ||
 				abortController.signal.aborted ||
@@ -1643,6 +1730,7 @@ class ChatStore {
 			);
 		};
 		const updateActiveMessage = (messageId: string, update: Partial<DatabaseMessage>): void => {
+			if (!ownsOperation() || !assistants.has(messageId)) return;
 			conversationsStore.messagePublished(convId, messageId);
 			if (conversationsStore.activeConversation?.id !== convId) return;
 			const index = conversationsStore.findMessageIndex(messageId);
@@ -1652,6 +1740,7 @@ class ChatStore {
 			branch: CommittedMessageBranch,
 			selection: ConversationBranchSelection
 		): void => {
+			if (!ownsOperation()) return;
 			const advancesFormBranch = isFormPreparationCurrent();
 			this.publishOperationBranch(branch, selection);
 			if (
@@ -1665,19 +1754,24 @@ class ChatStore {
 			let completionIdRecorded = false;
 
 			return (id: string): void => {
-				if (!id || completionIdRecorded) return;
+				if (!acceptsCallbacks() || !id || completionIdRecorded) return;
 				completionIdRecorded = true;
-				updateActiveMessage(currentAssistantMessageId, { completionId: id });
-				completionWrite = DatabaseService.updateMessage(currentAssistantMessageId, {
-					completionId: id
-				}).catch(() => {
+				const messageId = currentAssistantMessageId;
+				updateActiveMessage(messageId, { completionId: id });
+				completionWrite = DatabaseService.updateMessage(
+					messageId,
+					{
+						completionId: id
+					},
+					ownsOperation
+				).catch(() => {
 					completionIdRecorded = false;
 				});
 			};
 		})();
 
 		const recordModel = (modelName: string | null | undefined): void => {
-			if (!modelName) return;
+			if (!acceptsCallbacks() || !modelName) return;
 			const n =
 				providerRequestContext.providerId === 'llama-server'
 					? normalizeModelName(modelName)
@@ -1697,317 +1791,359 @@ class ChatStore {
 			// The latest promise stays rejected on failure for the existing await barriers.
 			modelWrites = modelWrites
 				.catch(() => undefined)
-				.then(() => DatabaseService.updateMessage(messageId, update));
+				.then(() => DatabaseService.updateMessage(messageId, update, ownsOperation));
 			void modelWrites.catch((error) => {
 				console.error('Failed to persist message model:', messageId, error);
 			});
 		};
 
-		if (verifiedModelInfo) {
-			await DatabaseService.updateMessage(assistantMessage.id, {
-				modelInfo: verifiedModelInfo,
-				...(verifiedModelInfo.displayName ? { model: verifiedModelInfo.displayName } : {})
-			});
-			updateActiveMessage(assistantMessage.id, {
-				modelInfo: verifiedModelInfo,
-				...(verifiedModelInfo.displayName ? { model: verifiedModelInfo.displayName } : {})
-			});
-			resolvedModel = verifiedModelInfo.displayName;
-		} else if (frozenModel) recordModel(frozenModel);
-
-		const updateStreamingUI = () => {
-			this.setChatStreaming(convId, streamedContent, currentAssistantMessageId);
-			updateActiveMessage(currentAssistantMessageId, { content: streamedContent });
-		};
-
-		const cleanupStreamingState = () => {
-			clearFormPreparation();
-			this.clearAssistantOperation(convId, abortController, operationId);
-			if (this.abortControllers.get(convId) !== abortController) return;
-			if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
-			this.setChatReasoning(convId, false);
-			this.setChatLoading(convId, false);
-			this.clearChatStreaming(convId);
-			this.setProcessingState(convId, null);
-		};
-
-		if (conversationsStore.activeConversation?.id === convId) {
-			this.setStreamingActive(true);
-			this.setActiveProcessingConversation(convId);
-		}
-
-		const streamCallbacks: ChatStreamCallbacks = {
-			onFlowStart: async (identity) => {
-				assertIdentity(identity);
-				const saved = await DatabaseService.completeAgenticAssistant(identity, {
-					content: '',
-					toolCalls: ''
+		try {
+			if (verifiedModelInfo) {
+				await DatabaseService.updateMessage(
+					assistantMessage.id,
+					{
+						modelInfo: verifiedModelInfo,
+						...(verifiedModelInfo.displayName ? { model: verifiedModelInfo.displayName } : {})
+					},
+					ownsOperation
+				);
+				updateActiveMessage(assistantMessage.id, {
+					modelInfo: verifiedModelInfo,
+					...(verifiedModelInfo.displayName ? { model: verifiedModelInfo.displayName } : {})
 				});
-				updateActiveMessage(saved.id, { agentic: saved.agentic });
-			},
-			onChunk: (chunk: string) => {
-				streamedContent += chunk;
-				recognizeForm();
-				updateStreamingUI();
-				this.setChatReasoning(convId, false);
-			},
-			onReasoningChunk: (chunk: string) => {
-				streamedReasoningContent += chunk;
+				resolvedModel = verifiedModelInfo.displayName;
+			} else if (frozenModel) recordModel(frozenModel);
+			if (!acceptsCallbacks()) return;
+
+			const updateStreamingUI = () => {
 				this.setChatStreaming(convId, streamedContent, currentAssistantMessageId);
-				updateActiveMessage(currentAssistantMessageId, {
-					reasoningContent: streamedReasoningContent
-				});
-				this.setChatReasoning(convId, true);
-			},
-			onToolCallsStreaming: (toolCalls) => {
-				updateActiveMessage(currentAssistantMessageId, { toolCalls: JSON.stringify(toolCalls) });
-			},
-			onStreamCheckpoint: async (checkpoint: ChatStreamCheckpoint) => {
-				await modelWrites;
-				streamedContent = checkpoint.content;
-				recognizeForm();
-				streamedReasoningContent = checkpoint.reasoningContent;
-				const persistedTimings = withContextTotal(checkpoint.timings);
-				const toolCalls =
-					checkpoint.toolCalls.length > 0 ? JSON.stringify(checkpoint.toolCalls) : '';
-				const update: Partial<DatabaseMessage> = {
-					providerContinuation: checkpoint.providerContinuation,
-					content: checkpoint.content,
-					reasoningContent: checkpoint.reasoningContent || undefined,
-					toolCalls
-				};
-				if (persistedTimings) update.timings = persistedTimings;
-				if (resolvedModel) update.model = resolvedModel;
-				if (currentModelInfo) update.modelInfo = currentModelInfo;
+				updateActiveMessage(currentAssistantMessageId, { content: streamedContent });
+			};
 
-				await DatabaseService.updateMessage(currentAssistantMessageId, update);
-				updateActiveMessage(currentAssistantMessageId, update);
-				this.setChatStreaming(convId, checkpoint.content, currentAssistantMessageId);
-			},
-			onModel: (modelName: string) => recordModel(modelName),
-			onCompletionId: (id: string) => recordCompletionId(id),
-			onTurnComplete: (intermediateTimings: ChatMessageTimings) => {
-				const persistedTimings = withContextTotal(intermediateTimings);
-				// Update the first assistant message with cumulative agentic timings
-				updateActiveMessage(assistantMessage.id, { timings: persistedTimings });
-			},
-			onTimings: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => {
-				if (
-					abortController.signal.aborted ||
-					this.abortControllers.get(convId) !== abortController ||
-					(hasFormProposal(streamedContent) && !isFormPreparationCurrent())
-				)
-					return;
-				const tokensPerSecond =
-					timings?.predicted_ms && timings?.predicted_n
-						? (timings.predicted_n / timings.predicted_ms) * 1000
-						: 0;
-				this.updateProcessingStateFromTimings(
-					{
-						prompt_n: timings?.prompt_n || 0,
-						prompt_ms: timings?.prompt_ms,
-						predicted_n: timings?.predicted_n || 0,
-						predicted_per_second: tokensPerSecond,
-						cache_n: timings?.cache_n || 0,
-						prompt_progress: promptProgress
-					},
-					convId,
-					resolvedContextTotal
-				);
-			},
-			onAssistantTurnComplete: async (
-				identity: AgenticMessageIdentity,
-				content: string,
-				reasoningContent: string | undefined,
-				timings: ChatMessageTimings | undefined,
-				toolCalls: import('$lib/types/api').ApiChatCompletionToolCall[] | undefined,
-				providerContinuation?: import('$lib/types/provider').ProviderContinuation
-			) => {
-				assertIdentity(identity);
-				const persistedTimings = withContextTotal(timings);
-				const updateData: Partial<DatabaseMessage> & Pick<DatabaseMessage, 'content'> = {
-					providerContinuation,
-					content,
-					reasoningContent: reasoningContent || undefined,
-					toolCalls: toolCalls ? JSON.stringify(toolCalls) : '',
-					timings: persistedTimings
-				};
-				await modelWrites;
-				if (resolvedModel) updateData.model = resolvedModel;
-				if (currentModelInfo) updateData.modelInfo = currentModelInfo;
-				const saved = await DatabaseService.completeAgenticAssistant(identity, updateData);
-				const uiUpdate: Partial<DatabaseMessage> = {
-					providerContinuation,
-					content,
-					reasoningContent: reasoningContent || undefined,
-					toolCalls: toolCalls ? JSON.stringify(toolCalls) : ''
-				};
-				if (persistedTimings) uiUpdate.timings = persistedTimings;
-				if (resolvedModel) uiUpdate.model = resolvedModel;
-				if (currentModelInfo) uiUpdate.modelInfo = currentModelInfo;
-				updateActiveMessage(identity.assistantMessageId, { ...uiUpdate, agentic: saved.agentic });
-			},
-			onToolCallState: async (identity, toolCallId, outcome) => {
-				assertIdentity(identity);
-				const selection = conversationsStore.captureBranchSelection(convId, branchTailId);
-				const { assistant, result, branch } = await DatabaseService.transitionAgenticToolCall(
-					identity,
-					toolCallId,
-					outcome,
-					branchTailId,
-					selection
-				);
-				updateActiveMessage(assistant.id, {
-					agentic: assistant.agentic,
-					children: assistant.children
-				});
-				if (result) {
-					if (!flowFinalized && branch) publishBranch(branch, selection);
-					if (
-						!flowFinalized &&
-						!persistedResultIds.includes(result.id) &&
-						this.abortControllers.get(convId) === abortController
-					) {
-						persistedResultIds.push(result.id);
-						branchTailId = result.id;
-						const activeOperation = this.assistantOperations.get(convId);
-						if (activeOperation?.operationId === operationId)
-							this.assistantOperations.set(convId, { ...activeOperation, branchTailId });
-						if (composerDraft) this.linkComposerDraft(composerDraft, convId, result.id);
-					}
-				}
-				return result;
-			},
-			createAssistantMessage: async () => {
-				formDecisionCompleted = false;
-				formDecisionRefused = false;
-				await modelWrites;
-				// Reset streaming state for new message
-				streamedContent = '';
-				streamedReasoningContent = '';
-				const selection = conversationsStore.captureBranchSelection(convId, branchTailId);
+			const cleanupStreamingState = () => {
+				clearFormPreparation();
+				if (!ownsOperation()) return;
+				if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
+				this.setChatReasoning(convId, false);
+				this.setChatLoading(convId, false);
+				this.clearChatStreaming(convId);
+				this.setProcessingState(convId, null);
+			};
 
-				const branch = await DatabaseService.createOperationMessageBranch(
-					{
-						convId,
-						type: MessageType.TEXT,
-						role: MessageRole.ASSISTANT,
+			if (conversationsStore.activeConversation?.id === convId) {
+				this.setStreamingActive(true);
+				this.setActiveProcessingConversation(convId);
+			}
+
+			const streamCallbacks: ChatStreamCallbacks = {
+				onFlowStart: async (identity) => {
+					assertIdentity(identity);
+					if (!acceptsCallbacks()) throw new DOMException('Generation cancelled', 'AbortError');
+					const saved = await DatabaseService.completeAgenticAssistant(identity, {
 						content: '',
-						timestamp: Date.now(),
-						toolCalls: '',
-						children: [],
-						model: resolvedModel,
-						modelInfo: currentModelInfo,
-						agentic: { operationId, calls: [] }
-					},
-					branchTailId,
-					selection
-				);
-				const msg = branch.message;
-				if (
-					!abortController.signal.aborted &&
-					this.abortControllers.get(convId) === abortController &&
-					this.assistantOperations.get(convId)?.operationId === operationId
-				)
-					this.assistantOperations.set(convId, {
-						operationId,
-						messageId: msg.id,
-						branchTailId: msg.id,
-						controller: abortController
+						toolCalls: ''
 					});
-				publishBranch(branch, selection);
-				currentAssistantMessageId = msg.id;
-				branchTailId = msg.id;
-				assistants.set(msg.id, msg);
-				if (composerDraft) this.linkComposerDraft(composerDraft, convId, msg.id);
-				return msg;
-			},
-			onFlowComplete: async ({ identity, reason, timings }) => {
-				assertIdentity(identity);
-				if (flowFinalized) return;
-				flowFinalized = true;
-				const terminal = await DatabaseService.finishAgenticTurn(identity, reason);
-				if (reason === 'completed' && !terminal.toolCalls) {
-					const completedForm = await completeForm(terminal.content, terminal.id);
-					if (!completedForm?.isCurrent()) {
-						cleanupStreamingState();
+					if (!acceptsCallbacks()) return;
+					updateActiveMessage(saved.id, { agentic: saved.agentic });
+				},
+				onChunk: (chunk: string) => {
+					if (!acceptsCallbacks()) return;
+					streamedContent += chunk;
+					recognizeForm();
+					updateStreamingUI();
+					this.setChatReasoning(convId, false);
+				},
+				onReasoningChunk: (chunk: string) => {
+					if (!acceptsCallbacks()) return;
+					streamedReasoningContent += chunk;
+					this.setChatStreaming(convId, streamedContent, currentAssistantMessageId);
+					updateActiveMessage(currentAssistantMessageId, {
+						reasoningContent: streamedReasoningContent
+					});
+					this.setChatReasoning(convId, true);
+				},
+				onToolCallsStreaming: (toolCalls) => {
+					if (!acceptsCallbacks()) return;
+					streamedToolCalls = JSON.stringify(toolCalls);
+					updateActiveMessage(currentAssistantMessageId, { toolCalls: streamedToolCalls });
+				},
+				onStreamCheckpoint: async (checkpoint: ChatStreamCheckpoint) => {
+					if (!acceptsCallbacks()) return;
+					const messageId = currentAssistantMessageId;
+					await modelWrites;
+					if (!acceptsCallbacks() || messageId !== currentAssistantMessageId) return;
+					streamedContent = checkpoint.content;
+					recognizeForm();
+					streamedReasoningContent = checkpoint.reasoningContent;
+					const persistedTimings = withContextTotal(checkpoint.timings);
+					const toolCalls =
+						checkpoint.toolCalls.length > 0 ? JSON.stringify(checkpoint.toolCalls) : '';
+					streamedToolCalls = toolCalls;
+					const update: Partial<DatabaseMessage> = {
+						providerContinuation: checkpoint.providerContinuation,
+						content: checkpoint.content,
+						reasoningContent: checkpoint.reasoningContent || undefined,
+						toolCalls
+					};
+					if (persistedTimings) update.timings = persistedTimings;
+					if (resolvedModel) update.model = resolvedModel;
+					if (currentModelInfo) update.modelInfo = currentModelInfo;
+
+					const isCurrent = () => acceptsCallbacks() && messageId === currentAssistantMessageId;
+					await DatabaseService.updateMessage(messageId, update, isCurrent);
+					if (!isCurrent()) return;
+					updateActiveMessage(messageId, update);
+					this.setChatStreaming(convId, checkpoint.content, messageId);
+				},
+				onModel: (modelName: string) => recordModel(modelName),
+				onCompletionId: (id: string) => recordCompletionId(id),
+				onTurnComplete: (intermediateTimings: ChatMessageTimings) => {
+					if (!acceptsCallbacks()) return;
+					const persistedTimings = withContextTotal(intermediateTimings);
+					// Update the first assistant message with cumulative agentic timings
+					updateActiveMessage(assistantMessage.id, { timings: persistedTimings });
+				},
+				onTimings: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => {
+					if (
+						!acceptsCallbacks() ||
+						(hasFormProposal(streamedContent) && !isFormPreparationCurrent())
+					)
 						return;
+					const tokensPerSecond =
+						timings?.predicted_ms && timings?.predicted_n
+							? (timings.predicted_n / timings.predicted_ms) * 1000
+							: 0;
+					this.updateProcessingStateFromTimings(
+						{
+							prompt_n: timings?.prompt_n || 0,
+							prompt_ms: timings?.prompt_ms,
+							predicted_n: timings?.predicted_n || 0,
+							predicted_per_second: tokensPerSecond,
+							cache_n: timings?.cache_n || 0,
+							prompt_progress: promptProgress
+						},
+						convId,
+						resolvedContextTotal
+					);
+				},
+				onAssistantTurnComplete: async (
+					identity: AgenticMessageIdentity,
+					content: string,
+					reasoningContent: string | undefined,
+					timings: ChatMessageTimings | undefined,
+					toolCalls: import('$lib/types/api').ApiChatCompletionToolCall[] | undefined,
+					providerContinuation?: import('$lib/types/provider').ProviderContinuation
+				) => {
+					assertIdentity(identity);
+					if (
+						!ownsPersistence() ||
+						flowFinalized ||
+						identity.assistantMessageId !== currentAssistantMessageId
+					)
+						return;
+					const persistedTimings = withContextTotal(timings);
+					const updateData: Partial<DatabaseMessage> & Pick<DatabaseMessage, 'content'> = {
+						providerContinuation,
+						content,
+						reasoningContent: reasoningContent || undefined,
+						toolCalls: toolCalls ? JSON.stringify(toolCalls) : '',
+						timings: persistedTimings
+					};
+					await modelWrites;
+					if (
+						!ownsPersistence() ||
+						flowFinalized ||
+						identity.assistantMessageId !== currentAssistantMessageId
+					)
+						return;
+					streamedContent = content;
+					streamedReasoningContent = reasoningContent || '';
+					streamedToolCalls = updateData.toolCalls || '';
+					if (resolvedModel) updateData.model = resolvedModel;
+					if (currentModelInfo) updateData.modelInfo = currentModelInfo;
+					const saved = await DatabaseService.completeAgenticAssistant(identity, updateData);
+					if (
+						!ownsOperation() ||
+						flowFinalized ||
+						identity.assistantMessageId !== currentAssistantMessageId
+					)
+						return;
+					const uiUpdate: Partial<DatabaseMessage> = {
+						providerContinuation,
+						content,
+						reasoningContent: reasoningContent || undefined,
+						toolCalls: toolCalls ? JSON.stringify(toolCalls) : ''
+					};
+					if (persistedTimings) uiUpdate.timings = persistedTimings;
+					if (resolvedModel) uiUpdate.model = resolvedModel;
+					if (currentModelInfo) uiUpdate.modelInfo = currentModelInfo;
+					updateActiveMessage(identity.assistantMessageId, { ...uiUpdate, agentic: saved.agentic });
+				},
+				onToolCallState: async (identity, toolCallId, outcome) => {
+					assertIdentity(identity);
+					// Confirmed tool results may drain after Stop, but never select for a replacement flow.
+					const branchSelection = conversationsStore.captureBranchSelection(convId, branchTailId);
+					const selection = {
+						...branchSelection,
+						isCurrent: () => ownsOperation() && !flowFinalized && branchSelection.isCurrent()
+					};
+					const { assistant, result, branch } = await DatabaseService.transitionAgenticToolCall(
+						identity,
+						toolCallId,
+						outcome,
+						branchTailId,
+						selection
+					);
+					if (!flowFinalized)
+						updateActiveMessage(assistant.id, {
+							agentic: assistant.agentic,
+							children: assistant.children
+						});
+					if (result) {
+						if (!flowFinalized && branch) publishBranch(branch, selection);
+						if (
+							!flowFinalized &&
+							!persistedResultIds.includes(result.id) &&
+							this.abortControllers.get(convId) === abortController
+						) {
+							persistedResultIds.push(result.id);
+							branchTailId = result.id;
+							const activeOperation = this.assistantOperations.get(convId);
+							if (activeOperation?.operationId === operationId)
+								this.assistantOperations.set(convId, { ...activeOperation, branchTailId });
+							if (composerDraft) this.linkComposerDraft(composerDraft, convId, result.id);
+						}
 					}
-					const formUpdate = completedForm.update;
-					if (formUpdate.content !== terminal.content || formUpdate.interactiveForm) {
-						await DatabaseService.updateMessage(terminal.id, formUpdate, completedForm.isCurrent);
-						if (!completedForm.isCurrent()) {
+					return result;
+				},
+				createAssistantMessage: async () => {
+					if (!acceptsCallbacks()) throw new DOMException('Generation cancelled', 'AbortError');
+					formDecisionCompleted = false;
+					formDecisionRefused = false;
+					await modelWrites;
+					if (!acceptsCallbacks()) throw new DOMException('Generation cancelled', 'AbortError');
+					// Reset streaming state for new message
+					streamedContent = '';
+					streamedReasoningContent = '';
+					streamedToolCalls = '';
+					const branchSelection = conversationsStore.captureBranchSelection(convId, branchTailId);
+					const selection = {
+						...branchSelection,
+						isCurrent: () => acceptsCallbacks() && branchSelection.isCurrent()
+					};
+
+					const branch = await DatabaseService.createOperationMessageBranch(
+						{
+							convId,
+							type: MessageType.TEXT,
+							role: MessageRole.ASSISTANT,
+							content: '',
+							timestamp: Date.now(),
+							toolCalls: '',
+							children: [],
+							model: resolvedModel,
+							modelInfo: currentModelInfo,
+							agentic: { operationId, calls: [] }
+						},
+						branchTailId,
+						selection
+					);
+					const msg = branch.message;
+					if (
+						!abortController.signal.aborted &&
+						this.abortControllers.get(convId) === abortController &&
+						this.assistantOperations.get(convId)?.operationId === operationId
+					)
+						this.assistantOperations.set(convId, {
+							operationId,
+							messageId: msg.id,
+							branchTailId: msg.id,
+							controller: abortController
+						});
+					publishBranch(branch, selection);
+					currentAssistantMessageId = msg.id;
+					branchTailId = msg.id;
+					assistants.set(msg.id, msg);
+					if (composerDraft && ownsOperation())
+						this.linkComposerDraft(composerDraft, convId, msg.id);
+					return msg;
+				},
+				onFlowComplete: async ({ identity, reason, timings }) => {
+					assertIdentity(identity);
+					if (flowFinalized || identity.assistantMessageId !== currentAssistantMessageId) return;
+					flowFinalized = true;
+					completionStarted = true;
+					const terminal = await DatabaseService.finishAgenticTurn(identity, reason);
+					if (!ownsOperation()) return;
+					if (reason === 'completed' && !terminal.toolCalls) {
+						const completedForm = await completeForm(terminal.content, terminal.id);
+						if (!completedForm?.isCurrent()) {
 							cleanupStreamingState();
+							if (ownsOperation() && !abortController.signal.aborted)
+								await onComplete?.(terminal.content);
+							completionSucceeded = true;
 							return;
 						}
-						updateActiveMessage(terminal.id, formUpdate);
-						Object.assign(terminal, formUpdate);
+						const formUpdate = completedForm.update;
+						if (formUpdate.content !== terminal.content || formUpdate.interactiveForm) {
+							await DatabaseService.updateMessage(terminal.id, formUpdate, completedForm.isCurrent);
+							// A Stop after commit must not restore the raw proposal over a saved form owner.
+							if (formUpdate.interactiveForm) streamedContent = formUpdate.content;
+							if (!completedForm.isCurrent()) {
+								cleanupStreamingState();
+								return;
+							}
+							updateActiveMessage(terminal.id, formUpdate);
+							Object.assign(terminal, formUpdate);
+						}
 					}
-				}
-				updateActiveMessage(terminal.id, { agentic: terminal.agentic });
-				const persistedTimings = withContextTotal(timings);
-				if (persistedTimings) {
-					updateActiveMessage(assistantMessage.id, { timings: persistedTimings });
-					await DatabaseService.updateMessage(assistantMessage.id, { timings: persistedTimings });
-				}
+					updateActiveMessage(terminal.id, { agentic: terminal.agentic });
+					const persistedTimings = withContextTotal(timings);
+					if (persistedTimings) {
+						updateActiveMessage(assistantMessage.id, { timings: persistedTimings });
+						await DatabaseService.updateMessage(
+							assistantMessage.id,
+							{ timings: persistedTimings },
+							ownsOperation
+						);
+					}
 
-				cleanupStreamingState();
-
-				if (reason === 'completed' && !abortController.signal.aborted && onComplete)
-					await onComplete(streamedContent);
-				if (isRouterMode()) modelsStore.fetchRouterModels().catch(console.error);
-				if (reason === 'completed') await generateFirstTitle(terminal.content);
-				// Pre-encode conversation in KV cache for providers that expose llama-server slots.
-				if (shouldPreEncode && reason === 'completed') {
-					const history = filterByLeafNodeId(
-						await conversationsStore.getConversationMessages(convId),
-						branchTailId,
-						false
-					) as DatabaseMessage[];
-					this.triggerPreEncode(
-						history.slice(0, -1),
-						terminal,
-						terminal.content,
-						operationModel,
-						excludeReasoningFromPreEncode,
-						providerRequestContext
-					);
-				}
-			},
-			onError: async (error: Error) => {
-				await modelWrites.catch(() => undefined);
-				if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
-				if (isAbortError(error)) {
 					cleanupStreamingState();
-					return;
-				}
-				console.error('Streaming error:', error);
-				cleanupStreamingState();
-				if (streamedContent || streamedReasoningContent) {
-					const partial = {
-						content: streamedContent,
-						reasoningContent: streamedReasoningContent || undefined
-					};
-					await DatabaseService.updateMessage(currentAssistantMessageId, partial);
-					updateActiveMessage(currentAssistantMessageId, partial);
-				}
-				await this.cancelPendingAssistant(
-					assistants.get(currentAssistantMessageId)!,
-					abortController
-				);
-				const contextInfo = (
-					error as Error & { contextInfo?: { n_prompt_tokens: number; n_ctx: number } }
-				).contextInfo;
-				this.showErrorDialog({
-					type: error.name === 'TimeoutError' ? ErrorDialogType.TIMEOUT : ErrorDialogType.SERVER,
-					message: this.getErrorMessage(error),
-					contextInfo
-				});
-				if (onError) await onError(error);
-			}
-		};
 
-		try {
+					if (!ownsOperation()) return;
+					completionSucceeded = reason === 'completed';
+					if (reason === 'completed' && !abortController.signal.aborted && onComplete)
+						await onComplete(streamedContent);
+					if (isRouterMode()) modelsStore.fetchRouterModels().catch(console.error);
+					if (reason === 'completed') await generateFirstTitle(terminal.content);
+					// Pre-encode conversation in KV cache for providers that expose llama-server slots.
+					if (
+						shouldPreEncode &&
+						reason === 'completed' &&
+						ownsOperation() &&
+						!abortController.signal.aborted
+					) {
+						const history = filterByLeafNodeId(
+							await conversationsStore.getConversationMessages(convId),
+							branchTailId,
+							false
+						) as DatabaseMessage[];
+						if (!ownsOperation() || abortController.signal.aborted) return;
+						this.triggerPreEncode(
+							history.slice(0, -1),
+							terminal,
+							terminal.content,
+							operationModel,
+							excludeReasoningFromPreEncode,
+							providerRequestContext
+						);
+					}
+				},
+				onError: async (error: Error) => {
+					if (ownsOperation() && !completionSucceeded) throw error;
+				}
+			};
+
 			const agenticConfig = agenticStore.getConfig(config(), perChatOverrides);
 			if (agenticConfig.enabled) {
 				const agenticResult = await agenticStore.runAgenticFlow({
@@ -2035,6 +2171,7 @@ class ChatStore {
 					perChatOverrides
 				});
 				if (agenticResult.handled) {
+					if (agenticResult.error) throw agenticResult.error;
 					return;
 				}
 			}
@@ -2061,6 +2198,11 @@ class ChatStore {
 					onModel: streamCallbacks.onModel,
 					onCompletionId: streamCallbacks.onCompletionId,
 					onTimings: streamCallbacks.onTimings,
+					onToolCallChunk: (serialized) => {
+						if (!acceptsCallbacks()) return;
+						streamedToolCalls = serialized;
+						updateActiveMessage(currentAssistantMessageId, { toolCalls: serialized });
+					},
 					onStreamCheckpoint: streamCallbacks.onStreamCheckpoint,
 					onComplete: async (
 						finalContent?: string,
@@ -2068,6 +2210,11 @@ class ChatStore {
 						timings?: ChatMessageTimings,
 						toolCalls?: string
 					) => {
+						if (!acceptsCallbacks()) return;
+						completionStarted = true;
+						streamedContent ||= finalContent || '';
+						streamedReasoningContent ||= reasoningContent || '';
+						streamedToolCalls ||= toolCalls || '';
 						const persistedTimings = withContextTotal(timings);
 						const raw = streamedContent || finalContent || '';
 						// The auxiliary form specification may be abandoned on navigation.
@@ -2079,12 +2226,18 @@ class ChatStore {
 								toolCalls: toolCalls || '',
 								timings: persistedTimings
 							};
-							await DatabaseService.updateMessage(currentAssistantMessageId, primary);
+							await DatabaseService.updateMessage(
+								currentAssistantMessageId,
+								primary,
+								ownsOperation
+							);
 							updateActiveMessage(currentAssistantMessageId, primary);
 						}
 						const completedForm = await completeForm(raw, currentAssistantMessageId);
 						if (!completedForm?.isCurrent()) {
 							cleanupStreamingState();
+							if (ownsOperation() && !abortController.signal.aborted) await onComplete?.(raw);
+							completionSucceeded = true;
 							return;
 						}
 						const formUpdate = completedForm.update;
@@ -2111,6 +2264,7 @@ class ChatStore {
 							updateData,
 							completedForm.isCurrent
 						);
+						if (formUpdate.interactiveForm) streamedContent = content;
 						if (!completedForm.isCurrent()) {
 							cleanupStreamingState();
 							return;
@@ -2128,10 +2282,11 @@ class ChatStore {
 						if (currentModelInfo) uiUpdate.modelInfo = currentModelInfo;
 						updateActiveMessage(currentAssistantMessageId, uiUpdate);
 						cleanupStreamingState();
+						completionSucceeded = true;
 						if (!abortController.signal.aborted && onComplete) await onComplete(content);
 						if (isRouterMode()) modelsStore.fetchRouterModels().catch(console.error);
 						await generateFirstTitle(content);
-						if (shouldPreEncode) {
+						if (shouldPreEncode && ownsOperation() && !abortController.signal.aborted) {
 							void this.triggerPreEncode(
 								allMessages,
 								assistantMessage,
@@ -2147,11 +2302,41 @@ class ChatStore {
 				convId,
 				abortController.signal
 			);
+			if (!completionSucceeded && ownsOperation() && !abortController.signal.aborted)
+				throw new Error(t('server.connectionErrorTryAgain'));
 		} finally {
+			completionStarted = true;
 			clearFormPreparation();
 			abortController.signal.removeEventListener('abort', clearFormPreparation);
 			// Abort/Stop can clear loading before queued metadata writes settle.
 			await Promise.all([modelWrites.catch(() => undefined), completionWrite]);
+			if (!completionSucceeded && ownsPersistence()) {
+				const partial: Partial<DatabaseMessage> = {
+					...(streamedContent ? { content: streamedContent } : {}),
+					...(streamedReasoningContent ? { reasoningContent: streamedReasoningContent } : {}),
+					...(streamedToolCalls ? { toolCalls: streamedToolCalls } : {})
+				};
+				if (Object.keys(partial).length) {
+					try {
+						await DatabaseService.updateMessage(
+							currentAssistantMessageId,
+							partial,
+							ownsPersistence
+						);
+						if (ownsOperation() && conversationsStore.activeConversation?.id === convId) {
+							const index = conversationsStore.findMessageIndex(currentAssistantMessageId);
+							if (index !== -1) conversationsStore.updateMessageAtIndex(index, partial);
+						}
+					} catch (error) {
+						console.error('Failed to preserve partial response:', error);
+						if (ownsOperation())
+							this.showErrorDialog({
+								type: ErrorDialogType.SERVER,
+								message: this.getErrorMessage(error)
+							});
+					}
+				}
+			}
 		}
 	}
 
@@ -2205,7 +2390,12 @@ class ChatStore {
 					: TITLE_GENERATION.FALLBACK;
 			}
 
-			if (cleanTitle && cleanTitle.length >= TITLE_GENERATION.MIN_LENGTH) {
+			if (
+				cleanTitle &&
+				cleanTitle.length >= TITLE_GENERATION.MIN_LENGTH &&
+				!signal.aborted &&
+				ChatService.isProviderRequestContextCurrent(requestBinding.providerRequestContext)
+			) {
 				await conversationsStore.updateConversationName(convId, cleanTitle, titleNameVersion);
 			}
 		} catch (error) {
@@ -2232,186 +2422,274 @@ class ChatStore {
 
 	private async stopGenerationForChatImpl(convId: string): Promise<void> {
 		const agenticRunning = agenticStore.isRunning(convId);
+		const controller = this.abortControllers.get(convId);
 		// Cancel synchronously, before persistence/transport awaits can admit another tool.
-		this.abortControllers.get(convId)?.abort();
-		await this.savePartialResponseIfNeeded(convId);
-		await ChatService.stopResumableStream(convId);
-		if (agenticRunning) return; // The owning flow drains confirmed results and finalizes once.
-		if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
-		this.abortRequest(convId);
-		this.setChatLoading(convId, false);
-		this.clearChatStreaming(convId);
-		this.setProcessingState(convId, null);
+		controller?.abort();
+		// Capture the resumable transport before partial persistence yields to a replacement.
+		const stopped = ChatService.stopResumableStream(convId);
+		try {
+			await Promise.all([this.savePartialResponseIfNeeded(convId, controller), stopped]);
+		} finally {
+			if (controller && !agenticRunning) this.clearGenerationState(convId, controller, false);
+		}
 	}
 
 	async resumeStreamForChat(convId: string): Promise<void> {
-		await withConversationWriter(convId, () => this.resumeStreamForChatImpl(convId), 'generation');
+		try {
+			await withConversationWriter(
+				convId,
+				() => this.resumeStreamForChatImpl(convId),
+				'generation'
+			);
+		} catch (error) {
+			if (!isAbortError(error))
+				this.showErrorDialog({
+					type: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error)
+				});
+		}
 	}
 
 	private async resumeStreamForChatImpl(convId: string): Promise<void> {
 		if (this.resumingStreams.has(convId) || this.isChatLoadingInternal(convId)) return;
 		const state = ChatService.getResumableState(convId);
 		if (!state) return;
-		if (!(await ChatService.canResumeStream(state))) return;
-
-		const messages = await conversationsStore.getConversationMessages(convId);
-		if (!(await ChatService.canResumeStream(state))) return;
-		const assistantMessage = messages.find(
-			(message) =>
-				message.id === state.assistantMessageId &&
-				message.convId === convId &&
-				message.role === MessageRole.ASSISTANT
-		);
-		if (!assistantMessage) {
-			ChatService.discardResumableStream(convId);
-			return;
-		}
-
-		let toolCalls: import('$lib/types/api').ApiChatCompletionToolCall[];
-		try {
-			toolCalls = assistantMessage.toolCalls ? JSON.parse(assistantMessage.toolCalls) : [];
-		} catch {
-			toolCalls = [];
-		}
-
-		this.resumingStreams.add(convId);
-		this.setChatLoading(convId, true);
-		this.setChatStreaming(convId, assistantMessage.content, assistantMessage.id);
-		if (conversationsStore.activeConversation?.id === convId) {
-			this.setStreamingActive(true);
-			this.setActiveProcessingConversation(convId);
-		}
-		const abortController = this.getOrCreateAbortController(convId);
 		const operationId = uuid();
-		this.trackAssistantOperation(assistantMessage, operationId, abortController);
+		const abortController = new AbortController();
+		this.resumingStreams.set(convId, operationId);
+		this.abortControllers.set(convId, abortController);
+		this.setChatLoading(convId, true);
 		queuedGenerationReady(convId);
-		const resolvedContextTotal = this.getContextTotal(state.model);
-		const withContextTotal = (timings?: ChatMessageTimings): ChatMessageTimings | undefined =>
-			timings && resolvedContextTotal !== null
-				? { ...timings, context_total: resolvedContextTotal }
-				: timings;
-		const cleanup = () => {
-			this.clearAssistantOperation(convId, abortController, operationId);
-			this.resumingStreams.delete(convId);
-			if (conversationsStore.activeConversation?.id === convId) this.setStreamingActive(false);
-			this.setChatReasoning(convId, false);
-			this.setChatLoading(convId, false);
-			this.clearChatStreaming(convId);
-			this.setProcessingState(convId, null);
-		};
-		let resumeSeedModel = true;
-		const publishUpdate = (update: Partial<DatabaseMessage>) => {
-			conversationsStore.messagePublished(convId, assistantMessage.id);
-			if (conversationsStore.activeConversation?.id !== convId) return;
-			conversationsStore.updateMessageAtIndex(
-				conversationsStore.findMessageIndex(assistantMessage.id),
-				update
-			);
-		};
-
 		try {
-			const resumed = await ChatService.resumeStream(
-				state,
-				{
-					resumeSeed: {
-						content: assistantMessage.content,
-						reasoningContent: assistantMessage.reasoningContent ?? '',
-						toolCalls,
-						timings: assistantMessage.timings
-					},
-					onChunk: (chunk) => {
-						assistantMessage.content += chunk;
-						publishUpdate({ content: assistantMessage.content });
-						this.setChatStreaming(convId, assistantMessage.content, assistantMessage.id);
-						this.setChatReasoning(convId, false);
-					},
-					onReasoningChunk: (chunk) => {
-						assistantMessage.reasoningContent = (assistantMessage.reasoningContent ?? '') + chunk;
-						publishUpdate({ reasoningContent: assistantMessage.reasoningContent });
-						this.setChatReasoning(convId, true);
-					},
-					onToolCallChunk: (serialized) => {
-						assistantMessage.toolCalls = serialized;
-						publishUpdate({ toolCalls: serialized });
-					},
-					onModel: (model) => {
-						// resumeStream first echoes the original request identity, not a new
-						// backend identification. Keep the persisted response evidence.
-						if (resumeSeedModel) {
-							resumeSeedModel = false;
-							if (model === state.model && assistantMessage.model) return;
-						}
-						assistantMessage.model = normalizeModelName(model);
-						if (assistantMessage.modelInfo)
-							assistantMessage.modelInfo = modelInfoForResponse(assistantMessage.modelInfo, model);
-					},
-					onTimings: (timings, promptProgress) => {
-						const tokensPerSecond =
-							timings?.predicted_ms && timings.predicted_n
-								? (timings.predicted_n / timings.predicted_ms) * 1000
-								: 0;
-						this.updateProcessingStateFromTimings(
-							{
-								prompt_n: timings?.prompt_n || 0,
-								prompt_ms: timings?.prompt_ms,
-								predicted_n: timings?.predicted_n || 0,
-								predicted_per_second: tokensPerSecond,
-								cache_n: timings?.cache_n || 0,
-								prompt_progress: promptProgress
-							},
-							convId,
-							resolvedContextTotal
-						);
-					},
-					onStreamCheckpoint: async (checkpoint) => {
-						const update: Partial<DatabaseMessage> = {
-							content: checkpoint.content,
-							reasoningContent: checkpoint.reasoningContent || undefined,
-							toolCalls:
-								checkpoint.toolCalls.length > 0 ? JSON.stringify(checkpoint.toolCalls) : '',
-							...(assistantMessage.model ? { model: assistantMessage.model } : {}),
-							...(assistantMessage.modelInfo ? { modelInfo: assistantMessage.modelInfo } : {})
-						};
-						const timings = withContextTotal(checkpoint.timings);
-						update.providerContinuation = checkpoint.providerContinuation;
-						if (timings) update.timings = timings;
-						await DatabaseService.updateMessage(assistantMessage.id, update);
-						Object.assign(assistantMessage, update);
-						publishUpdate(update);
-						this.setChatStreaming(convId, checkpoint.content, assistantMessage.id);
-					},
-					onComplete: async (content, reasoningContent, timings, serializedToolCalls) => {
-						const update: Partial<DatabaseMessage> = {
-							content,
-							reasoningContent,
-							toolCalls: serializedToolCalls ?? '',
-							...(assistantMessage.model ? { model: assistantMessage.model } : {}),
-							...(assistantMessage.modelInfo ? { modelInfo: assistantMessage.modelInfo } : {}),
-							timings: withContextTotal(timings)
-						};
-						await DatabaseService.updateMessage(assistantMessage.id, update);
-						publishUpdate(update);
-						cleanup();
-					},
-					onError: () => {
-						cleanup();
-					}
-				},
+			if (!(await withAbortSignal(ChatService.canResumeStream(state), abortController.signal)))
+				return;
+
+			const messages = await withAbortSignal(
+				conversationsStore.getConversationMessages(convId),
 				abortController.signal
 			);
-			if (!resumed) cleanup();
-		} catch (error) {
-			cleanup();
-			if (!isAbortError(error)) console.warn('Failed to resume chat stream:', error);
+			if (!(await withAbortSignal(ChatService.canResumeStream(state), abortController.signal)))
+				return;
+			if (this.abortControllers.get(convId) !== abortController) return;
+			const assistantMessage = messages.find(
+				(message) =>
+					message.id === state.assistantMessageId &&
+					message.convId === convId &&
+					message.role === MessageRole.ASSISTANT
+			);
+			if (!assistantMessage) {
+				ChatService.discardResumableStream(convId);
+				return;
+			}
+
+			let toolCalls: import('$lib/types/api').ApiChatCompletionToolCall[];
+			try {
+				toolCalls = assistantMessage.toolCalls ? JSON.parse(assistantMessage.toolCalls) : [];
+			} catch {
+				toolCalls = [];
+			}
+
+			this.setChatStreaming(convId, assistantMessage.content, assistantMessage.id);
+			if (conversationsStore.activeConversation?.id === convId) {
+				this.setStreamingActive(true);
+				this.setActiveProcessingConversation(convId);
+			}
+			this.trackAssistantOperation(assistantMessage, operationId, abortController);
+			const requestContext = ChatService.createProviderRequestContext();
+			let finished = false;
+			let completionStarted = false;
+			const ownsOperation = () => this.ownsAssistantOperation(convId, abortController, operationId);
+			const ownsPersistence = () => {
+				const owner = this.assistantOperations.get(convId);
+				return owner?.operationId === operationId && owner.controller === abortController;
+			};
+			const acceptsCallbacks = () =>
+				ownsOperation() &&
+				!finished &&
+				!completionStarted &&
+				!abortController.signal.aborted &&
+				ChatService.isProviderRequestContextCurrent(requestContext);
+			queuedGenerationReady(convId);
+			const resolvedContextTotal = this.getContextTotal(state.model);
+			const withContextTotal = (timings?: ChatMessageTimings): ChatMessageTimings | undefined =>
+				timings && resolvedContextTotal !== null
+					? { ...timings, context_total: resolvedContextTotal }
+					: timings;
+			const cleanup = () => {
+				if (finished) return;
+				finished = true;
+				if (this.resumingStreams.get(convId) === operationId) this.resumingStreams.delete(convId);
+				if (!ownsOperation()) return;
+				this.clearAssistantOperation(convId, abortController, operationId);
+				this.clearGenerationState(convId, abortController);
+			};
+			let resumeError: Error | undefined;
+			const reportError = (error: unknown) => {
+				if (
+					resumeError ||
+					!ownsOperation() ||
+					abortController.signal.aborted ||
+					isAbortError(error)
+				)
+					return;
+				resumeError = error instanceof Error ? error : new Error(this.getErrorMessage(error));
+				this.showErrorDialog({
+					type:
+						resumeError.name === 'TimeoutError' ? ErrorDialogType.TIMEOUT : ErrorDialogType.SERVER,
+					message: resumeError.message
+				});
+			};
+			let resumeSeedModel = true;
+			const publishUpdate = (update: Partial<DatabaseMessage>) => {
+				if (!ownsOperation() || finished) return;
+				conversationsStore.messagePublished(convId, assistantMessage.id);
+				if (conversationsStore.activeConversation?.id !== convId) return;
+				conversationsStore.updateMessageAtIndex(
+					conversationsStore.findMessageIndex(assistantMessage.id),
+					update
+				);
+			};
+
+			try {
+				const resumed = await ChatService.resumeStream(
+					state,
+					{
+						resumeSeed: {
+							content: assistantMessage.content,
+							reasoningContent: assistantMessage.reasoningContent ?? '',
+							toolCalls,
+							timings: assistantMessage.timings
+						},
+						onChunk: (chunk) => {
+							if (!acceptsCallbacks()) return;
+							assistantMessage.content += chunk;
+							publishUpdate({ content: assistantMessage.content });
+							this.setChatStreaming(convId, assistantMessage.content, assistantMessage.id);
+							this.setChatReasoning(convId, false);
+						},
+						onReasoningChunk: (chunk) => {
+							if (!acceptsCallbacks()) return;
+							assistantMessage.reasoningContent = (assistantMessage.reasoningContent ?? '') + chunk;
+							publishUpdate({ reasoningContent: assistantMessage.reasoningContent });
+							this.setChatStreaming(convId, assistantMessage.content, assistantMessage.id);
+							this.setChatReasoning(convId, true);
+						},
+						onToolCallChunk: (serialized) => {
+							if (!acceptsCallbacks()) return;
+							assistantMessage.toolCalls = serialized;
+							publishUpdate({ toolCalls: serialized });
+						},
+						onModel: (model) => {
+							if (!acceptsCallbacks()) return;
+							// resumeStream first echoes the original request identity, not a new
+							// backend identification. Keep the persisted response evidence.
+							if (resumeSeedModel) {
+								resumeSeedModel = false;
+								if (model === state.model && assistantMessage.model) return;
+							}
+							assistantMessage.model = normalizeModelName(model);
+							if (assistantMessage.modelInfo)
+								assistantMessage.modelInfo = modelInfoForResponse(
+									assistantMessage.modelInfo,
+									model
+								);
+						},
+						onTimings: (timings, promptProgress) => {
+							if (!acceptsCallbacks()) return;
+							const tokensPerSecond =
+								timings?.predicted_ms && timings.predicted_n
+									? (timings.predicted_n / timings.predicted_ms) * 1000
+									: 0;
+							this.updateProcessingStateFromTimings(
+								{
+									prompt_n: timings?.prompt_n || 0,
+									prompt_ms: timings?.prompt_ms,
+									predicted_n: timings?.predicted_n || 0,
+									predicted_per_second: tokensPerSecond,
+									cache_n: timings?.cache_n || 0,
+									prompt_progress: promptProgress
+								},
+								convId,
+								resolvedContextTotal
+							);
+						},
+						onStreamCheckpoint: async (checkpoint) => {
+							if (!acceptsCallbacks()) return;
+							const update: Partial<DatabaseMessage> = {
+								content: checkpoint.content,
+								reasoningContent: checkpoint.reasoningContent || undefined,
+								toolCalls:
+									checkpoint.toolCalls.length > 0 ? JSON.stringify(checkpoint.toolCalls) : '',
+								...(assistantMessage.model ? { model: assistantMessage.model } : {}),
+								...(assistantMessage.modelInfo ? { modelInfo: assistantMessage.modelInfo } : {})
+							};
+							const timings = withContextTotal(checkpoint.timings);
+							update.providerContinuation = checkpoint.providerContinuation;
+							if (timings) update.timings = timings;
+							await DatabaseService.updateMessage(assistantMessage.id, update, acceptsCallbacks);
+							if (!acceptsCallbacks()) return;
+							Object.assign(assistantMessage, update);
+							publishUpdate(update);
+							this.setChatStreaming(convId, checkpoint.content, assistantMessage.id);
+						},
+						onComplete: async (content, reasoningContent, timings, serializedToolCalls) => {
+							if (!acceptsCallbacks()) return;
+							completionStarted = true;
+							const update: Partial<DatabaseMessage> = {
+								content,
+								reasoningContent,
+								toolCalls: serializedToolCalls ?? '',
+								...(assistantMessage.model ? { model: assistantMessage.model } : {}),
+								...(assistantMessage.modelInfo ? { modelInfo: assistantMessage.modelInfo } : {}),
+								timings: withContextTotal(timings)
+							};
+							await DatabaseService.updateMessage(assistantMessage.id, update, ownsOperation);
+							if (!ownsOperation()) return;
+							Object.assign(assistantMessage, update);
+							publishUpdate(update);
+						},
+						onError: (error) => {
+							reportError(error);
+						}
+					},
+					abortController.signal
+				);
+				if (!resumed || !completionStarted)
+					reportError(new Error(t('server.connectionErrorTryAgain')));
+			} catch (error) {
+				reportError(error);
+			} finally {
+				try {
+					if (ownsPersistence() && (!completionStarted || resumeError)) {
+						const partial = {
+							content: assistantMessage.content,
+							reasoningContent: assistantMessage.reasoningContent,
+							toolCalls: assistantMessage.toolCalls
+						};
+						await DatabaseService.updateMessage(assistantMessage.id, partial, ownsPersistence);
+					}
+				} catch (error) {
+					reportError(error);
+				} finally {
+					cleanup();
+				}
+			}
 		} finally {
+			if (this.resumingStreams.get(convId) === operationId) this.resumingStreams.delete(convId);
 			this.clearAssistantOperation(convId, abortController, operationId);
+			this.clearGenerationState(convId, abortController);
 		}
 	}
-	private async savePartialResponseIfNeeded(convId?: string): Promise<void> {
+	private async savePartialResponseIfNeeded(
+		convId?: string,
+		controller?: AbortController
+	): Promise<void> {
 		const conversationId = convId || conversationsStore.activeConversation?.id;
 		if (!conversationId) return;
+		const owner = controller ?? this.abortControllers.get(conversationId);
+		const isCurrent = () => this.abortControllers.get(conversationId) === owner;
 		const streamingState = this.getChatStreaming(conversationId);
-		if (!streamingState || !streamingState.response.trim()) return;
+		if (!streamingState) return;
 		const messages =
 			conversationId === conversationsStore.activeConversation?.id
 				? conversationsStore.activeMessages
@@ -2422,9 +2700,13 @@ class ChatStore {
 				(message) => message.id === streamingState.messageId
 			);
 		if (streamingMessage?.role === MessageRole.ASSISTANT) {
+			if (!isCurrent()) return;
 			try {
-				const updateData: { content: string; timings?: ChatMessageTimings } = {
-					content: streamingState.response
+				const updateData: Partial<DatabaseMessage> = {
+					content: streamingState.response,
+					...(streamingMessage.reasoningContent
+						? { reasoningContent: streamingMessage.reasoningContent }
+						: {})
 				};
 				const lastKnownState = this.getProcessingState(conversationId);
 				if (lastKnownState) {
@@ -2443,7 +2725,8 @@ class ChatStore {
 								: undefined
 					};
 				}
-				await DatabaseService.updateMessage(streamingMessage.id, updateData);
+				await DatabaseService.updateMessage(streamingMessage.id, updateData, isCurrent);
+				if (!isCurrent()) return;
 				conversationsStore.messagePublished(conversationId, streamingMessage.id);
 				if (conversationsStore.activeConversation?.id === conversationId)
 					conversationsStore.updateMessageAtIndex(
@@ -2453,8 +2736,12 @@ class ChatStore {
 				streamingMessage.content = streamingState.response;
 				if (updateData.timings) streamingMessage.timings = updateData.timings;
 			} catch (error) {
-				streamingMessage.content = streamingState.response;
+				if (!isCurrent()) return;
 				console.error('Failed to save partial response:', error);
+				this.showErrorDialog({
+					type: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error)
+				});
 			}
 		}
 	}
@@ -2482,8 +2769,16 @@ class ChatStore {
 		const generationModel = this.captureGenerationModel(undefined, conversationPath);
 		// This writer already owns generation startup; a nested queued Stop would
 		// otherwise wait for the controller this same operation has yet to create.
+		const previousController = this.abortControllers.get(activeConv.id);
 		if (this.isChatLoadingInternal(activeConv.id))
 			await this.stopGenerationForChatImpl(activeConv.id);
+		const currentController = this.abortControllers.get(activeConv.id);
+		if (currentController && currentController !== previousController) return;
+		const controller = new AbortController();
+		this.abortControllers.set(activeConv.id, controller);
+		this.setChatLoading(activeConv.id, true);
+		this.clearChatStreaming(activeConv.id);
+		queuedGenerationReady(activeConv.id);
 		try {
 			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
 			const rootMessage = allMessages.find((m) => m.type === 'root' && m.parent === null);
@@ -2508,12 +2803,11 @@ class ChatStore {
 					)
 					.catch((error) => console.warn('Failed to update conversation title:', error));
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
-			this.setChatLoading(activeConv.id, true);
-			this.clearChatStreaming(activeConv.id);
 			const assistantMessage = await this.createAssistantMessage(
 				activeConv.id,
 				messageId,
-				branchSelection
+				branchSelection,
+				controller
 			);
 			await this.streamChatCompletion(
 				conversationPath,
@@ -2526,6 +2820,17 @@ class ChatStore {
 			);
 		} catch (error) {
 			if (!isAbortError(error)) console.error('Failed to update message:', error);
+			if (
+				this.abortControllers.get(activeConv.id) === controller &&
+				!controller.signal.aborted &&
+				!isAbortError(error)
+			)
+				this.showErrorDialog({
+					type: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error)
+				});
+		} finally {
+			this.clearGenerationState(activeConv.id, controller);
 		}
 	}
 
@@ -2549,6 +2854,11 @@ class ChatStore {
 		const { index: messageIndex } = result;
 		const conversationPath = conversationsStore.activeMessages.slice(0, messageIndex);
 		const generationModel = this.captureGenerationModel(undefined, conversationPath);
+		const controller = new AbortController();
+		this.abortControllers.set(activeConv.id, controller);
+		this.setChatLoading(activeConv.id, true);
+		this.clearChatStreaming(activeConv.id);
+		queuedGenerationReady(activeConv.id);
 		try {
 			const { parentId } = await DatabaseService.truncateBranchForRegeneration(
 				activeConv.id,
@@ -2560,12 +2870,11 @@ class ChatStore {
 			if (conversationsStore.activeConversation?.id === activeConv.id)
 				await conversationsStore.loadConversation(activeConv.id);
 			await conversationsStore.refreshConversationTimestamp(activeConv.id);
-			this.setChatLoading(activeConv.id, true);
-			this.clearChatStreaming(activeConv.id);
 			const assistantMessage = await this.createAssistantMessage(
 				activeConv.id,
 				parentId,
-				branchSelection
+				branchSelection,
+				controller
 			);
 			await this.streamChatCompletion(
 				conversationPath,
@@ -2578,7 +2887,17 @@ class ChatStore {
 			);
 		} catch (error) {
 			if (!isAbortError(error)) console.error('Failed to regenerate message:', error);
-			this.setChatLoading(activeConv?.id || '', false);
+			if (
+				this.abortControllers.get(activeConv.id) === controller &&
+				!controller.signal.aborted &&
+				!isAbortError(error)
+			)
+				this.showErrorDialog({
+					type: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error)
+				});
+		} finally {
+			this.clearGenerationState(activeConv.id, controller);
 		}
 	}
 
@@ -2600,6 +2919,7 @@ class ChatStore {
 			...override
 		}));
 		this.cancelPreEncode();
+		let controller: AbortController | undefined;
 		try {
 			const idx = conversationsStore.findMessageIndex(messageId);
 			if (idx === -1) return;
@@ -2609,15 +2929,19 @@ class ChatStore {
 				modelOverride || msg.model,
 				conversationsStore.activeMessages.slice(0, idx)
 			);
+			controller = new AbortController();
+			this.abortControllers.set(activeConv.id, controller);
+			this.setChatLoading(activeConv.id, true);
+			this.clearChatStreaming(activeConv.id);
+			queuedGenerationReady(activeConv.id);
 			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
 			const parentMessage = findMessageById(allMessages, msg.parent);
 			if (!parentMessage) return;
-			this.setChatLoading(activeConv.id, true);
-			this.clearChatStreaming(activeConv.id);
 			const newAssistantMessage = await this.createAssistantMessage(
 				activeConv.id,
 				parentMessage.id,
-				branchSelection
+				branchSelection,
+				controller
 			);
 			const conversationPath = filterByLeafNodeId(
 				allMessages,
@@ -2636,7 +2960,18 @@ class ChatStore {
 		} catch (error) {
 			if (!isAbortError(error))
 				console.error('Failed to regenerate message with branching:', error);
-			this.setChatLoading(activeConv?.id || '', false);
+			if (
+				controller &&
+				this.abortControllers.get(activeConv.id) === controller &&
+				!controller.signal.aborted &&
+				!isAbortError(error)
+			)
+				this.showErrorDialog({
+					type: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error)
+				});
+		} finally {
+			if (controller) this.clearGenerationState(activeConv.id, controller);
 		}
 	}
 
@@ -2964,8 +3299,11 @@ class ChatStore {
 		branchSelection: ConversationBranchSelection
 	): Promise<void> {
 		this.showErrorDialog(null);
+		const controller = new AbortController();
+		this.abortControllers.set(convId, controller);
 		this.setChatLoading(convId, true);
 		this.clearChatStreaming(convId);
+		queuedGenerationReady(convId);
 
 		try {
 			const allMessages = await conversationsStore.getConversationMessages(convId);
@@ -2977,7 +3315,8 @@ class ChatStore {
 			const assistantMessage = await this.createAssistantMessage(
 				convId,
 				userMessageId,
-				branchSelection
+				branchSelection,
+				controller
 			);
 
 			await this.streamChatCompletion(
@@ -2991,7 +3330,13 @@ class ChatStore {
 			);
 		} catch (error) {
 			console.error('Failed to generate response:', error);
-			this.setChatLoading(convId, false);
+			if (this.abortControllers.get(convId) === controller && !controller.signal.aborted)
+				this.showErrorDialog({
+					type: ErrorDialogType.SERVER,
+					message: this.getErrorMessage(error)
+				});
+		} finally {
+			this.clearGenerationState(convId, controller);
 		}
 	}
 

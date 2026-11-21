@@ -638,7 +638,7 @@ export const nl: TranslationDictionary = {
 		initializingConnection: 'Verbinding met de llampart-server initialiseren...',
 		connectionErrorTryAgain: 'Verbindingsfout — probeer het opnieuw',
 		serverAddressPlaceholder:
-			'Laat leeg om de huidige oorsprong te gebruiken, of voer bijvoorbeeld http://127.0.0.1:8080 in',
+			'Laat leeg om de huidige oorsprong te gebruiken, of voer bijvoorbeeld {defaultAddress} in',
 		serverAddressHint: 'Laat leeg om dezelfde host en poort als de frontend te gebruiken.',
 		apiKeyPlaceholder: 'Voer je API-sleutel in...',
 		connectionSettingsValidated: '✓ Verbindingsinstellingen gecontroleerd! Verbinding maken...',

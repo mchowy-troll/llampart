@@ -633,7 +633,7 @@ export const hr: TranslationDictionary = {
 		initializingConnection: 'Inicijalizacija veze s poslužiteljem llampart...',
 		connectionErrorTryAgain: 'Pogreška veze — pokušajte ponovno',
 		serverAddressPlaceholder:
-			'Ostavite prazno za trenutačno ishodište ili unesite npr. http://127.0.0.1:8080',
+			'Ostavite prazno za trenutačno ishodište ili unesite npr. {defaultAddress}',
 		serverAddressHint: 'Ostavite prazno za isti poslužitelj i priključak koje koristi sučelje.',
 		apiKeyPlaceholder: 'Unesite svoj API ključ...',
 		connectionSettingsValidated: '✓ Postavke veze uspješno su provjerene! Povezivanje...',

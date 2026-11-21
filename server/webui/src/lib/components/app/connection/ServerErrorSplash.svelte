@@ -2,6 +2,7 @@
 	import { connectionErrorMessage } from '$lib/utils/connection-error-message';
 	import { AlertTriangle, RefreshCw, Key, CheckCircle, XCircle } from '@lucide/svelte';
 	import { t } from '$lib/i18n';
+	import { DEFAULT_LLAMA_SERVER_BASE_URL } from '$lib/services/providers/provider-transport';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -137,7 +138,10 @@
 					>
 					<Input
 						id="server-address-input"
-						placeholder={t('server.serverAddressPlaceholder')}
+						placeholder={t('server.serverAddressPlaceholder').replace(
+							'{defaultAddress}',
+							DEFAULT_LLAMA_SERVER_BASE_URL
+						)}
 						bind:value={serverAddressInput}
 						onkeydown={handleConnectionSettingsKeydown}
 						disabled={connectionState === 'validating'}

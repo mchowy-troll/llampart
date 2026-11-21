@@ -628,7 +628,7 @@ export const fi: TranslationDictionary = {
 		initializingConnection: 'Alustetaan yhteyttä llampart-palvelimeen...',
 		connectionErrorTryAgain: 'Yhteysvirhe — yritä uudelleen',
 		serverAddressPlaceholder:
-			'Jätä tyhjäksi käyttääksesi nykyisen sivun palvelinosoitetta tai anna esimerkiksi http://127.0.0.1:8080',
+			'Jätä tyhjäksi käyttääksesi nykyisen sivun palvelinosoitetta tai anna esimerkiksi {defaultAddress}',
 		serverAddressHint:
 			'Jätä tyhjäksi käyttääksesi samaa palvelinta ja porttia kuin käyttöliittymä.',
 		apiKeyPlaceholder: 'Anna API-avaimesi...',

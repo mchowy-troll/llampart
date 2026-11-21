@@ -630,7 +630,7 @@ export const de: TranslationDictionary = {
 		initializingConnection: 'Verbindung zum llampart-Server wird initialisiert...',
 		connectionErrorTryAgain: 'Verbindungsfehler – bitte versuchen Sie es erneut',
 		serverAddressPlaceholder:
-			'Leer lassen, um den aktuellen Ursprung zu verwenden, oder z. B. http://127.0.0.1:8080 eingeben',
+			'Leer lassen, um den aktuellen Ursprung zu verwenden, oder z. B. {defaultAddress} eingeben',
 		serverAddressHint: 'Leer lassen, um denselben Host und Port wie das Frontend zu verwenden.',
 		apiKeyPlaceholder: 'Geben Sie Ihren API-Schlüssel ein...',
 		connectionSettingsValidated:

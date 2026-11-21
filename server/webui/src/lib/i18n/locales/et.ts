@@ -623,7 +623,7 @@ export const et: TranslationDictionary = {
 		initializingConnection: 'Ühenduse algatamine llampart serveriga...',
 		connectionErrorTryAgain: 'Ühendusviga — proovi uuesti',
 		serverAddressPlaceholder:
-			'Praeguse päritoluaadressi kasutamiseks jäta tühjaks või sisesta nt http://127.0.0.1:8080',
+			'Praeguse päritoluaadressi kasutamiseks jäta tühjaks või sisesta nt {defaultAddress}',
 		serverAddressHint: 'Kasutajaliidesega sama hosti ja pordi kasutamiseks jäta tühjaks.',
 		apiKeyPlaceholder: 'Sisesta oma API võti...',
 		connectionSettingsValidated: '✓ Ühenduse seaded on kontrollitud! Ühenduse loomine...',

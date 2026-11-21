@@ -640,7 +640,7 @@ export const bg: TranslationDictionary = {
 		initializingConnection: 'Инициализиране на връзката със сървъра на llampart...',
 		connectionErrorTryAgain: 'Грешка при свързване — опитайте отново',
 		serverAddressPlaceholder:
-			'Оставете празно за текущия адрес или въведете например http://127.0.0.1:8080',
+			'Оставете празно за текущия адрес или въведете например {defaultAddress}',
 		serverAddressHint: 'Оставете празно, за да използвате същия хост и порт като уеб интерфейса.',
 		apiKeyPlaceholder: 'Въведете своя API ключ...',
 		connectionSettingsValidated: '✓ Настройките за връзка са проверени успешно! Свързване...',

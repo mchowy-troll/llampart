@@ -189,6 +189,8 @@ describe('settings JSON import/export compatibility', () => {
 	it('round-trips current fields, mixed preferences and hidden legacy code height', async () => {
 		const values = {
 			...SETTING_CONFIG_DEFAULT,
+			serverBaseUrl: 'http://127.0.0.1:9931',
+			llamaServerBaseUrl: 'http://127.0.0.1:9931',
 			...newSettings,
 			fullHeightCodeBlocks: true,
 			systemMessage: 'Keep me'

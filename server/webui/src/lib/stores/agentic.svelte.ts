@@ -21,12 +21,13 @@
  */
 
 import { ChatService } from '$lib/services/chat.service';
+import { t } from '$lib/i18n';
 import { getApiProviderCapabilities } from '$lib/services/providers';
 import { config } from '$lib/stores/settings.svelte';
 import { mcpStore } from '$lib/stores/mcp.svelte';
 import { toolsStore } from '$lib/stores/tools.svelte';
 import { permissionsStore } from '$lib/stores/permissions.svelte';
-import { isAbortError } from '$lib/utils/abort';
+import { isAbortError, withAbortSignal } from '$lib/utils/abort';
 import { projectToolHistory, toolExecutionDescription } from '$lib/utils/tool-lifecycle';
 import { uuid } from '$lib/utils/uuid';
 import { ToolExecutionUnavailableError } from '$lib/utils/tool-registry';
@@ -148,16 +149,24 @@ class AgenticStore {
 
 	clearSession(conversationId: string): void {
 		this.flowControllers.get(conversationId)?.abort();
+		this.resolvePermission(conversationId, ToolPermissionDecision.DENY);
 		this.flowControllers.delete(conversationId);
 		this._sessions.delete(conversationId);
 		this.setPendingPermission(conversationId, null);
 	}
 
 	abortActiveSourceOperations(): void {
-		for (const controller of this.flowControllers.values()) controller.abort();
+		for (const [conversationId, controller] of this.flowControllers) {
+			controller.abort();
+			if (this._sessions.has(conversationId))
+				this.updateSession(conversationId, {
+					isRunning: false,
+					terminalReason: 'stopped',
+					streamingToolCall: null
+				});
+		}
 		this.flowControllers.clear();
-		for (const [conversationId, resolver] of this._permissionResolvers) {
-			this._permissionResolvers.delete(conversationId);
+		for (const resolver of this._permissionResolvers.values()) {
 			resolver(ToolPermissionDecision.DENY);
 		}
 	}
@@ -208,7 +217,6 @@ class AgenticStore {
 
 		if (!resolver) return;
 
-		this._permissionResolvers.delete(conversationId);
 		resolver(decision);
 	}
 
@@ -258,8 +266,16 @@ class AgenticStore {
 		this.setPendingPermission(conversationId, { toolName, serverLabel });
 
 		return new Promise<ToolPermissionDecision>((resolve) => {
+			let settled = false;
+			const abort = () => finish(ToolPermissionDecision.DENY);
 			const finish = (decision: ToolPermissionDecision) => {
-				this.setPendingPermission(conversationId, null);
+				if (settled) return;
+				settled = true;
+				signal?.removeEventListener('abort', abort);
+				if (this._permissionResolvers.get(conversationId) === finish) {
+					this._permissionResolvers.delete(conversationId);
+					this.setPendingPermission(conversationId, null);
+				}
 
 				if (decision === ToolPermissionDecision.ALWAYS && permissionKey) {
 					permissionsStore.allowTool(permissionKey);
@@ -271,24 +287,14 @@ class AgenticStore {
 			};
 
 			if (signal?.aborted) {
+				this.setPendingPermission(conversationId, null);
 				finish(ToolPermissionDecision.DENY);
 				return;
 			}
 
 			this._permissionResolvers.set(conversationId, finish);
 
-			signal?.addEventListener(
-				'abort',
-				() => {
-					const resolver = this._permissionResolvers.get(conversationId);
-
-					if (!resolver) return;
-
-					this._permissionResolvers.delete(conversationId);
-					resolver(ToolPermissionDecision.DENY);
-				},
-				{ once: true }
-			);
+			signal?.addEventListener('abort', abort, { once: true });
 		});
 	}
 
@@ -318,99 +324,113 @@ class AgenticStore {
 			return { handled: false };
 		};
 
-		this.setPendingPermission(conversationId, null);
-		this._permissionResolvers.delete(conversationId);
+		try {
+			this.setPendingPermission(conversationId, null);
+			this._permissionResolvers.delete(conversationId);
 
-		if (
-			getApiProviderCapabilities(requestContext.providerId).supportsBuiltinToolsEndpoint &&
-			!toolsStore.hasBuiltinToolsForContext(requestContext) &&
-			!toolsStore.loading
-		) {
-			await toolsStore.fetchBuiltinTools(requestContext);
-		}
-		if (flowSignal.aborted || !ChatService.isProviderRequestContextCurrent(requestContext)) {
-			return notHandled();
-		}
-
-		const agenticConfig = this.getConfig(config(), overridesSnapshot);
-		if (!agenticConfig.enabled) return notHandled();
-
-		const hasMcpServers = mcpStore.hasEnabledServers(overridesSnapshot);
-		let hasMcpConnection = false;
-		if (hasMcpServers) {
-			hasMcpConnection = await mcpStore.ensureInitialized(overridesSnapshot);
+			if (
+				getApiProviderCapabilities(requestContext.providerId).supportsBuiltinToolsEndpoint &&
+				!toolsStore.hasBuiltinToolsForContext(requestContext) &&
+				!toolsStore.loading
+			) {
+				await withAbortSignal(toolsStore.fetchBuiltinTools(requestContext), flowSignal);
+			}
 			if (flowSignal.aborted || !ChatService.isProviderRequestContextCurrent(requestContext)) {
 				return notHandled();
 			}
-			if (!hasMcpConnection) {
-				console.log('[AgenticStore] MCP not initialized');
-			}
-		}
 
-		const toolEntries = toolsStore.getEnabledToolEntriesForLLM(requestContext, toolExecutionScope);
-		if (toolEntries.length === 0) {
-			console.log('[AgenticStore] No tools available, falling back to standard chat');
-			return notHandled();
-		}
-		const tools = toolEntries.map((entry) => entry.definition);
+			const agenticConfig = this.getConfig(config(), overridesSnapshot);
+			if (!agenticConfig.enabled) return notHandled();
 
-		console.log(`[AgenticStore] Starting agentic flow with ${tools.length} tools`);
-
-		const normalizedMessages: ApiChatMessageData[] = messages
-			.map((msg) => {
-				if ('id' in msg && 'convId' in msg && 'timestamp' in msg)
-					return ChatService.convertDbMessageToApiChatMessageData(
-						msg as DatabaseMessage & { extra?: DatabaseMessageExtra[] }
-					);
-				return msg as ApiChatMessageData;
-			})
-			.filter((msg) => {
-				if (msg.role === MessageRole.SYSTEM) {
-					const content = typeof msg.content === 'string' ? msg.content : '';
-					return content.trim().length > 0;
+			const hasMcpServers = mcpStore.hasEnabledServers(overridesSnapshot);
+			let hasMcpConnection = false;
+			if (hasMcpServers) {
+				hasMcpConnection = await withAbortSignal(
+					mcpStore.ensureInitialized(overridesSnapshot),
+					flowSignal
+				);
+				if (flowSignal.aborted || !ChatService.isProviderRequestContextCurrent(requestContext)) {
+					return notHandled();
 				}
-				return true;
-			});
-
-		this.updateSession(conversationId, {
-			isRunning: true,
-			currentTurn: 0,
-			totalToolCalls: 0,
-			lastError: null,
-			terminalReason: null
-		});
-		if (hasMcpConnection) mcpStore.acquireConnection();
-
-		try {
-			await this.executeAgenticLoop({
-				conversationId,
-				messages: normalizedMessages,
-				options: { ...options, model: operationModel.model ?? undefined, operationModel },
-				tools,
-				toolEntries,
-				toolExecutionScope,
-				requestContext,
-				agenticConfig,
-				callbacks,
-				signal: flowSignal
-			});
-			return { handled: true };
-		} catch (error) {
-			const normalizedError = error instanceof Error ? error : new Error(String(error));
-			this.updateSession(conversationId, { lastError: normalizedError });
-			await callbacks.onError?.(normalizedError);
-			return { handled: true, error: normalizedError };
-		} finally {
-			if (this.flowControllers.get(conversationId) === flowController) {
-				this.flowControllers.delete(conversationId);
+				if (!hasMcpConnection) {
+					console.log('[AgenticStore] MCP not initialized');
+				}
 			}
-			this.updateSession(conversationId, { isRunning: false });
-			if (hasMcpConnection)
-				await mcpStore
-					.releaseConnection()
-					.catch((err: unknown) =>
-						console.warn('[AgenticStore] Failed to release MCP connection:', err)
-					);
+
+			const toolEntries = toolsStore.getEnabledToolEntriesForLLM(
+				requestContext,
+				toolExecutionScope
+			);
+			if (toolEntries.length === 0) {
+				console.log('[AgenticStore] No tools available, falling back to standard chat');
+				return notHandled();
+			}
+			const tools = toolEntries.map((entry) => entry.definition);
+
+			console.log(`[AgenticStore] Starting agentic flow with ${tools.length} tools`);
+
+			const normalizedMessages: ApiChatMessageData[] = messages
+				.map((msg) => {
+					if ('id' in msg && 'convId' in msg && 'timestamp' in msg)
+						return ChatService.convertDbMessageToApiChatMessageData(
+							msg as DatabaseMessage & { extra?: DatabaseMessageExtra[] }
+						);
+					return msg as ApiChatMessageData;
+				})
+				.filter((msg) => {
+					if (msg.role === MessageRole.SYSTEM) {
+						const content = typeof msg.content === 'string' ? msg.content : '';
+						return content.trim().length > 0;
+					}
+					return true;
+				});
+
+			this.updateSession(conversationId, {
+				isRunning: true,
+				currentTurn: 0,
+				totalToolCalls: 0,
+				lastError: null,
+				terminalReason: null
+			});
+			if (hasMcpConnection) mcpStore.acquireConnection();
+
+			try {
+				await this.executeAgenticLoop({
+					conversationId,
+					messages: normalizedMessages,
+					options: { ...options, model: operationModel.model ?? undefined, operationModel },
+					tools,
+					toolEntries,
+					toolExecutionScope,
+					requestContext,
+					agenticConfig,
+					callbacks,
+					isCurrent: () => this.flowControllers.get(conversationId) === flowController,
+					signal: flowSignal
+				});
+				return { handled: true };
+			} catch (error) {
+				const normalizedError = error instanceof Error ? error : new Error(String(error));
+				if (this.flowControllers.get(conversationId) === flowController) {
+					this.updateSession(conversationId, { lastError: normalizedError });
+					await callbacks.onError?.(normalizedError);
+				}
+				return { handled: true, error: normalizedError };
+			} finally {
+				if (this.flowControllers.get(conversationId) === flowController) {
+					this.updateSession(conversationId, { isRunning: false });
+					this.flowControllers.delete(conversationId);
+				}
+				if (hasMcpConnection)
+					await mcpStore
+						.releaseConnection()
+						.catch((err: unknown) =>
+							console.warn('[AgenticStore] Failed to release MCP connection:', err)
+						);
+			}
+		} finally {
+			if (this.flowControllers.get(conversationId) === flowController)
+				this.flowControllers.delete(conversationId);
 		}
 	}
 
@@ -424,6 +444,7 @@ class AgenticStore {
 		requestContext: NonNullable<AgenticFlowOptions['providerRequestContext']>;
 		agenticConfig: AgenticConfig;
 		callbacks: AgenticFlowCallbacks;
+		isCurrent: () => boolean;
 		signal?: AbortSignal;
 	}): Promise<void> {
 		const {
@@ -438,6 +459,9 @@ class AgenticStore {
 			callbacks,
 			signal
 		} = params;
+		const updateSession = (update: Partial<AgenticSession>) => {
+			if (params.isCurrent()) this.updateSession(conversationId, update);
+		};
 		const entriesByApiName = new Map(toolEntries.map((entry) => [entry.apiName, entry]));
 		const {
 			onChunk,
@@ -489,7 +513,7 @@ class AgenticStore {
 		try {
 			await callbacks.onFlowStart?.(identity());
 			for (let turn = 0; turn < maxTurns; turn++) {
-				this.updateSession(conversationId, { currentTurn: turn + 1 });
+				updateSession({ currentTurn: turn + 1 });
 				agenticTimings.turns = turn + 1;
 
 				if (signal?.aborted) {
@@ -507,6 +531,12 @@ class AgenticStore {
 				let turnReasoningContent = '';
 				let turnToolCalls: ApiChatCompletionToolCall[] = [];
 				let acceptingStreamCallbacks = true;
+				const acceptsCallbacks = () =>
+					acceptingStreamCallbacks &&
+					params.isCurrent() &&
+					!signal?.aborted &&
+					ChatService.isProviderRequestContextCurrent(requestContext);
+				let turnCompleted = false;
 				let lastStreamingToolCallName = '';
 				let lastStreamingToolCallArgsLength = 0;
 				let turnTimings: ChatMessageTimings | undefined;
@@ -528,18 +558,21 @@ class AgenticStore {
 							assistantMessageId,
 							stream: true,
 							tools: tools.length > 0 ? tools : undefined,
+							onProviderResult: (event) => {
+								if (acceptsCallbacks()) options.onProviderResult?.(event);
+							},
 							onChunk: (chunk: string) => {
-								if (!acceptingStreamCallbacks) return;
+								if (!acceptsCallbacks()) return;
 								turnContent += chunk;
 								onChunk?.(chunk);
 							},
 							onReasoningChunk: (chunk: string) => {
-								if (!acceptingStreamCallbacks) return;
+								if (!acceptsCallbacks()) return;
 								turnReasoningContent += chunk;
 								onReasoningChunk?.(chunk);
 							},
 							onToolCallChunk: (serialized: string) => {
-								if (!acceptingStreamCallbacks) return;
+								if (!acceptsCallbacks()) return;
 								try {
 									turnToolCalls = JSON.parse(serialized) as ApiChatCompletionToolCall[];
 									onToolCallsStreaming?.(turnToolCalls);
@@ -554,7 +587,7 @@ class AgenticStore {
 										) {
 											lastStreamingToolCallName = name;
 											lastStreamingToolCallArgsLength = argsLengthBucket;
-											this.updateSession(conversationId, {
+											updateSession({
 												streamingToolCall: { name, arguments: args }
 											});
 										}
@@ -564,10 +597,10 @@ class AgenticStore {
 								}
 							},
 							onModel: (model) => {
-								if (acceptingStreamCallbacks) onModel?.(model);
+								if (acceptsCallbacks()) onModel?.(model);
 							},
 							onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
-								if (!acceptingStreamCallbacks) return;
+								if (!acceptsCallbacks()) return;
 								onTimings?.(timings, progress);
 								if (timings) {
 									capturedTimings = timings;
@@ -575,16 +608,17 @@ class AgenticStore {
 								}
 							},
 							onStreamCheckpoint: async (checkpoint) => {
-								if (!acceptingStreamCallbacks) return;
+								if (!acceptsCallbacks()) return;
 								turnContinuation = checkpoint.providerContinuation;
 								await onStreamCheckpoint?.(checkpoint);
 							},
 							onComplete: (_content, _reasoning, _timings, _tools, continuation) => {
-								if (!acceptingStreamCallbacks) return;
+								if (!acceptsCallbacks() || turnCompleted) return;
+								turnCompleted = true;
 								turnContinuation = continuation;
 							},
 							onError: (error: Error) => {
-								if (!acceptingStreamCallbacks) return;
+								if (!acceptsCallbacks()) return;
 								throw error;
 							}
 						},
@@ -605,7 +639,8 @@ class AgenticStore {
 						return;
 					}
 
-					this.updateSession(conversationId, { streamingToolCall: null });
+					if (!turnCompleted) throw new Error(t('server.connectionErrorTryAgain'));
+					updateSession({ streamingToolCall: null });
 
 					if (turnTimings) {
 						agenticTimings.llm.predicted_n += turnTimings.predicted_n || 0;
@@ -682,7 +717,7 @@ class AgenticStore {
 				}
 
 				totalToolCallCount += normalizedCalls.length;
-				this.updateSession(conversationId, { totalToolCalls: totalToolCallCount });
+				updateSession({ totalToolCalls: totalToolCallCount });
 
 				// Save the assistant message with its tool calls
 				await onAssistantTurnComplete?.(
@@ -879,7 +914,7 @@ class AgenticStore {
 				if (status === 'started')
 					await onToolCallState?.(identity(), callId, { status: 'interrupted_unknown' });
 			}
-			this.updateSession(conversationId, { terminalReason: reason, streamingToolCall: null });
+			updateSession({ terminalReason: reason, streamingToolCall: null });
 			await onFlowComplete?.({
 				identity: identity(),
 				reason,

@@ -635,7 +635,7 @@ export const es: TranslationDictionary = {
 		initializingConnection: 'Inicializando conexión con el servidor llampart...',
 		connectionErrorTryAgain: 'Error de conexión; inténtalo de nuevo',
 		serverAddressPlaceholder:
-			'Déjalo vacío para usar el origen actual, o introduce p. ej. http://127.0.0.1:8080',
+			'Déjalo vacío para usar el origen actual, o introduce p. ej. {defaultAddress}',
 		serverAddressHint: 'Déjalo vacío para usar el mismo host y puerto que el frontend.',
 		apiKeyPlaceholder: 'Introduce tu clave API...',
 		connectionSettingsValidated: '✓ ¡Ajustes de conexión validados correctamente! Conectando...',

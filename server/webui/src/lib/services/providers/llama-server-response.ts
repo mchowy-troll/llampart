@@ -66,7 +66,7 @@ const common = {
 		.optional()
 };
 const choiceFields = {
-	index: z.number().int().nonnegative().optional(),
+	index: z.literal(0, { error: 'Chat Completions requires choice index 0' }).optional(),
 	model: z.string().optional(),
 	finish_reason: z.string().nullable().optional()
 };
@@ -83,6 +83,7 @@ const streamChunk = z
 					})
 					.passthrough()
 			)
+			.max(1, 'Chat Completions supports only one choice')
 			.optional()
 	})
 	.passthrough()
@@ -102,7 +103,7 @@ const response = z
 					})
 					.passthrough()
 			)
-			.min(1)
+			.length(1, 'Chat Completions requires exactly one choice')
 	})
 	.passthrough();
 const backendError = z.object({
@@ -126,6 +127,7 @@ export class LlamaServerBackendError extends Error {
 			'server_error',
 			'authentication_error',
 			'permission_error',
+			'feature_disabled',
 			'not_found_error',
 			'rate_limit_error',
 			'unavailable_error',

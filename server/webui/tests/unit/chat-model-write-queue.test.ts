@@ -160,11 +160,13 @@ describe('AUD-010 model write queue recovery', () => {
 		);
 		expect(writes[0]).toEqual([
 			test.assistant.id,
-			{ model: 'Model-B', modelInfo: modelInfoForResponse(test.info, 'Model-B') }
+			{ model: 'Model-B', modelInfo: modelInfoForResponse(test.info, 'Model-B') },
+			expect.any(Function)
 		]);
 		expect(writes[1]).toEqual([
 			test.assistant.id,
-			{ model: 'Model-C', modelInfo: modelInfoForResponse(test.info, 'Model-C') }
+			{ model: 'Model-C', modelInfo: modelInfoForResponse(test.info, 'Model-C') },
+			expect.any(Function)
 		]);
 		expect(test.persisted()).toMatchObject({
 			id: test.assistant.id,
@@ -188,10 +190,14 @@ describe('AUD-010 model write queue recovery', () => {
 		await test.firstStarted;
 		test.release();
 		await failed;
-		expect(test.update).toHaveBeenCalledWith(test.assistant.id, {
-			model: 'Model-C',
-			modelInfo: modelInfoForResponse(test.info, 'Model-C')
-		});
+		expect(test.update).toHaveBeenCalledWith(
+			test.assistant.id,
+			{
+				model: 'Model-C',
+				modelInfo: modelInfoForResponse(test.info, 'Model-C')
+			},
+			expect.any(Function)
+		);
 		expect(test.persisted()).toMatchObject({
 			model: 'Model-B',
 			modelInfo: modelInfoForResponse(test.info, 'Model-B'),

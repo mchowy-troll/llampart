@@ -64,7 +64,10 @@ HTTP/HTTPS, API base prefixes, query strings, upstream statuses, SSE and cancell
 are supported. Generation POSTs are not retried. Changing the saved address/key
 does not require restarting Vite.
 
-- An empty **llama-server** address selects the gateway's environment default,
+- New, unconfigured native connections default to `http://127.0.0.1:9931`
+  (the standalone llama-server default). Saved URLs, including older `8080`
+  installations, are not migrated. Docker and custom ports remain explicit URLs.
+- An empty **llama-server** address still selects the gateway's environment default,
   normally `http://127.0.0.1:8080`. Optionally set it when starting Vite:
 
   ```bash

@@ -621,7 +621,7 @@ export const csb: TranslationDictionary = {
 		initializingConnection: 'Zaczënanié sparłãczeniô z serwerã llampart...',
 		connectionErrorTryAgain: 'Fela sparłãczeniô — spróbùjë jesz rôz',
 		serverAddressPlaceholder:
-			'Òstawë pùsté, żebë ùżëc terôczasnégò zdróju, abò wpiszë np. http://127.0.0.1:8080',
+			'Òstawë pùsté, żebë ùżëc terôczasnégò zdróju, abò wpiszë np. {defaultAddress}',
 		serverAddressHint: 'Òstawë pùsté, żebë ùżëc tegò samégò gòspòdarza ë pòrtu co interfejs.',
 		apiKeyPlaceholder: 'Wpiszë swój klucz API...',
 		connectionSettingsValidated: '✓ Ùstôwë sparłãczeniô są pòprôwné! Sparłãczanié...',

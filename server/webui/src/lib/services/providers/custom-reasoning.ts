@@ -14,7 +14,8 @@ const controls = {
 };
 
 /** Validation only: never infer, select or inject a generation parameter.
- * Discovery is not authoritative for explicit backend extensions or effort values.
+ * Generic discovery is not authoritative for explicit backend extensions or effort
+ * values. Native template effort levels are validated by the native adapter.
  */
 export function validateCustomReasoning(
 	custom: Record<string, unknown>,

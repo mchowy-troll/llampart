@@ -118,6 +118,7 @@ export interface ProviderChatCompletionStreamEvent {
 }
 
 export interface ProviderChatCompletionResponse {
+	timings?: ChatMessageTimings;
 	reasoningItems?: Record<string, unknown>[];
 	content: string;
 	reasoningContent?: string;

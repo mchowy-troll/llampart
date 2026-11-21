@@ -353,7 +353,7 @@ export class ChatService {
 			provider.capabilities.supportsResumableStreams
 		) {
 			const sourceFingerprint = await createSourceFingerprint(requestContext);
-			if (!ChatService.isProviderRequestContextCurrent(requestContext)) return;
+			if (!ChatService.isProviderRequestContextCurrent(requestContext) || signal?.aborted) return;
 			resumableState = {
 				schemaVersion: 2,
 				conversationId,
@@ -767,21 +767,19 @@ export class ChatService {
 
 		const frozen = ChatService.frozenStreamRequests.get(state.streamIdentity);
 		const context = frozen?.context ?? ChatService.createProviderRequestContext();
-		if ((await createSourceFingerprint(context)) !== state.sourceFingerprint) {
-			ChatService.clearResumableState(state);
-			return;
-		}
+		// Consume this exact stream before yielding: repeated Stop must not issue
+		// another DELETE or later remove a replacement stream's reservation.
+		ChatService.clearResumableState(state);
 		const url = buildStreamRequestUrl(API_STREAM.BASE, state.streamIdentity);
 
 		try {
+			if ((await createSourceFingerprint(context)) !== state.sourceFingerprint) return;
 			await fetchProviderEndpoint(context, url, {
 				method: 'DELETE',
 				headers: ChatService.buildStreamHeaders(context.apiKey, false)
 			});
 		} catch (error) {
 			console.warn('[ChatService] Failed to stop resumable stream:', error);
-		} finally {
-			ChatService.clearResumableState(state);
 		}
 	}
 
@@ -830,6 +828,7 @@ export class ChatService {
 			return false;
 		}
 		if (!response.ok) throw await ChatService.parseErrorResponse(response);
+		if (signal?.aborted || !ChatService.isProviderRequestContextCurrent(context)) return false;
 
 		ChatService.frozenStreamRequests.set(state.streamIdentity, {
 			provider,
@@ -898,7 +897,13 @@ export class ChatService {
 	}
 
 	private static clearResumableState(state: ResumableStreamState): void {
-		removeResumableStreamState(state.conversationId);
+		const current = getResumableStreamState(state.conversationId);
+		if (
+			current?.streamIdentity === state.streamIdentity &&
+			current.assistantMessageId === state.assistantMessageId &&
+			current.sourceFingerprint === state.sourceFingerprint
+		)
+			removeResumableStreamState(state.conversationId);
 		ChatService.frozenStreamRequests.delete(state.streamIdentity);
 	}
 
@@ -1134,6 +1139,7 @@ export class ChatService {
 							cause: error
 						});
 					}
+					if (abortSignal?.aborted) return;
 					if (resumableState) {
 						resumableState = {
 							...resumableState,
@@ -1309,17 +1315,42 @@ export class ChatService {
 			}
 		}
 
-		if (!content.trim() && !serializedToolCalls && !parsedResponse.refusal) {
+		if (
+			!content.trim() &&
+			!serializedToolCalls &&
+			!parsedResponse.refusal &&
+			!(
+				provider.id === API_PROVIDER_IDS.LLAMA_SERVER &&
+				(reasoningContent?.trim() || parsedResponse.finishReason === 'length')
+			)
+		) {
 			const noResponseError = new Error('No response received from server. Please try again.');
 
 			throw noResponseError;
 		}
 
-		const timings = ChatService.buildProviderUsageTimings(
+		const usageTimings = ChatService.buildProviderUsageTimings(
 			parsedResponse.usage,
 			requestStartedAt ?? ChatService.getMonotonicNow(),
 			ChatService.getMonotonicNow()
 		);
+		const timings =
+			provider.id === API_PROVIDER_IDS.LLAMA_SERVER
+				? usageTimings ||
+					parsedResponse.timings ||
+					parsedResponse.finishReason ||
+					parsedResponse.completionId
+					? {
+							...usageTimings,
+							...parsedResponse.timings,
+							provider: {
+								...usageTimings?.provider,
+								finishReason: parsedResponse.finishReason,
+								completionId: parsedResponse.completionId
+							}
+						}
+					: undefined
+				: usageTimings;
 
 		await onComplete?.(
 			content,

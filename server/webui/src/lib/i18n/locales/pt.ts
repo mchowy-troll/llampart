@@ -646,7 +646,7 @@ export const pt: TranslationDictionary = {
 		initializingConnection: 'A iniciar ligação ao servidor llampart...',
 		connectionErrorTryAgain: 'Erro de ligação — tente novamente',
 		serverAddressPlaceholder:
-			'Deixe em branco para usar a origem atual ou introduza, por exemplo, http://127.0.0.1:8080',
+			'Deixe em branco para usar a origem atual ou introduza, por exemplo, {defaultAddress}',
 		serverAddressHint: 'Deixe em branco para usar o mesmo endereço e porta da interface.',
 		apiKeyPlaceholder: 'Introduza a sua chave de API...',
 		connectionSettingsValidated:

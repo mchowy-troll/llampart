@@ -76,6 +76,7 @@ function start(options: {
 						}))
 					)
 				);
+			await callbacks?.onComplete?.('');
 		});
 	const states: AgenticToolOutcome[] = [];
 	const commits: DatabaseMessage[] = [];

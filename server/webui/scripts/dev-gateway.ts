@@ -8,7 +8,6 @@ import { isIP } from 'node:net';
 import type { Plugin } from 'vite';
 import {
 	isGatewayEndpointAllowed,
-	DEFAULT_LLAMA_SERVER_BASE_URL,
 	normalizeGatewaySource,
 	type GatewaySource,
 	type GatewayProviderId
@@ -113,7 +112,9 @@ function reject(res: ServerResponse, status: number, message: string) {
 /** Stateless streaming gateway inside Vite's existing process. No generation retries,
  * destination allowlists, DNS filters, extra services or dependency on installed Caddy. */
 export function devGateway(
-	defaultBackendUrl = process.env.LLAMPART_DEV_BACKEND_URL?.trim() || DEFAULT_LLAMA_SERVER_BASE_URL
+	// Preserve the deployed empty-address sentinel target independently of new
+	// standalone connection defaults. Existing same-origin profiles must not move.
+	defaultBackendUrl = process.env.LLAMPART_DEV_BACKEND_URL?.trim() || 'http://127.0.0.1:8080'
 ): Plugin {
 	const defaultSource = normalizeGatewaySource('llama-server', defaultBackendUrl);
 	if (defaultSource.host === '-')

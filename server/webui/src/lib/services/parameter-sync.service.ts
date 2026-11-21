@@ -43,7 +43,7 @@ export const SYNCABLE_PARAMETERS: SyncableParameter[] = [
 		type: SyncableParameterType.NUMBER,
 		canSync: true
 	},
-	{ key: 'typ_p', serverKey: 'typ_p', type: SyncableParameterType.NUMBER, canSync: true },
+	{ key: 'typ_p', serverKey: 'typical_p', type: SyncableParameterType.NUMBER, canSync: true },
 	{
 		key: 'repeat_last_n',
 		serverKey: 'repeat_last_n',
@@ -292,10 +292,10 @@ export class ParameterSyncService {
 
 		if (serverParams) {
 			for (const param of SYNCABLE_PARAMETERS) {
-				if (param.canSync && param.serverKey in serverParams) {
-					const value = (serverParams as unknown as Record<string, ParameterValue>)[
-						param.serverKey
-					];
+				const serverKey =
+					param.key === 'typ_p' && !('typical_p' in serverParams) ? 'typ_p' : param.serverKey;
+				if (param.canSync && serverKey in serverParams) {
+					const value = (serverParams as unknown as Record<string, ParameterValue>)[serverKey];
 					if (value !== undefined) {
 						// Apply precision rounding to avoid JavaScript floating-point issues
 						extracted[param.key] = this.roundFloatingPoint(value);
@@ -311,8 +311,8 @@ export class ParameterSyncService {
 
 		if (webuiSettings) {
 			for (const param of SYNCABLE_PARAMETERS) {
-				if (param.canSync && param.serverKey in webuiSettings) {
-					const value = webuiSettings[param.serverKey];
+				if (param.canSync && param.key in webuiSettings) {
+					const value = webuiSettings[param.key];
 					if (value !== undefined) {
 						if (param.key === 'theme' && normalizeThemeId(value) !== value) continue;
 						extracted[param.key] = this.roundFloatingPoint(value);

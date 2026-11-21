@@ -188,7 +188,7 @@ function buildLlamaServerChatBody(input: ProviderChatCompletionInput): ApiChatCo
 	if (min_p !== undefined) requestBody.min_p = min_p;
 	if (xtc_probability !== undefined) requestBody.xtc_probability = xtc_probability;
 	if (xtc_threshold !== undefined) requestBody.xtc_threshold = xtc_threshold;
-	if (typ_p !== undefined) requestBody.typ_p = typ_p;
+	if (typ_p !== undefined) requestBody.typical_p = typ_p;
 	if (repeat_last_n !== undefined) requestBody.repeat_last_n = repeat_last_n;
 	if (repeat_penalty !== undefined) requestBody.repeat_penalty = repeat_penalty;
 	if (presence_penalty !== undefined) requestBody.presence_penalty = presence_penalty;
@@ -234,6 +234,28 @@ function buildLlamaServerChatBody(input: ProviderChatCompletionInput): ApiChatCo
 		}
 	}
 	validateCustomReasoning(explicitCustom, 'llama-server', 'chat-completions');
+	for (const key of ['n', 'n_cmpl'] as const) {
+		if (!Object.hasOwn(explicitCustom, key) && !Object.hasOwn(options, key)) continue;
+		const value = Object.hasOwn(explicitCustom, key)
+			? explicitCustom[key]
+			: (options as unknown as Record<string, unknown>)[key];
+		if (value !== null && value !== 1)
+			throw new Error(
+				`Chat Completions supports only one choice: ${key} must be 1 or null (or omitted)`
+			);
+		if (value === null) delete requestBody[key];
+		else requestBody[key] = 1;
+	}
+	// Lists belong to the operation's verified model/template, never live props.
+	const effortCapability = input.capabilities?.features.reasoning_effort;
+	const levels =
+		effortCapability?.source === 'server-metadata' ? effortCapability.values : undefined;
+	if (levels) {
+		const kwargs = explicitCustom.chat_template_kwargs as Record<string, unknown> | undefined;
+		const effort = explicitCustom.reasoning_effort ?? kwargs?.reasoning_effort;
+		if (effort !== undefined && !levels.includes(effort))
+			throw new Error('reasoning_effort is not supported by this model/template');
+	}
 
 	return requestBody;
 }
@@ -280,6 +302,7 @@ function parseLlamaServerChatCompletionStreamData(
 		...(choice?.finish_reason ? { finishReason: choice.finish_reason } : {}),
 		model: extractModelName(parsed),
 		completionId: parsed.id,
+		usage: normalizeNativeUsage(parsed.usage),
 		timings: parsed.timings,
 		promptProgress: parsed.prompt_progress
 	};
@@ -295,8 +318,25 @@ function parseLlamaServerChatCompletionResponse(data: unknown): ProviderChatComp
 		toolCalls: choice?.message?.tool_calls,
 		finishReason: choice?.finish_reason ?? undefined,
 		refusal: typeof choice?.message?.refusal === 'string' ? choice.message.refusal : undefined,
-		model: extractModelName(data)
+		model: extractModelName(data),
+		completionId: parsed.id,
+		usage: normalizeNativeUsage(parsed.usage),
+		timings: parsed.timings
 	};
+}
+
+function normalizeNativeUsage(
+	usage:
+		{ prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null | undefined
+) {
+	return usage
+		? {
+				promptTokens: usage.prompt_tokens,
+				completionTokens: usage.completion_tokens,
+				totalTokens: usage.total_tokens,
+				raw: usage
+			}
+		: undefined;
 }
 
 async function validateLlamaServerConnection(

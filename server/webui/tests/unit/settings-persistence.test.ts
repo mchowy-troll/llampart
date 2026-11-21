@@ -428,6 +428,10 @@ describe('first-run defaults', () => {
 	it('fills absent storage from central defaults', () => {
 		storage.delete(CONFIG_LOCALSTORAGE_KEY);
 		settingsStore.initialize();
-		expect(config()).toEqual(SETTING_CONFIG_DEFAULT);
+		expect(config()).toEqual({
+			...SETTING_CONFIG_DEFAULT,
+			serverBaseUrl: 'http://127.0.0.1:9931',
+			llamaServerBaseUrl: 'http://127.0.0.1:9931'
+		});
 	});
 });

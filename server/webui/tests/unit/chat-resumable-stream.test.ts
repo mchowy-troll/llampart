@@ -276,7 +276,8 @@ describe('ChatService resumable streams', () => {
 			await vi.waitFor(() => {
 				expect(update).toHaveBeenCalledWith(
 					assistant.id,
-					expect.objectContaining({ content: 'prior new' })
+					expect.objectContaining({ content: 'prior new' }),
+					expect.any(Function)
 				);
 			});
 		} finally {
