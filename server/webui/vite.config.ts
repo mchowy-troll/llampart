@@ -19,6 +19,11 @@ export default defineConfig({
 			$styles: resolve('src/styles')
 		}
 	},
+	optimizeDeps: {
+		// The exporter stays lazy, but its deep dependency must be ready before
+		// the first download: late optimization reloads the page during rasterization.
+		include: ['layerchart/utils/download']
+	},
 
 	build: {
 		assetsInlineLimit: 32000,

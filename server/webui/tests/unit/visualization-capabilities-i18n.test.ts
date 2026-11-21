@@ -18,7 +18,8 @@ const keys = [
 	'settings.fieldChartsEnabled',
 	'settings.fieldDiagramsEnabled',
 	'settings.info.chartsEnabled',
-	'settings.info.diagramsEnabled'
+	'settings.info.diagramsEnabled',
+	'settings.info.interactiveFormsEnabled'
 ];
 function leaves(tree: TranslationDictionary, prefix = ''): Record<string, string> {
 	return Object.fromEntries(
@@ -30,6 +31,23 @@ function leaves(tree: TranslationDictionary, prefix = ''): Record<string, string
 }
 
 describe('visualization capability localization', () => {
+	it('uses the approved short form descriptions, including Kashubian', () => {
+		expect(leaves(dictionaries.pl)['settings.info.interactiveFormsEnabled']).toBe(
+			'Pozwala modelowi używać inteligentnych formularzy.'
+		);
+		expect(leaves(dictionaries.en)['settings.info.interactiveFormsEnabled']).toBe(
+			'Allows the model to use intelligent forms.'
+		);
+		expect(leaves(dictionaries.csb)['settings.info.interactiveFormsEnabled']).toBe(
+			'Pòzwôlô mòdelowi ùżëwac inteligentnëch fòrmùlarzów.'
+		);
+		for (const id of INTERFACE_LANGUAGES) {
+			const text = leaves(dictionaries[id])['settings.info.interactiveFormsEnabled'];
+			expect(text.length).toBeLessThan(100);
+			expect(text.match(/[.!?]/g)).toHaveLength(1);
+			expect(text).not.toMatch(/JSON|single-pass|catalog|request/i);
+		}
+	});
 	it('uses natural German capability labels and leaves the technology in the help', () => {
 		const de = leaves(dictionaries.de);
 		expect(de['settings.fieldChartsEnabled']).toBe('Datendiagramme aktivieren');
@@ -43,7 +61,7 @@ describe('visualization capability localization', () => {
 		expect(Object.keys(dictionaries).sort()).toEqual([...INTERFACE_LANGUAGES].sort());
 	});
 	it.each(INTERFACE_LANGUAGES)(
-		'%s has all seven strings, matching key/type contracts, without English fallbacks',
+		'%s has all capability strings, matching key/type contracts, without English fallbacks',
 		(id) => {
 			const translated = leaves(dictionaries[id]);
 			const english = leaves(dictionaries.en);

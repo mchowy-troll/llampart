@@ -507,8 +507,7 @@ export const en: TranslationDictionary = {
 			noConversationsToDelete: 'No conversations to delete'
 		},
 		info: {
-			interactiveFormsEnabled:
-				'Let the model propose forms when useful. Adds a short capability instruction; only actual proposals use an extra request and the full catalog. Off keeps saved forms as read-only text.',
+			interactiveFormsEnabled: 'Allows the model to use intelligent forms.',
 			chartsEnabled:
 				'Enable chart format instructions, rendering, previews and exports. Response preferences remain saved independently.',
 			diagramsEnabled:

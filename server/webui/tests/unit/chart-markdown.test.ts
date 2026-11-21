@@ -62,6 +62,25 @@ describe('native Markdown chart classification', () => {
 		if (isChartNode(node)) expect(parseChart(node.value).success).toBe(false);
 		expect(parse('```js\nconst a=1\n```').some(isChartNode)).toBe(false);
 	});
+	it('preserves tabular source and fence offsets, and waits for a closing fence', () => {
+		const json = '{"type":"bar","columns":["X","Y"],"rows":[["Łódź",1]]}';
+		for (const marker of ['```', '~~~~']) {
+			const block = `${marker}llampart-chart\n${json}\n${marker}`;
+			const source = 'Before\n\n' + block + '\n\nAfter';
+			const node = parse(source).find(isChartNode)!;
+			expect(isClosedChartNode(node, source)).toBe(true);
+			expect(node.value).toBe(json);
+			expect(source.slice(node.position!.start.offset, node.position!.end.offset)).toBe(block);
+			expect(parseChart(node.value).success).toBe(true);
+			expect(preprocessChartMarkdown(source, preprocessLaTeX)).toBe(source);
+			for (const body of [json.slice(0, -1), json]) {
+				const incomplete = `${marker}llampart-chart\n${body}`;
+				const node = parse(incomplete)[0];
+				expect(isChartNode(node) && isClosedChartNode(node, incomplete)).toBe(false);
+				expect(detectIncompleteChartBlock(incomplete)?.code).toBe(body);
+			}
+		}
+	});
 	it('adds request-local guidance without mutation, role changes or duplicate instructions', () => {
 		const original = [
 			{ role: 'system', content: 'User system prompt' },

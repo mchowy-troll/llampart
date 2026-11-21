@@ -141,7 +141,7 @@ export const formTranslations = {
 	de: [
 		'Interaktive Formulare',
 		'Interaktive KI-Formulare',
-		'Das Modell darf bei Bedarf Formulare vorschlagen. Nur Vorschläge benötigen eine zusätzliche Anfrage. Ausgeschaltet bleiben gespeicherte Antworten lesbar.',
+		'Erlaubt dem Modell, intelligente Formulare zu verwenden.',
 		'KI-Formular. Fragen prüfen; keine Geheimnisse eingeben. Nur Ihr Klick sendet Antworten.',
 		'Formular nicht verfügbar oder bearbeitet. Gespeicherte Daten bleiben erhalten.',
 		'Markierte Felder prüfen.',
@@ -155,7 +155,7 @@ export const formTranslations = {
 	fr: [
 		'Formulaires interactifs',
 		'Formulaires IA interactifs',
-		'Le modèle peut proposer un formulaire utile. Seule une proposition nécessite une requête supplémentaire. La désactivation conserve les réponses en lecture seule.',
+		'Permet au modèle d’utiliser des formulaires intelligents.',
 		'Formulaire IA. Vérifiez les questions, sans saisir de secrets. Seul votre clic envoie les réponses.',
 		'Formulaire indisponible ou modifié. Données conservées.',
 		'Vérifiez les champs signalés.',
@@ -169,7 +169,7 @@ export const formTranslations = {
 	it: [
 		'Moduli interattivi',
 		'Moduli IA interattivi',
-		'Il modello può proporre moduli utili. Solo le proposte richiedono una richiesta aggiuntiva. Disattivando, le risposte restano leggibili.',
+		'Consente al modello di usare moduli intelligenti.',
 		'Modulo IA. Controlla le domande; non inserire segreti. Solo il tuo clic invia le risposte.',
 		'Modulo non disponibile o modificato. Dati conservati.',
 		'Controlla i campi evidenziati.',
@@ -183,7 +183,7 @@ export const formTranslations = {
 	es: [
 		'Formularios interactivos',
 		'Formularios IA interactivos',
-		'El modelo puede proponer formularios útiles. Solo las propuestas requieren otra solicitud. Al desactivar se conservan las respuestas de solo lectura.',
+		'Permite al modelo usar formularios inteligentes.',
 		'Formulario IA. Revisa las preguntas; no introduzcas secretos. Solo tu clic envía las respuestas.',
 		'Formulario no disponible o editado. Datos conservados.',
 		'Revisa los campos marcados.',
@@ -197,7 +197,7 @@ export const formTranslations = {
 	bg: [
 		'Интерактивни формуляри',
 		'Интерактивни AI формуляри',
-		'Моделът може да предлага полезни формуляри. Само предложенията изискват допълнителна заявка. Изключването запазва отговорите за четене.',
+		'Позволява на модела да използва интелигентни формуляри.',
 		'AI формуляр. Проверете въпросите; не въвеждайте тайни. Само вашето щракване изпраща отговорите.',
 		'Формулярът е недостъпен или редактиран. Данните са запазени.',
 		'Проверете отбелязаните полета.',
@@ -211,7 +211,7 @@ export const formTranslations = {
 	hr: [
 		'Interaktivni obrasci',
 		'Interaktivni AI obrasci',
-		'Model može predložiti korisne obrasce. Samo prijedlozi trebaju dodatni zahtjev. Isključivanje čuva odgovore za čitanje.',
+		'Omogućuje modelu korištenje inteligentnih obrazaca.',
 		'AI obrazac. Provjerite pitanja; ne unosite tajne. Samo vaš klik šalje odgovore.',
 		'Obrazac nije dostupan ili je uređen. Podaci su sačuvani.',
 		'Provjerite označena polja.',
@@ -225,7 +225,7 @@ export const formTranslations = {
 	cs: [
 		'Interaktivní formuláře',
 		'Interaktivní formuláře AI',
-		'Model může navrhovat užitečné formuláře. Jen návrhy vyžadují další požadavek. Vypnutí zachová odpovědi ke čtení.',
+		'Umožňuje modelu používat inteligentní formuláře.',
 		'Formulář AI. Zkontrolujte otázky; nezadávejte tajné údaje. Odpovědi odešle pouze vaše kliknutí.',
 		'Formulář není dostupný nebo byl upraven. Data zůstala zachována.',
 		'Zkontrolujte označená pole.',
@@ -239,7 +239,7 @@ export const formTranslations = {
 	da: [
 		'Interaktive formularer',
 		'Interaktive AI-formularer',
-		'Modellen kan foreslå nyttige formularer. Kun forslag kræver en ekstra forespørgsel. Deaktivering bevarer svar som læsbar tekst.',
+		'Giver modellen mulighed for at bruge intelligente formularer.',
 		'AI-formular. Kontrollér spørgsmålene; indtast ikke hemmeligheder. Kun dit klik sender svarene.',
 		'Formularen er utilgængelig eller ændret. Data er bevaret.',
 		'Kontrollér markerede felter.',
@@ -253,7 +253,7 @@ export const formTranslations = {
 	et: [
 		'Interaktiivsed vormid',
 		'Interaktiivsed AI-vormid',
-		'Mudel võib pakkuda kasulikke vorme. Ainult ettepanekud vajavad lisapäringut. Väljalülitamisel säilivad vastused loetava tekstina.',
+		'Võimaldab mudelil kasutada nutikaid vorme.',
 		'AI-vorm. Kontrolli küsimusi; ära sisesta saladusi. Vastused saadab ainult sinu klõps.',
 		'Vorm pole saadaval või seda muudeti. Andmed säilivad.',
 		'Kontrolli märgitud välju.',
@@ -267,7 +267,7 @@ export const formTranslations = {
 	fi: [
 		'Vuorovaikutteiset lomakkeet',
 		'Vuorovaikutteiset tekoälylomakkeet',
-		'Malli voi ehdottaa hyödyllisiä lomakkeita. Vain ehdotus vaatii lisäpyynnön. Poistaminen käytöstä säilyttää vastaukset luettavina.',
+		'Sallii mallin käyttää älykkäitä lomakkeita.',
 		'Tekoälylomake. Tarkista kysymykset; älä anna salaisuuksia. Vain napsautuksesi lähettää vastaukset.',
 		'Lomake ei ole käytettävissä tai sitä muokattiin. Tiedot säilyvät.',
 		'Tarkista merkityt kentät.',
@@ -281,7 +281,7 @@ export const formTranslations = {
 	el: [
 		'Διαδραστικές φόρμες',
 		'Διαδραστικές φόρμες AI',
-		'Το μοντέλο μπορεί να προτείνει χρήσιμες φόρμες. Μόνο οι προτάσεις απαιτούν επιπλέον αίτημα. Η απενεργοποίηση διατηρεί τις απαντήσεις αναγνώσιμες.',
+		'Επιτρέπει στο μοντέλο να χρησιμοποιεί έξυπνες φόρμες.',
 		'Φόρμα AI. Ελέγξτε τις ερωτήσεις· μην εισάγετε μυστικά. Μόνο το κλικ σας στέλνει απαντήσεις.',
 		'Η φόρμα δεν είναι διαθέσιμη ή τροποποιήθηκε. Τα δεδομένα διατηρούνται.',
 		'Ελέγξτε τα σημειωμένα πεδία.',
@@ -295,7 +295,7 @@ export const formTranslations = {
 	ga: [
 		'Foirmeacha idirghníomhacha',
 		'Foirmeacha idirghníomhacha IS',
-		'Is féidir leis an tsamhail foirmeacha úsáideacha a mholadh. Ní theastaíonn iarratas breise ach do mholtaí. Coinnítear freagraí inléite nuair atá sé as.',
+		'Ligeann sé don tsamhail foirmeacha cliste a úsáid.',
 		'Foirm IS. Seiceáil na ceisteanna; ná cuir rúin isteach. Ní sheoltar freagraí ach le do chliceáil.',
 		'Níl an fhoirm ar fáil nó cuireadh in eagar í. Coinnítear na sonraí.',
 		'Seiceáil na réimsí marcáilte.',
@@ -309,7 +309,7 @@ export const formTranslations = {
 	csb: [
 		'Interaktiwné fòrmùlarze',
 		'Interaktiwné fòrmùlarze AI',
-		'Model mòże proponowac przëdatné fòrmùlarze. Blós propozycëjô wëmagô dodôwkòwégò zapëtaniô. Wëłączenié òstôwiô òdpòwiedzë do czëtaniô.',
+		'Pòzwôlô mòdelowi ùżëwac inteligentnëch fòrmùlarzów.',
 		'Fòrmùlarz AI. Sprôwdzë pëtania; nie wpisëwôj sekretów. Blós Twòje klikniãcé wësyłô òdpòwiedzë.',
 		'Fòrmùlarz je niedostãpny abò edytowóny. Dóné są zachòwóné.',
 		'Sprôwdzë zaznaczoné pòla.',
@@ -323,7 +323,7 @@ export const formTranslations = {
 	lt: [
 		'Interaktyvios formos',
 		'Interaktyvios DI formos',
-		'Modelis gali siūlyti naudingas formas. Tik pasiūlymui reikia papildomos užklausos. Išjungus atsakymai lieka skaitomi.',
+		'Leidžia modeliui naudoti išmaniąsias formas.',
 		'DI forma. Patikrinkite klausimus; neįveskite paslapčių. Atsakymus siunčia tik jūsų paspaudimas.',
 		'Forma nepasiekiama arba pakeista. Duomenys išsaugoti.',
 		'Patikrinkite pažymėtus laukus.',
@@ -337,7 +337,7 @@ export const formTranslations = {
 	lv: [
 		'Interaktīvas veidlapas',
 		'Interaktīvas MI veidlapas',
-		'Modelis var piedāvāt noderīgas veidlapas. Tikai piedāvājumam vajag papildu pieprasījumu. Izslēdzot atbildes paliek lasāmas.',
+		'Ļauj modelim izmantot viedās veidlapas.',
 		'MI veidlapa. Pārbaudiet jautājumus; neievadiet noslēpumus. Atbildes nosūta tikai jūsu klikšķis.',
 		'Veidlapa nav pieejama vai ir rediģēta. Dati saglabāti.',
 		'Pārbaudiet atzīmētos laukus.',
@@ -351,7 +351,7 @@ export const formTranslations = {
 	mt: [
 		'Formoli interattivi',
 		'Formoli interattivi tal-IA',
-		'Il-mudell jista’ jipproponi formoli utli. Il-proposti biss jeħtieġu talba oħra. Meta mitfi, it-tweġibiet jibqgħu jinqraw.',
+		'Jippermetti lill-mudell juża formoli intelliġenti.',
 		'Formola tal-IA. Iċċekkja l-mistoqsijiet; iddaħħalx sigrieti. Il-klikk tiegħek biss tibgħat it-tweġibiet.',
 		'Il-formola mhix disponibbli jew ġiet editjata. Id-dejta nżammet.',
 		'Iċċekkja l-oqsma mmarkati.',
@@ -365,7 +365,7 @@ export const formTranslations = {
 	nl: [
 		'Interactieve formulieren',
 		'Interactieve AI-formulieren',
-		'Het model mag nuttige formulieren voorstellen. Alleen voorstellen vereisen een extra aanvraag. Uitschakelen bewaart antwoorden als leesbare tekst.',
+		'Staat het model toe intelligente formulieren te gebruiken.',
 		'AI-formulier. Controleer de vragen; voer geen geheimen in. Alleen uw klik verstuurt antwoorden.',
 		'Formulier niet beschikbaar of bewerkt. Gegevens blijven bewaard.',
 		'Controleer de gemarkeerde velden.',
@@ -379,7 +379,7 @@ export const formTranslations = {
 	pt: [
 		'Formulários interativos',
 		'Formulários IA interativos',
-		'O modelo pode propor formulários úteis. Só as propostas exigem um pedido adicional. Ao desativar, as respostas continuam legíveis.',
+		'Permite ao modelo usar formulários inteligentes.',
 		'Formulário IA. Verifique as perguntas; não introduza segredos. Só o seu clique envia respostas.',
 		'Formulário indisponível ou editado. Dados preservados.',
 		'Verifique os campos assinalados.',
@@ -393,7 +393,7 @@ export const formTranslations = {
 	ro: [
 		'Formulare interactive',
 		'Formulare AI interactive',
-		'Modelul poate propune formulare utile. Doar propunerile necesită o cerere suplimentară. Dezactivarea păstrează răspunsurile lizibile.',
+		'Permite modelului să utilizeze formulare inteligente.',
 		'Formular AI. Verificați întrebările; nu introduceți secrete. Doar clicul dvs. trimite răspunsurile.',
 		'Formular indisponibil sau editat. Datele sunt păstrate.',
 		'Verificați câmpurile marcate.',
@@ -407,7 +407,7 @@ export const formTranslations = {
 	sk: [
 		'Interaktívne formuláre',
 		'Interaktívne formuláre AI',
-		'Model môže navrhovať užitočné formuláre. Len návrhy vyžadujú ďalšiu požiadavku. Vypnutie zachová odpovede na čítanie.',
+		'Umožňuje modelu používať inteligentné formuláre.',
 		'Formulár AI. Skontrolujte otázky; nezadávajte tajné údaje. Odpovede odošle len vaše kliknutie.',
 		'Formulár nie je dostupný alebo bol upravený. Údaje zostali zachované.',
 		'Skontrolujte označené polia.',
@@ -421,7 +421,7 @@ export const formTranslations = {
 	sl: [
 		'Interaktivni obrazci',
 		'Interaktivni obrazci UI',
-		'Model lahko predlaga uporabne obrazce. Le predlogi potrebujejo dodatno zahtevo. Izklop ohrani odgovore za branje.',
+		'Modelu omogoča uporabo inteligentnih obrazcev.',
 		'Obrazec UI. Preverite vprašanja; ne vnašajte skrivnosti. Odgovore pošlje le vaš klik.',
 		'Obrazec ni na voljo ali je urejen. Podatki so ohranjeni.',
 		'Preverite označena polja.',
@@ -435,7 +435,7 @@ export const formTranslations = {
 	sv: [
 		'Interaktiva formulär',
 		'Interaktiva AI-formulär',
-		'Modellen får föreslå användbara formulär. Bara förslag kräver en extra förfrågan. Avstängning bevarar svaren som läsbar text.',
+		'Låter modellen använda intelligenta formulär.',
 		'AI-formulär. Kontrollera frågorna; ange inga hemligheter. Bara ditt klick skickar svaren.',
 		'Formuläret är otillgängligt eller ändrat. Data bevaras.',
 		'Kontrollera markerade fält.',
@@ -449,7 +449,7 @@ export const formTranslations = {
 	hu: [
 		'Interaktív űrlapok',
 		'Interaktív MI-űrlapok',
-		'A modell hasznos űrlapokat javasolhat. Csak a javaslat igényel további kérést. Kikapcsoláskor a válaszok olvashatók maradnak.',
+		'Lehetővé teszi a modell számára intelligens űrlapok használatát.',
 		'MI-űrlap. Ellenőrizze a kérdéseket; ne adjon meg titkokat. Csak az Ön kattintása küldi el a válaszokat.',
 		'Az űrlap nem elérhető vagy módosult. Az adatok megmaradtak.',
 		'Ellenőrizze a jelölt mezőket.',

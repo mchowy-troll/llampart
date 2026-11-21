@@ -1,6 +1,18 @@
 import type { ApiChatMessageData } from '$lib/types/api';
 
-export const CHART_INSTRUCTIONS = `llampart chart format (use when requested by the user or active response preferences; otherwise optional): when a chart genuinely helps, use a fenced llampart-chart block containing JSON, never invent data. No colors, fonts, HTML or code. Supported types: line, area, bar, donut. Cartesian example: {"type":"line","title":"Sales","xKey":"month","series":[{"key":"sales","label":"Sales"}],"data":[{"month":"Jan","sales":12},{"month":"Feb","sales":18}]}. Bar may use "orientation":"horizontal"; multiple series are grouped. Donut example: {"type":"donut","labelKey":"category","valueKey":"amount","data":[{"category":"A","amount":3},{"category":"B","amount":7}]}. Optional: description, xLabel/yLabel (Cartesian), format (number or percent, fractions), decimals (0–6). All rows must contain exactly the declared columns and finite numbers (absolute value <=1e12); no null/missing values. Max 5 series, 500 rows (20 for donut), 8 charts, 128 KiB UTF-8 per block; labels and titles 1–120 characters, description <=500, column keys 1–80. Never use __proto__, prototype or constructor as keys. Column keys must be distinct; Cartesian categories must have a consistent string or number type. No undeclared properties, comments or trailing commas. Donut values must be nonnegative with positive total. Donut presentation sorts categories by ascending value, preserving input order for ties; CSV retains source order. Use unique categories. Before emitting a closed fence, check JSON syntax, schema, column names, data types, finite values, category uniqueness and limits. Simplify overly complex charts without inventing or silently dropping data; use an ordinary Markdown table or text if a valid chart cannot be prepared. These checks do not predict the later browser rendering result.`;
+export const CHART_INSTRUCTIONS = `Use charts when requested or when numeric data genuinely benefits from visualization. Output a closed llampart-chart Markdown fence containing one JSON object.
+
+Example:
+{"type":"bar","title":"Sales","columns":["Month","Sales"],"rows":[["Jan",12],["Feb",18]]}
+
+Types: line, area, bar, donut.
+The first column contains unique categories, all strings or all numbers (strings only for donut). Remaining columns contain numeric series. Every row must match the columns exactly. Donut requires exactly two columns, nonnegative values and a positive total.
+
+Optional: title, description, xLabel, yLabel (Cartesian only), orientation:"horizontal" (bar only), format:"number" or "percent" (use fractions), decimals:0–6.
+
+Use 1–5 numeric series, 1–500 rows (1–20 for donut), at most 8 charts and 128 KiB per block. Labels: 1–120 characters; description: up to 500. Numbers must be finite and within +/-1e12.
+
+Use unique column names. No missing values, extra properties, styling, HTML or executable code. Never invent or silently omit data. Check JSON before closing the fence. If a valid chart is not possible, use a table or text.`;
 
 /** Request-local only: database history and user prompt text remain untouched. */
 export function withChartInstructions(messages: ApiChatMessageData[]): ApiChatMessageData[] {

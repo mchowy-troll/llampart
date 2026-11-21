@@ -1,6 +1,8 @@
 /** Real app/IndexedDB/Markdown/Settings in isolated Chromium; HTTP fixtures, no inference.
  * LLAMPART_PLAYWRIGHT_MODULE=/path/to/playwright-core/index.mjs LLAMPART_TEST_URL=http://127.0.0.1:40138 node tests/browser/charts.mjs
  * LLAMPART_TEST_PRODUCTION=1 skips dev-only store editing/streaming probes.
+ * LLAMPART_TEST_CHART_CONTRACT_ONLY=1 focuses on rendering, CSV and streaming,
+ * skipping appearance settings and graphical export probes.
  */
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -30,6 +32,8 @@ page.on('console', (event) => {
 	if (event.type() === 'error') console.error(event.text());
 });
 const base = process.env.LLAMPART_TEST_URL || 'http://127.0.0.1:40138';
+const contractOnly = process.env.LLAMPART_TEST_CHART_CONTRACT_ONLY === '1';
+const exportFormats = contractOnly ? ['csv'] : ['png', 'svg', 'csv'];
 const fence = (spec) => '```llampart-chart\n' + JSON.stringify(spec) + '\n```';
 const cart = {
 	xKey: 'month',
@@ -54,12 +58,22 @@ const circular = {
 		{ Nazwa: 'Kraków', Udział: 2 }
 	]
 };
+const tabularCart = {
+	columns: ['Miesiąc', ...cart.series.map(({ label }) => label)],
+	rows: cart.data.map((row) => [row.month, row.revenue, row.cost]),
+	xLabel: cart.xLabel,
+	yLabel: cart.yLabel
+};
+const tabularDonut = {
+	columns: ['Nazwa urządzenia', 'Udział pamięci'],
+	rows: circular.data.map((row) => [row.Nazwa, row.Udział])
+};
 const specs = [
-	{ ...cart, type: 'line', title: 'Przychody miesięczne' },
+	{ ...tabularCart, type: 'line', title: 'Przychody miesięczne' },
 	{ ...cart, type: 'bar', title: 'Słupki grupowane' },
-	{ ...cart, type: 'bar', title: 'Słupki poziome', orientation: 'horizontal' },
-	{ ...cart, type: 'area', title: 'Obszary' },
-	{ ...circular, type: 'donut', title: 'Udziały' },
+	{ ...tabularCart, type: 'bar', title: 'Słupki poziome', orientation: 'horizontal' },
+	{ ...tabularCart, type: 'area', title: 'Obszary' },
+	{ ...tabularDonut, type: 'donut', title: 'Udziały' },
 	{ ...circular, type: 'donut', title: 'Pierścień' }
 ];
 const table = '| Nazwa | Wartość |\n|---|---|\n| A | 12 |';
@@ -87,6 +101,7 @@ await page.addInitScript(() => {
 				frostedGlassWallpaper: 'frosted-glass-02',
 				fontFamily: 'merriweather',
 				fontVariant: '400',
+				fontSize: '13',
 				uiScale: '100',
 				renderUserContentAsMarkdown: true,
 				renderReasoningContentAsMarkdown: true,
@@ -272,6 +287,8 @@ try {
 		if (specs[i].type === 'line' || specs[i].type === 'area')
 			assert((await preview.locator('.lc-highlight-point').count()) > 0);
 		assert((await tooltip.innerText()).length > 0);
+		assert(!/series_\d|\bcategory\b|\bvalue\b/.test(await tooltip.innerText()));
+		assert(!/series_\d|\bcategory\b|\bvalue\b/.test(await preview.innerText()));
 		assert.equal(
 			await page.evaluate(() => {
 				const ids = [...document.querySelectorAll('.llampart-chart-renderer [id]')].map(
@@ -304,45 +321,54 @@ try {
 		'PASS actual app: six chart variants, mixed Markdown/math/table/code, inert fallback, context gating, legend and portal tooltip, no overflow'
 	);
 
-	const saved = await page.evaluate(() => localStorage.getItem('LlamaCppWebui.config'));
-	await openSettings();
-	await select('fontFamily', 'Barlow');
-	await page.locator('#uiScale').fill('110');
-	await page.getByRole('button', { name: 'Frosted Glass 05', exact: true }).click();
-	await page.locator('#frostedGlassMilkiness').fill('17');
-	await page.getByLabel('Wyłącz przezroczystość', { exact: true }).check();
-	await page.waitForFunction(() => document.documentElement.dataset.llampartUiScale === '110');
-	await page.waitForFunction(
-		(material) =>
-			getComputedStyle(document.querySelector('.llampart-chart-frame')).backgroundColor !==
-			material,
-		before.material
-	);
-	const preview = await state();
-	assert.equal(preview.color, before.color);
-	assert.notEqual(preview.font, before.font);
-	assert.notEqual(preview.size, before.size);
-	assert.equal(await page.evaluate(() => localStorage.getItem('LlamaCppWebui.config')), saved);
-	// Screenshot outside the dialog while retaining the unsaved preview.
-	await page.screenshot({ path: `${artifacts}/settings-preview.png` });
-	await closeSettings();
-	await page.waitForFunction(
-		(font) => getComputedStyle(document.querySelector('.chart-plot text')).fontFamily === font,
-		before.font
-	);
-	assert.equal((await state()).color, before.color);
-	assert.equal((await state()).material, before.material);
-	assert.equal((await state()).size, before.size);
-	assert(
-		await page.evaluate(
-			() => document.querySelector('.llampart-chart-frame') === window.settingsChartIdentity
-		)
-	);
-	console.log(
-		'PASS live wallpaper/font/scale/opacity preview and cancel: chart palette/typography restored; localStorage untouched'
-	);
+	if (!contractOnly) {
+		const saved = await page.evaluate(() => localStorage.getItem('LlamaCppWebui.config'));
+		await openSettings();
+		await select('fontFamily', 'Barlow');
+		await page.locator('#uiScale').fill('110');
+		await page.getByRole('button', { name: 'Frosted Glass 05', exact: true }).click();
+		await page.locator('#frostedGlassMilkiness').fill('17');
+		await page.getByLabel('Wyłącz przezroczystość', { exact: true }).check();
+		await page.waitForFunction(() => document.documentElement.dataset.llampartUiScale === '110');
+		await page.waitForFunction(
+			(material) =>
+				getComputedStyle(document.querySelector('.llampart-chart-frame')).backgroundColor !==
+				material,
+			before.material
+		);
+		const preview = await state();
+		assert.equal(preview.color, before.color);
+		assert.notEqual(preview.font, before.font);
+		// Explicit text pixels are independent of UI Scale; labels use text-unit * 0.8.
+		assert.equal(before.size, '10.4px');
+		assert.equal(preview.size, before.size);
+		await select('fontSize', '18 px');
+		await page.waitForFunction(
+			() => getComputedStyle(document.querySelector('.chart-plot text')).fontSize === '14.4px'
+		);
+		assert.equal((await state()).size, '14.4px');
+		assert.equal(await page.evaluate(() => localStorage.getItem('LlamaCppWebui.config')), saved);
+		// Screenshot outside the dialog while retaining the unsaved preview.
+		await page.screenshot({ path: `${artifacts}/settings-preview.png` });
+		await closeSettings();
+		await page.waitForFunction(
+			(font) => getComputedStyle(document.querySelector('.chart-plot text')).fontFamily === font,
+			before.font
+		);
+		assert.equal((await state()).color, before.color);
+		assert.equal((await state()).material, before.material);
+		assert.equal((await state()).size, before.size);
+		assert(
+			await page.evaluate(
+				() => document.querySelector('.llampart-chart-frame') === window.settingsChartIdentity
+			)
+		);
+		console.log(
+			'PASS live wallpaper/font/scale/opacity preview and cancel: chart palette/typography restored; localStorage untouched'
+		);
+	}
 
-	for (const format of ['png', 'svg', 'csv']) {
+	for (const format of exportFormats) {
 		const pending = page.waitForEvent('download');
 		await frames
 			.first()
@@ -411,7 +437,7 @@ try {
 		);
 	}
 	for (let index = 1; index < specs.length; index++) {
-		for (const format of ['png', 'svg', 'csv']) {
+		for (const format of exportFormats) {
 			const pending = page.waitForEvent('download');
 			await frames
 				.nth(index)
@@ -438,13 +464,15 @@ try {
 				const columns = spec.series
 					? [spec.xKey, ...spec.series.map((item) => item.key)]
 					: [spec.labelKey, spec.valueKey];
-				const headers = spec.series
-					? [spec.xLabel, ...spec.series.map((item) => item.label)]
-					: [spec.labelKey, spec.valueKey];
+				const headers =
+					spec.columns ??
+					(spec.series
+						? [spec.xLabel, ...spec.series.map((item) => item.label)]
+						: [spec.labelKey, spec.valueKey]);
 				assert.equal(
 					bytes.toString(),
 					'\uFEFF' +
-						[headers, ...spec.data.map((row) => columns.map((key) => row[key]))]
+						[headers, ...(spec.rows ?? spec.data.map((row) => columns.map((key) => row[key])))]
 							.map((row) => row.join(','))
 							.join('\r\n') +
 						'\r\n'
@@ -452,11 +480,15 @@ try {
 			}
 		}
 	}
-	console.log('PASS PNG/SVG/CSV files for grouped/ horizontal bar, area and donut as well as line');
-	await writeFile(`${artifacts}/transparency.json`, JSON.stringify(transparency, null, 2));
 	console.log(
-		'PASS every chart PNG has RGBA transparent pixels; every SVG has transparent corners and no document background'
+		`PASS new tabular line/area/horizontal bar/donut and historical grouped bar/donut: rendering, tooltips and ${exportFormats.join('/')}`
 	);
+	if (!contractOnly) {
+		await writeFile(`${artifacts}/transparency.json`, JSON.stringify(transparency, null, 2));
+		console.log(
+			'PASS every chart PNG has RGBA transparent pixels; every SVG has transparent corners and no document background'
+		);
+	}
 
 	if (!process.env.LLAMPART_TEST_PRODUCTION) {
 		await page.evaluate(async () => {
@@ -544,14 +576,11 @@ try {
 		const maximal = {
 			type: 'line',
 			title: '500 punktów / 5 serii',
-			xKey: 'x',
-			series: Array.from({ length: 5 }, (_, i) => ({ key: `s${i}`, label: `Seria ${i}` })),
-			data: Array.from({ length: 500 }, (_, x) => ({
+			columns: ['X', ...Array.from({ length: 5 }, (_, i) => `Seria ${i}`)],
+			rows: Array.from({ length: 500 }, (_, x) => [
 				x,
-				...Object.fromEntries(
-					Array.from({ length: 5 }, (_, i) => [`s${i}`, Math.sin(x / 20 + i) * 10])
-				)
-			}))
+				...Array.from({ length: 5 }, (_, i) => Math.sin(x / 20 + i) * 10)
+			])
 		};
 		await page.evaluate((text) => window.setChartContent(text), fence(maximal));
 		await page.waitForFunction(
@@ -562,13 +591,12 @@ try {
 		const csvSecurity = {
 			type: 'bar',
 			title: '<img src=x onerror=alert(1)> $5',
-			xKey: 'x',
-			xLabel: ' \t=header',
-			series: [{ key: 'y', label: '@Suma' }],
-			data: [
-				{ x: '=1', y: -1.25 },
-				{ x: '\t@evil', y: 0 },
-				{ x: 'Łódź,\n"東京"', y: 1.2345678 }
+			columns: [' \t=header', '@Suma'],
+			xLabel: 'Niezależna etykieta osi',
+			rows: [
+				['=1', -1.25],
+				['\t@evil', 0],
+				['Łódź,\n"東京"', 1.2345678]
 			]
 		};
 		await page.evaluate(
@@ -614,16 +642,18 @@ try {
 		const frames = [...document.querySelectorAll('.llampart-chart-frame')];
 		return frames.length === 6 && frames.every((frame) => frame.querySelector('.lc-layout-svg'));
 	});
-	await openSettings();
-	await select('fontFamily', 'Barlow');
-	await page.getByRole('button', { name: 'Frosted Glass 05', exact: true }).click();
-	await page.getByLabel('Wyłącz przezroczystość', { exact: true }).check();
-	await dialog.getByRole('button', { name: 'Zapisz ustawienia', exact: true }).click();
-	await dialog.waitFor({ state: 'hidden' });
-	await shot('wallpaper-05-display-opaque');
-	assert(
-		await page.locator('html').evaluate((el) => el.classList.contains('has-frosted-glass-opaque'))
-	);
+	if (!contractOnly) {
+		await openSettings();
+		await select('fontFamily', 'Barlow');
+		await page.getByRole('button', { name: 'Frosted Glass 05', exact: true }).click();
+		await page.getByLabel('Wyłącz przezroczystość', { exact: true }).check();
+		await dialog.getByRole('button', { name: 'Zapisz ustawienia', exact: true }).click();
+		await dialog.waitFor({ state: 'hidden' });
+		await shot('wallpaper-05-display-opaque');
+		assert(
+			await page.locator('html').evaluate((el) => el.classList.contains('has-frosted-glass-opaque'))
+		);
+	}
 	// Exercise real ChatService stream consumption using a controllable browser Response.
 	// No component/store internals are involved in these token and abort probes.
 	await page.goto(base);
@@ -702,7 +732,9 @@ try {
 	);
 	assert.deepEqual(errors, []);
 	console.log(
-		'PASS historical reopen, second wallpaper/font and opaque Frosted Glass; no runtime errors'
+		contractOnly
+			? 'PASS new and historical reopen; no runtime errors'
+			: 'PASS historical reopen, second wallpaper/font and opaque Frosted Glass; no runtime errors'
 	);
 } catch (error) {
 	console.error('Original chart test failure:', error);

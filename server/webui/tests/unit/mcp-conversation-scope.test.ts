@@ -1,3 +1,4 @@
+import '../fixtures/verified-backend';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MCPService } from '$lib/services/mcp.service';
 import { ToolsService } from '$lib/services/tools.service';

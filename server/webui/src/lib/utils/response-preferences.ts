@@ -26,21 +26,21 @@ export const RESPONSE_PREFERENCES = [
 		name: 'Charts',
 		group: 'formatting',
 		instruction:
-			'When numeric data support a meaningful comparison, trend, or distribution, you MUST include a valid fenced llampart-chart JSON block whenever a compliant chart can be produced. You MUST follow the llampart chart format instructions, including the required JSON schema, supported chart types, accurate data, and all technical limits. Check JSON syntax, schema compliance, data accuracy, and limits before responding. Simplify the visualization when necessary without inventing or distorting data. Do not chart a single number or insufficient data. If a compliant chart cannot be created, use a Markdown table or clear text instead. Never output an invalid llampart-chart block.'
+			'When numeric data support a meaningful comparison, trend or distribution, you MUST use a chart whenever it improves understanding. Do not use charts for isolated numbers or insufficient data.'
 	},
 	{
 		key: 'responsePrefDiagrams',
 		name: 'Diagrams',
 		group: 'formatting',
 		instruction:
-			'When a process, workflow, state transition, hierarchy, or project schedule would be clearer visually, you MUST include a valid fenced mermaid diagram whenever a compliant diagram can be produced. You MUST follow the llampart diagram format instructions, including supported diagram families, valid Mermaid syntax, safety restrictions, and all technical size and complexity limits. Use only flowchart, stateDiagram-v2, mindmap, or gantt. Check Mermaid syntax, safety, and limits before responding. Simplify overly complex diagrams without inventing steps or relationships. If a compliant diagram cannot be created, use a clear Markdown or text explanation instead. Never output invalid Mermaid code.'
+			'When a process, workflow, hierarchy, architecture, relationship or schedule is clearer visually, you MUST use a diagram. Prefer diagrams over lengthy textual descriptions when they improve understanding.'
 	},
 	{
 		key: 'responsePrefForms',
 		name: 'Forms',
 		group: 'formatting',
 		instruction:
-			'When collecting several independent answers, structured details, or choices would be easier through an interactive form, prefer offering llampart-form using the existing form proposal protocol. Let the user complete and submit the form explicitly. Use normal text for simple questions, explanations, code, and situations where a form adds no value. Do not duplicate form questions as Markdown or output a raw component specification in the initial response.'
+			'When collecting several independent answers or choices would be useful, you MUST use an interactive form instead of a list of questions. Ask simple questions normally.'
 	},
 	{
 		key: 'responsePrefNoDecorations',

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CHART_SOURCE_COLUMNS, compileChartDeclaration } from './chart-compiler';
 import { MAX_CHART_SOURCE_BYTES, MAX_MESSAGE_CHARTS } from '$lib/markdown/chart-blocks';
 import {
 	diagnostic,
@@ -99,7 +100,43 @@ export const chartSchema = z.union([cartesian, circular]).superRefine((spec, ctx
 	}
 });
 
-export type ChartSpec = z.infer<typeof chartSchema>;
+// Internal presentation metadata, never accepted by the public legacy JSON schema.
+export type ChartSpec = z.infer<typeof chartSchema> & {
+	readonly [CHART_SOURCE_COLUMNS]?: readonly string[];
+};
+
+const columns = z
+	.array(label)
+	.min(2)
+	.max(CHART_LIMITS.series + 1)
+	.refine((names) => new Set(names).size === names.length, {
+		params: { diagnostic: 'chart.collision' }
+	});
+const positionalRow = z
+	.array(z.union([label, number]))
+	.min(2)
+	.max(CHART_LIMITS.series + 1);
+const declarationSchema = z
+	.union([
+		cartesian.omit({ xKey: true, series: true, data: true }).extend({
+			columns,
+			rows: z.array(positionalRow).min(1).max(CHART_LIMITS.points)
+		}),
+		circular.omit({ labelKey: true, valueKey: true, data: true }).extend({
+			columns: columns.length(2),
+			rows: z.array(positionalRow.length(2)).min(1).max(CHART_LIMITS.slices)
+		})
+	])
+	.superRefine((declaration, ctx) => {
+		for (const [i, row] of declaration.rows.entries())
+			if (row.length !== declaration.columns.length)
+				ctx.addIssue({
+					code: 'custom',
+					path: ['rows', i],
+					params: { diagnostic: 'chart.columns' },
+					message: 'chart.columns'
+				});
+	});
 export type ChartResult =
 	{ success: true; spec: ChartSpec } | { success: false; diagnostic: VisualizationDiagnostic };
 
@@ -169,6 +206,32 @@ export function parseChart(source: string): ChartResult {
 		const input = json as Record<string, unknown>;
 		const maxRows = input.type === 'donut' ? CHART_LIMITS.slices : CHART_LIMITS.points;
 		if (Object.keys(input).length > 11) return failure('chart.columns');
+		// Either tabular field selects the new contract. Strict declaration validation
+		// rejects incomplete declarations and all hybrids, with no legacy fallback.
+		if (Object.hasOwn(input, 'columns') || Object.hasOwn(input, 'rows')) {
+			if (Array.isArray(input.columns) && input.columns.length > CHART_LIMITS.series + 1)
+				return failure('chart.seriesLimit', 'columns', CHART_LIMITS.series);
+			if (Array.isArray(input.rows) && input.rows.length > maxRows)
+				return failure('chart.dataLimit', 'rows', maxRows);
+			for (const [i, row] of (Array.isArray(input.rows) ? input.rows : []).entries()) {
+				if (!Array.isArray(row)) return failure('chart.field', `rows[${i}]`);
+				if (row.length > CHART_LIMITS.series + 1) return failure('chart.columns', `rows[${i}]`);
+			}
+			const declaration = declarationSchema.safeParse(input);
+			if (!declaration.success)
+				return schemaFailure(declaration.error.issues, input.type === 'donut', input);
+			const normalized = compileChartDeclaration(declaration.data);
+			const compiled = chartSchema.safeParse(normalized);
+			return compiled.success
+				? {
+						success: true,
+						spec: {
+							...compiled.data,
+							[CHART_SOURCE_COLUMNS]: Object.freeze([...declaration.data.columns])
+						}
+					}
+				: schemaFailure(compiled.error.issues, input.type === 'donut', normalized);
+		}
 		if (Array.isArray(input.data) && input.data.length > maxRows)
 			return failure('chart.dataLimit', 'data', maxRows);
 		if (Array.isArray(input.series) && input.series.length > CHART_LIMITS.series)

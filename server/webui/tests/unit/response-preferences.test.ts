@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { SETTING_CONFIG_DEFAULT } from '$lib/constants/settings-config';
 import { parseSettingsConfig, validateSettingsPatch } from '$lib/utils/settings-schema';
 import { CHART_INSTRUCTIONS } from '$lib/markdown/chart-instructions';
 import { MERMAID_INSTRUCTIONS } from '$lib/markdown/mermaid-instructions';
 import { TABLE_INSTRUCTIONS } from '$lib/markdown/table-instructions';
+import { FORM_CAPABILITY_INSTRUCTIONS } from '$lib/forms/form-protocol';
 import {
 	RESPONSE_PREFERENCES,
 	buildResponsePreferenceInstructions,
@@ -15,6 +17,60 @@ import type { ApiChatMessageData } from '$lib/types/api';
 const all = Object.fromEntries(RESPONSE_PREFERENCES.map(({ key }) => [key, true]));
 
 describe('response preferences contract', () => {
+	it('keeps the single-pass form technical instruction and all other preferences byte-identical', () => {
+		const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+		expect(hash(FORM_CAPABILITY_INSTRUCTIONS)).toBe(
+			'787c063b5a015272e1338ea539e675a4617958e1bc8fc6fc4effba62c24f4f18'
+		);
+		const unchanged = RESPONSE_PREFERENCES.filter(
+			({ name }) => !['Charts', 'Diagrams', 'Forms'].includes(name)
+		).map(({ instruction }) => instruction);
+		expect(hash(JSON.stringify(unchanged))).toBe(
+			'e2136a418b5a44bf5c963e7ec7aa5bed6deee64deaaa454123c9ad26d9ad2c45'
+		);
+	});
+	it.each([
+		['chartsEnabled', 'responsePrefCharts', CHART_INSTRUCTIONS],
+		['diagramsEnabled', 'responsePrefDiagrams', MERMAID_INSTRUCTIONS],
+		['interactiveFormsEnabled', 'responsePrefForms', FORM_CAPABILITY_INSTRUCTIONS]
+	] as const)(
+		'keeps technical capability and behavioral preview independent for %s',
+		(capability, preference, technical) => {
+			const instruction = RESPONSE_PREFERENCES.find(({ key }) => key === preference)!.instruction;
+			expect(instruction).toContain('MUST');
+			expect(instruction).not.toMatch(
+				/JSON|Markdown|llampart-|mermaid|schema|fence|limit|component|line,|gantt|validate/i
+			);
+			for (const enabled of [false, true])
+				for (const preferred of [false, true]) {
+					const settings = Object.freeze({
+						chartsEnabled: false,
+						diagramsEnabled: false,
+						interactiveFormsEnabled: false,
+						[capability]: enabled,
+						[preference]: preferred
+					});
+					const preview = buildResponsePreferenceInstructions(settings);
+					const request = withChatInstructions([], settings);
+					const text = String(request[0].content);
+					expect(text.split(technical)).toHaveLength(enabled ? 2 : 1);
+					expect(text.includes(instruction)).toBe(enabled && preferred);
+					expect(preview.includes(instruction)).toBe(enabled && preferred);
+					if (preview) expect(text.split(preview)).toHaveLength(2);
+					expect(
+						buildResponsePreferenceInstructions({ ...settings, minimalContextMode: true })
+					).toBe('');
+					expect(withChatInstructions(request, { ...settings, minimalContextMode: true })).toEqual(
+						[]
+					);
+					expect(settings[preference]).toBe(preferred);
+					const toggled = { ...settings, [capability]: !enabled };
+					withChatInstructions(request, toggled);
+					expect(toggled[preference]).toBe(preferred);
+					expect(withChatInstructions(request, settings)).toEqual(request);
+				}
+		}
+	);
 	it.each(
 		[false, true].flatMap((chartsEnabled) =>
 			[false, true].map((diagramsEnabled) => ({ chartsEnabled, diagramsEnabled }))

@@ -72,6 +72,26 @@ function importFontPatch(settings: Record<string, unknown>) {
 	settingsStore.initialize();
 }
 describe('settings preview with mock storage', () => {
+	it.each([
+		['chartsEnabled', 'responsePrefCharts'],
+		['diagramsEnabled', 'responsePrefDiagrams'],
+		['interactiveFormsEnabled', 'responsePrefForms']
+	] as const)(
+		'retains saved %s preferences across capability toggles and reloads',
+		(capability, preference) => {
+			settingsStore.updateMultipleConfig({ [capability]: true, [preference]: true });
+			for (const enabled of [false, true]) {
+				settingsStore.updateMultipleConfig({ [capability]: enabled });
+				settingsStore.initialize();
+				expect(config()[capability]).toBe(enabled);
+				expect(config()[preference]).toBe(true);
+				expect(parseSettingsStorage(storage.get(CONFIG_LOCALSTORAGE_KEY)!)[preference]).toBe(true);
+				const preview = buildResponsePreferenceInstructions(config());
+				const instruction = RESPONSE_PREFERENCES.find(({ key }) => key === preference)!.instruction;
+				expect(preview.includes(instruction)).toBe(enabled);
+			}
+		}
+	);
 	it.each(Object.keys(FONT_CATALOG) as FontFamilyId[])(
 		'previews/cancels/saves/reloads/imports %s through the real store',
 		(fontFamily) => {

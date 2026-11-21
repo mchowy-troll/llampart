@@ -1,4 +1,5 @@
 import type { ChartSpec } from './chart-schema';
+import { CHART_SOURCE_COLUMNS } from './chart-compiler';
 import { serializeCsv } from '$lib/utils/csv';
 
 export function chartCsv(spec: ChartSpec): string {
@@ -7,9 +8,10 @@ export function chartCsv(spec: ChartSpec): string {
 			? [spec.xKey, ...spec.series.map((series) => series.key)]
 			: [spec.labelKey, spec.valueKey];
 	const headers =
-		'series' in spec
+		spec[CHART_SOURCE_COLUMNS] ??
+		('series' in spec
 			? [spec.xLabel || spec.xKey, ...spec.series.map((series) => series.label)]
-			: [spec.labelKey, spec.valueKey];
+			: [spec.labelKey, spec.valueKey]);
 	return serializeCsv([headers, ...spec.data.map((row) => keys.map((key) => row[key]))]);
 }
 

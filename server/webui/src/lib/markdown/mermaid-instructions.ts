@@ -1,2 +1,9 @@
-export const MERMAID_INSTRUCTIONS =
-	'llampart diagram format (use when requested or helpful): use fenced Markdown mermaid blocks with valid Mermaid syntax and a concise descriptive %% title: comment after the diagram header. Only flowchart (or graph), stateDiagram-v2, mindmap, gantt are supported. Organize related steps in meaningful subgraphs or composite states when appropriate; preserve real relationships and directions. Do not declare colors, fonts, styles, themes, configuration directives or frontmatter. No HTML, links, images, icons or executable/click actions. Represent real information only; never invent steps or relationships. Maximum 8 diagrams per answer, 48 KiB UTF-8 per block, 1200 lines per block and 600 edges. Before emitting a closed fence, check syntax, balanced delimiters, identifiers, relationships and (for Gantt) dates and dependencies for consistency. Simplify overly complex diagrams within these limits; use an ordinary Markdown table or text if a valid diagram cannot be prepared. This is a preflight check, not knowledge of the later browser rendering result. Explicit user instructions take precedence but cannot override application safety limits or supported families.';
+export const MERMAID_INSTRUCTIONS = `Use diagrams when requested or when relationships, processes or hierarchies are clearer visually. Output a closed mermaid Markdown fence.
+
+Supported types: flowchart (or graph), stateDiagram-v2, mindmap, gantt. Add a concise %% title: comment immediately after the diagram header.
+
+Use standard Mermaid syntax, simple identifiers and properly quoted labels. Group related elements when useful. Preserve real relationships, directions and dates.
+
+No styling, colors, fonts, directives, frontmatter, HTML, links, images, icons or interactive actions.
+
+Limits: 8 diagrams per answer, 48 KiB, 1200 lines and 600 edges per diagram. Check syntax, identifiers and dependencies before closing the fence. Never invent information. Use text or a table if a valid diagram cannot be produced.`;

@@ -511,8 +511,7 @@ export const pl: TranslationDictionary = {
 		fieldChartsEnabled: 'Włącz wykresy',
 		fieldDiagramsEnabled: 'Włącz diagramy',
 		info: {
-			interactiveFormsEnabled:
-				'Pozwala modelowi proponować przydatne formularze. Dodaje krótką instrukcję możliwości; tylko rzeczywista propozycja wymaga dodatkowego żądania z pełnym katalogiem. Wyłączenie zachowuje zapisane formularze jako tekst tylko do odczytu.',
+			interactiveFormsEnabled: 'Pozwala modelowi używać inteligentnych formularzy.',
 			chartsEnabled:
 				'Włącza instrukcje formatu, renderowanie, podgląd i eksport wykresów. Preferencje odpowiedzi są zapisywane niezależnie.',
 			diagramsEnabled:
