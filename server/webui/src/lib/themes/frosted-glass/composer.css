@@ -212,11 +212,11 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.18),
 		0 1px 2px rgba(0, 0, 0, 0.045) !important;
-	backdrop-filter: var(--llampart-glass-filter-10-110, blur(10px) saturate(110%)) !important;
 	-webkit-backdrop-filter: var(
 		--llampart-glass-filter-10-110,
 		blur(10px) saturate(110%)
 	) !important;
+	backdrop-filter: var(--llampart-glass-filter-10-110, blur(10px) saturate(110%)) !important;
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme
@@ -294,11 +294,11 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme [data-slot='sheet-conte
 		0 1px 2px rgba(0, 0, 0, 0.06),
 		0 4px 12px rgba(0, 0, 0, 0.055),
 		0 16px 32px rgba(0, 0, 0, 0.045) !important;
-	backdrop-filter: var(--llampart-glass-filter-18-116, blur(18px) saturate(116%)) !important;
 	-webkit-backdrop-filter: var(
 		--llampart-glass-filter-18-116,
 		blur(18px) saturate(116%)
 	) !important;
+	backdrop-filter: var(--llampart-glass-filter-18-116, blur(18px) saturate(116%)) !important;
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme [data-slot='dropdown-menu-content'] *,
@@ -402,11 +402,11 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 		0 1px 2px rgba(0, 0, 0, 0.04),
 		0 8px 26px rgba(0, 0, 0, 0.036),
 		0 20px 48px rgba(0, 0, 0, 0.028) !important;
-	backdrop-filter: var(--llampart-glass-filter-28-132, blur(28px) saturate(132%)) !important;
 	-webkit-backdrop-filter: var(
 		--llampart-glass-filter-28-132,
 		blur(28px) saturate(132%)
 	) !important;
+	backdrop-filter: var(--llampart-glass-filter-28-132, blur(28px) saturate(132%)) !important;
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-plus-trigger,
@@ -463,11 +463,11 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 		inset 0 1px 0 rgba(255, 255, 255, 0.24),
 		0 1px 2px rgba(0, 0, 0, 0.028) !important;
 	color: #111111 !important;
-	backdrop-filter: var(--llampart-glass-filter-14-124, blur(14px) saturate(124%)) !important;
 	-webkit-backdrop-filter: var(
 		--llampart-glass-filter-14-124,
 		blur(14px) saturate(124%)
 	) !important;
+	backdrop-filter: var(--llampart-glass-filter-14-124, blur(14px) saturate(124%)) !important;
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-action-button:hover,
@@ -596,11 +596,11 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.2),
 		0 1px 2px rgba(0, 0, 0, 0.024) !important;
-	backdrop-filter: var(--llampart-glass-filter-16-126, blur(16px) saturate(126%)) !important;
 	-webkit-backdrop-filter: var(
 		--llampart-glass-filter-16-126,
 		blur(16px) saturate(126%)
 	) !important;
+	backdrop-filter: var(--llampart-glass-filter-16-126, blur(16px) saturate(126%)) !important;
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme
@@ -708,8 +708,8 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	--tw-ring-shadow: 0 0 #0000 !important;
 	--tw-shadow: 0 0 #0000 !important;
 	--tw-shadow-colored: 0 0 #0000 !important;
-	backdrop-filter: var(--llampart-glass-filter-8-104, blur(8px) saturate(104%)) !important;
 	-webkit-backdrop-filter: var(--llampart-glass-filter-8-104, blur(8px) saturate(104%)) !important;
+	backdrop-filter: var(--llampart-glass-filter-8-104, blur(8px) saturate(104%)) !important;
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme

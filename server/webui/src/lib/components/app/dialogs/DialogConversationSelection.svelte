@@ -40,7 +40,7 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="z-[1000000]" />
 
-		<Dialog.Content class="z-[1000001] max-w-2xl">
+		<Dialog.Content class="llampart-solid-dialog-content z-[1000001] max-w-2xl">
 			<Dialog.Header>
 				<Dialog.Title>
 					{mode === 'export'

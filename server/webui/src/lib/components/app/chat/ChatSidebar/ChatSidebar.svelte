@@ -431,7 +431,7 @@
 
 				<Button
 					aria-label={t('sidebar.exitSelectionMode')}
-					class="h-8 w-8 p-0"
+					class="llampart-sidebar-selection-close h-8 w-8 p-0"
 					onclick={deactivateSelectionMode}
 					variant="ghost"
 				>
@@ -869,23 +869,41 @@
 		min-width: 0;
 	}
 
+	:global(.llampart-sidebar-selection-close),
+	.llampart-sidebar-bulk-action {
+		background: transparent;
+		color: var(--llampart-sidebar-action-foreground);
+		transition: color 150ms ease-out;
+	}
+
+	:global(.llampart-sidebar-selection-close) {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+
+	:global(.llampart-sidebar-selection-close svg),
+	.llampart-sidebar-bulk-action :global(svg) {
+		stroke-width: 1.65;
+	}
+
 	.llampart-sidebar-bulk-action {
 		display: flex;
 		height: 2rem;
 		align-items: center;
 		justify-content: center;
 		border-radius: 0.375rem;
-		color: var(--llampart-sidebar-action-foreground);
-		transition:
-			background-color 150ms ease-out,
-			color 150ms ease-out;
 	}
 
+	:global(.llampart-sidebar-selection-close:hover:not(:disabled)),
+	:global(.llampart-sidebar-selection-close:focus-visible:not(:disabled)),
 	.llampart-sidebar-bulk-action:hover:not(:disabled),
 	.llampart-sidebar-bulk-action:focus-visible:not(:disabled) {
-		background: var(--accent);
-		color: var(--accent-foreground);
-		outline: none;
+		color: var(--llampart-sidebar-action-hover-foreground);
+	}
+
+	.llampart-sidebar-bulk-action:focus-visible:not(:disabled) {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
 	}
 
 	.llampart-sidebar-bulk-action:disabled {
