@@ -30,6 +30,12 @@
 	--llampart-chat-messages-bottom-margin: 4rem;
 	--llampart-chat-messages-bottom-margin-md: 6rem;
 
+	/* Shared outer geometry for the About and settings dialogs. */
+	--llampart-dialog-aspect-ratio: calc(16 / 10);
+	--llampart-dialog-viewport-gap: 2rem;
+	--llampart-dialog-max-width: calc(100vw - var(--llampart-dialog-viewport-gap));
+	--llampart-dialog-max-height: calc(100dvh - var(--llampart-dialog-viewport-gap));
+
 	/* Base UI primitives shared by Tailwind's theme bridge and app layers. */
 	--radius: 0.625rem;
 	--layer-popover: 1000000;
@@ -37,4 +43,11 @@
 	--llampart-scrollbar-size: 6px;
 	--llampart-scrollbar-radius: 3px;
 	--llampart-scrollbar-transition: 0.2s ease;
+}
+
+@media (min-width: 768px) {
+	:root {
+		--llampart-dialog-max-width: 60vw;
+		--llampart-dialog-max-height: 80dvh;
+	}
 }
