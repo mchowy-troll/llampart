@@ -15,15 +15,10 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { t } from '$lib/i18n';
 import { DatabaseService } from '$lib/services/database.service';
 import { ChatService } from '$lib/services/chat.service';
-import { liveInferenceStore } from '$lib/stores/live-inference.svelte';
-import {
-	hasFormProposal,
-	recoverFormProposal,
-	formVisibleText,
-	formFallbackText
-} from '$lib/forms/form-protocol';
-import { formDefaults } from '$lib/services/interactive-forms';
-import { FORM_LIMITS, formBytes } from '$lib/forms/form-limits';
+import { backendGenerationRate, mergeGenerationTimings } from '$lib/stores/live-inference.svelte';
+import { hasFormProposal, readFormDeclaration, formVisibleText } from '$lib/forms/form-protocol';
+import { compileFormDeclaration } from '$lib/forms/form-compiler';
+import { formDefaults, validateInteractiveForm } from '$lib/services/interactive-forms';
 import type { InteractiveForm } from '$lib/types/interactive-forms';
 import { getApiProvider } from '$lib/services/providers';
 import { conversationsStore } from '$lib/stores/conversations.svelte';
@@ -391,7 +386,7 @@ class ChatStore {
 		// Sync streaming content to activeMessages so UI displays current content
 		if (s?.response && s?.messageId) {
 			const idx = conversationsStore.findMessageIndex(s.messageId);
-			if (idx !== -1) {
+			if (idx !== -1 && !conversationsStore.activeMessages[idx].interactiveForm) {
 				conversationsStore.updateMessageAtIndex(idx, { content: s.response });
 			}
 		}
@@ -1604,6 +1599,7 @@ class ChatStore {
 		let streamedContent = '';
 		let streamedReasoningContent = '';
 		let streamedToolCalls = '';
+		let lastGenerationTimings: ChatMessageTimings | undefined;
 		let formDecisionCompleted = false;
 		let formDecisionRefused = false;
 		let resolvedModel: string | null = null;
@@ -1612,11 +1608,12 @@ class ChatStore {
 		let completionWrite = Promise.resolve();
 		const convId = assistantMessage.convId;
 		// Selection/branch restoration replaces this array. Returning to the same
-		// conversation later must not revive an abandoned auxiliary form request.
+		// conversation later must not revive an abandoned form operation.
 		const formMessages = conversationsStore.activeMessages;
 		let formNode = conversationsStore.activeConversation?.currNode;
 		const isFormPreparationCurrent = () =>
 			operationModel.chatInstructions?.minimalContextMode !== true &&
+			config().minimalContextMode !== true &&
 			!abortController.signal.aborted &&
 			this.abortControllers.get(convId) === abortController &&
 			ChatService.isProviderRequestContextCurrent(providerRequestContext) &&
@@ -1660,67 +1657,13 @@ class ChatStore {
 			if (operationModel.chatInstructions?.minimalContextMode === true)
 				return { update: { content: text() }, isCurrent: ownsOperation };
 			if (!hasFormProposal(raw)) return { update: { content: text() }, isCurrent: ownsOperation };
-			const selectedNode = conversationsStore.activeConversation?.currNode;
 			const isCurrent = () =>
-				!abortController.signal.aborted &&
-				this.abortControllers.get(convId) === abortController &&
-				ChatService.isProviderRequestContextCurrent(providerRequestContext) &&
-				config().interactiveFormsEnabled === true &&
-				operationModel.interactiveFormsEpoch === settingsStore.interactiveFormsEpoch &&
-				conversationsStore.activeConversation?.id === convId &&
-				conversationsStore.activeConversation.currNode === selectedNode &&
-				conversationsStore.activeMessages === formMessages &&
+				ownsOperation() &&
+				isFormPreparationCurrent() &&
 				formMessages.some((m) => m.id === messageId && m.convId === convId && m.content === raw);
 			if (!isCurrent()) return;
-			// The main request has ended. Keep its context, but do not present its
-			// last generation speed as activity in the independent specification request.
-			const processing = this.getProcessingState(convId);
-			if (processing)
-				this.setProcessingState(convId, {
-					...processing,
-					status: 'idle',
-					hasNextToken: false,
-					tokensPerSecond: undefined,
-					promptProgress: undefined
-				});
 			if (!formDecisionCompleted) return { update: { content: text() }, isCurrent };
-			const proposal = recoverFormProposal(raw);
-			if (!proposal)
-				return { update: { content: t('interactiveForms.proposalFailed') }, isCurrent };
-			const content = formFallbackText(proposal);
-			if (formBytes(content) > FORM_LIMITS.sourceBytes) return { update: { content }, isCurrent };
-			const spec = await liveInferenceStore.withRequest(
-				convId,
-				abortController.signal,
-				isCurrent,
-				(inference) =>
-					ChatService.generateInteractiveForm(
-						proposal,
-						operationModel,
-						abortController.signal,
-						isCurrent,
-						inference
-					)
-			);
-			if (!isCurrent()) return;
-			if (!spec) return { update: { content }, isCurrent };
-			const introduction = proposal?.structured ? proposal.intro : content;
-			return {
-				isCurrent,
-				update: {
-					content: introduction,
-					interactiveForm: {
-						id: uuid(),
-						messageId,
-						conversationId: convId,
-						sourceContent: introduction,
-						spec,
-						values: formDefaults(spec),
-						revision: 0,
-						status: 'draft'
-					}
-				}
-			};
+			return { isCurrent, update: this.completedFormUpdate(raw, messageId, convId) };
 		};
 		let titleAttempted = false;
 		const generateFirstTitle = async (content: string): Promise<void> => {
@@ -1919,22 +1862,16 @@ class ChatStore {
 					updateActiveMessage(assistantMessage.id, { timings: persistedTimings });
 				},
 				onTimings: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => {
-					if (
-						!acceptsCallbacks() ||
-						(hasFormProposal(streamedContent) && !isFormPreparationCurrent())
-					)
-						return;
-					const tokensPerSecond =
-						timings?.predicted_ms && timings?.predicted_n
-							? (timings.predicted_n / timings.predicted_ms) * 1000
-							: 0;
+					if (!acceptsCallbacks()) return;
+					lastGenerationTimings = mergeGenerationTimings(lastGenerationTimings, timings);
+					const tokensPerSecond = backendGenerationRate(timings);
 					this.updateProcessingStateFromTimings(
 						{
-							prompt_n: timings?.prompt_n || 0,
+							prompt_n: timings?.prompt_n,
 							prompt_ms: timings?.prompt_ms,
-							predicted_n: timings?.predicted_n || 0,
+							predicted_n: timings?.predicted_n,
 							predicted_per_second: tokensPerSecond,
-							cache_n: timings?.cache_n || 0,
+							cache_n: timings?.cache_n,
 							prompt_progress: promptProgress
 						},
 						convId,
@@ -2179,6 +2116,7 @@ class ChatStore {
 						onProviderResult: (
 							event: import('$lib/types/provider').ProviderChatCompletionStreamEvent
 						) => {
+							if (!acceptsCallbacks()) return;
 							if (event.refusal || event.toolCalls?.length) formDecisionRefused = true;
 							if (event.finishReason)
 								formDecisionCompleted =
@@ -2208,6 +2146,7 @@ class ChatStore {
 					providerRequestContext,
 					stream: true,
 					onProviderResult: (event) => {
+						if (!acceptsCallbacks()) return;
 						if (event.refusal || event.toolCalls?.length) formDecisionRefused = true;
 						if (event.finishReason)
 							formDecisionCompleted =
@@ -2236,9 +2175,11 @@ class ChatStore {
 						streamedContent ||= finalContent || '';
 						streamedReasoningContent ||= reasoningContent || '';
 						streamedToolCalls ||= toolCalls || '';
-						const persistedTimings = withContextTotal(timings);
+						const persistedTimings = withContextTotal(
+							mergeGenerationTimings(lastGenerationTimings, timings)
+						);
 						const raw = streamedContent || finalContent || '';
-						// The auxiliary form specification may be abandoned on navigation.
+						// Form compilation may be abandoned on navigation.
 						// Its view lease must never prevent saving the primary response.
 						if (hasFormProposal(raw)) {
 							const primary = {
@@ -2342,11 +2283,13 @@ class ChatStore {
 						await DatabaseService.updateMessage(
 							currentAssistantMessageId,
 							partial,
-							ownsPersistence
+							ownsPersistence,
+							{ preserveInteractiveForm: true }
 						);
 						if (ownsOperation() && conversationsStore.activeConversation?.id === convId) {
 							const index = conversationsStore.findMessageIndex(currentAssistantMessageId);
-							if (index !== -1) conversationsStore.updateMessageAtIndex(index, partial);
+							if (index !== -1 && !conversationsStore.activeMessages[index].interactiveForm)
+								conversationsStore.updateMessageAtIndex(index, partial);
 						}
 					} catch (error) {
 						console.error('Failed to preserve partial response:', error);
@@ -2424,6 +2367,40 @@ class ChatStore {
 		}
 	}
 
+	/** Local construction only; callers own terminal evidence, activation and write leases. */
+	private completedFormUpdate(
+		raw: string,
+		messageId: string,
+		convId: string
+	): {
+		content: string;
+		interactiveForm?: InteractiveForm;
+	} {
+		const declaration = readFormDeclaration(raw);
+		if (declaration) {
+			try {
+				const spec = compileFormDeclaration(declaration);
+				const interactiveForm = validateInteractiveForm(
+					{
+						id: uuid(),
+						messageId,
+						conversationId: convId,
+						sourceContent: declaration.intro,
+						spec,
+						values: formDefaults(spec),
+						revision: 0,
+						status: 'draft'
+					},
+					{ id: messageId, convId, role: 'assistant' }
+				);
+				return { content: declaration.intro, interactiveForm };
+			} catch {
+				// Strict output/record validation failed: retain questions, never retry generation.
+			}
+		}
+		return { content: formVisibleText(raw, true) || t('interactiveForms.proposalFailed') };
+	}
+
 	async stopGeneration(): Promise<void> {
 		for (const reservation of this.sendReservations.values()) {
 			if (reservation.conversationId === (conversationsStore.activeConversation?.id ?? null))
@@ -2475,6 +2452,12 @@ class ChatStore {
 		if (this.resumingStreams.has(convId) || this.isChatLoadingInternal(convId)) return;
 		const state = ChatService.getResumableState(convId);
 		if (!state) return;
+		const formMessages = conversationsStore.activeMessages;
+		const formSelection = conversationsStore.selectionRevision;
+		const formNode = conversationsStore.activeConversation?.currNode;
+		const formEpoch = settingsStore.interactiveFormsEpoch;
+		const formsEnabled =
+			config().minimalContextMode !== true && config().interactiveFormsEnabled === true;
 		const operationId = uuid();
 		const abortController = new AbortController();
 		this.resumingStreams.set(convId, operationId);
@@ -2498,7 +2481,7 @@ class ChatStore {
 					message.convId === convId &&
 					message.role === MessageRole.ASSISTANT
 			);
-			if (!assistantMessage) {
+			if (!assistantMessage || assistantMessage.interactiveForm) {
 				ChatService.discardResumableStream(convId);
 				return;
 			}
@@ -2530,6 +2513,21 @@ class ChatStore {
 				!completionStarted &&
 				!abortController.signal.aborted &&
 				ChatService.isProviderRequestContextCurrent(requestContext);
+			const formIsCurrent = () =>
+				ownsOperation() &&
+				!abortController.signal.aborted &&
+				ChatService.isProviderRequestContextCurrent(requestContext) &&
+				formsEnabled &&
+				config().minimalContextMode !== true &&
+				config().interactiveFormsEnabled === true &&
+				settingsStore.interactiveFormsEpoch === formEpoch &&
+				conversationsStore.activeConversation?.id === convId &&
+				conversationsStore.selectionRevision === formSelection &&
+				conversationsStore.activeConversation.currNode === formNode &&
+				conversationsStore.activeMessages === formMessages;
+			let formCompleted = false;
+			let formRefused = toolCalls.length > 0;
+			let resumeTimings = assistantMessage.timings;
 			queuedGenerationReady(convId);
 			const resolvedContextTotal = this.getContextTotal(state.model);
 			const withContextTotal = (timings?: ChatMessageTimings): ChatMessageTimings | undefined =>
@@ -2575,6 +2573,13 @@ class ChatStore {
 				const resumed = await ChatService.resumeStream(
 					state,
 					{
+						onProviderResult: (event) => {
+							if (!acceptsCallbacks()) return;
+							if (event.refusal || event.toolCalls?.length) formRefused = true;
+							if (event.finishReason)
+								formCompleted =
+									!formRefused && ['stop', 'end_turn', 'completed'].includes(event.finishReason);
+						},
 						resumeSeed: {
 							content: assistantMessage.content,
 							reasoningContent: assistantMessage.reasoningContent ?? '',
@@ -2617,17 +2622,15 @@ class ChatStore {
 						},
 						onTimings: (timings, promptProgress) => {
 							if (!acceptsCallbacks()) return;
-							const tokensPerSecond =
-								timings?.predicted_ms && timings.predicted_n
-									? (timings.predicted_n / timings.predicted_ms) * 1000
-									: 0;
+							resumeTimings = mergeGenerationTimings(resumeTimings, timings);
+							const tokensPerSecond = backendGenerationRate(timings);
 							this.updateProcessingStateFromTimings(
 								{
-									prompt_n: timings?.prompt_n || 0,
+									prompt_n: timings?.prompt_n,
 									prompt_ms: timings?.prompt_ms,
-									predicted_n: timings?.predicted_n || 0,
+									predicted_n: timings?.predicted_n,
 									predicted_per_second: tokensPerSecond,
-									cache_n: timings?.cache_n || 0,
+									cache_n: timings?.cache_n,
 									prompt_progress: promptProgress
 								},
 								convId,
@@ -2656,18 +2659,40 @@ class ChatStore {
 						onComplete: async (content, reasoningContent, timings, serializedToolCalls) => {
 							if (!acceptsCallbacks()) return;
 							completionStarted = true;
+							const raw = content ?? assistantMessage.content;
 							const update: Partial<DatabaseMessage> = {
-								content,
+								content: raw,
 								reasoningContent,
 								toolCalls: serializedToolCalls ?? '',
 								...(assistantMessage.model ? { model: assistantMessage.model } : {}),
 								...(assistantMessage.modelInfo ? { modelInfo: assistantMessage.modelInfo } : {}),
-								timings: withContextTotal(timings)
+								timings: withContextTotal(mergeGenerationTimings(resumeTimings, timings))
 							};
 							await DatabaseService.updateMessage(assistantMessage.id, update, ownsOperation);
 							if (!ownsOperation()) return;
 							Object.assign(assistantMessage, update);
 							publishUpdate(update);
+							const formWriteIsCurrent = () =>
+								formIsCurrent() &&
+								formMessages.some(
+									(m) => m.id === assistantMessage.id && m.convId === convId && m.content === raw
+								);
+							if (
+								hasFormProposal(raw) &&
+								formCompleted &&
+								!serializedToolCalls &&
+								formWriteIsCurrent()
+							) {
+								const formUpdate = this.completedFormUpdate(raw, assistantMessage.id, convId);
+								await DatabaseService.updateMessage(
+									assistantMessage.id,
+									formUpdate,
+									formWriteIsCurrent
+								);
+								if (!formWriteIsCurrent()) return;
+								Object.assign(assistantMessage, formUpdate);
+								publishUpdate(formUpdate);
+							}
 						},
 						onError: (error) => {
 							reportError(error);
@@ -2687,7 +2712,9 @@ class ChatStore {
 							reasoningContent: assistantMessage.reasoningContent,
 							toolCalls: assistantMessage.toolCalls
 						};
-						await DatabaseService.updateMessage(assistantMessage.id, partial, ownsPersistence);
+						await DatabaseService.updateMessage(assistantMessage.id, partial, ownsPersistence, {
+							preserveInteractiveForm: true
+						});
 					}
 				} catch (error) {
 					reportError(error);
@@ -2720,7 +2747,7 @@ class ChatStore {
 			(await conversationsStore.getConversationMessages(conversationId)).find(
 				(message) => message.id === streamingState.messageId
 			);
-		if (streamingMessage?.role === MessageRole.ASSISTANT) {
+		if (streamingMessage?.role === MessageRole.ASSISTANT && !streamingMessage.interactiveForm) {
 			if (!isCurrent()) return;
 			try {
 				const updateData: Partial<DatabaseMessage> = {
@@ -2746,8 +2773,10 @@ class ChatStore {
 								: undefined
 					};
 				}
-				await DatabaseService.updateMessage(streamingMessage.id, updateData, isCurrent);
-				if (!isCurrent()) return;
+				await DatabaseService.updateMessage(streamingMessage.id, updateData, isCurrent, {
+					preserveInteractiveForm: true
+				});
+				if (!isCurrent() || streamingMessage.interactiveForm) return;
 				conversationsStore.messagePublished(conversationId, streamingMessage.id);
 				if (conversationsStore.activeConversation?.id === conversationId)
 					conversationsStore.updateMessageAtIndex(
@@ -3381,24 +3410,43 @@ class ChatStore {
 
 	updateProcessingStateFromTimings(
 		timingData: {
-			prompt_n: number;
+			prompt_n?: number;
 			prompt_ms?: number;
-			predicted_n: number;
-			predicted_per_second: number;
-			cache_n: number;
+			predicted_n?: number;
+			predicted_per_second?: number;
+			cache_n?: number;
 			prompt_progress?: ChatMessagePromptProgress;
 		},
 		conversationId?: string,
 		contextTotal?: number | null
 	): void {
-		const processingState = this.parseTimingData(timingData, contextTotal);
+		const targetId = conversationId || this.activeConversationId;
+		const previous = targetId ? this.getProcessingState(targetId) : null;
+		const processingState = this.parseTimingData(
+			{
+				...timingData,
+				prompt_n: timingData.prompt_n ?? previous?.promptTokens,
+				prompt_ms: timingData.prompt_ms ?? previous?.promptMs,
+				predicted_n:
+					timingData.predicted_n && timingData.predicted_n > 0
+						? timingData.predicted_n
+						: previous?.tokensDecoded,
+				cache_n: timingData.cache_n ?? previous?.cacheTokens,
+				predicted_per_second:
+					typeof timingData.predicted_per_second === 'number' &&
+					Number.isFinite(timingData.predicted_per_second) &&
+					timingData.predicted_per_second > 0
+						? timingData.predicted_per_second
+						: previous?.tokensPerSecond
+			},
+			contextTotal
+		);
 
 		if (processingState === null) {
 			console.warn('Failed to parse timing data - skipping update');
 			return;
 		}
 
-		const targetId = conversationId || this.activeConversationId;
 		if (targetId) {
 			this.setProcessingState(targetId, processingState);
 		}
@@ -3458,10 +3506,7 @@ class ChatStore {
 						prompt_n: message.timings.prompt_n || 0,
 						prompt_ms: message.timings.prompt_ms,
 						predicted_n: message.timings.predicted_n || 0,
-						predicted_per_second:
-							message.timings.predicted_n && message.timings.predicted_ms
-								? (message.timings.predicted_n / message.timings.predicted_ms) * 1000
-								: 0,
+						predicted_per_second: backendGenerationRate(message.timings),
 						cache_n: message.timings.cache_n || 0
 					},
 					contextTotal

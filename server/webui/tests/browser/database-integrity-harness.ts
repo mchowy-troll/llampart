@@ -3,6 +3,9 @@ import { runLegacyMigration } from '$lib/utils/legacy-migration';
 import { legacyScenarios } from './legacy-migration-harness';
 import { toolLifecycleScenario } from './tool-lifecycle-harness';
 import { toolImageScenario } from './tool-image-harness';
+import { compileFormDeclaration } from '$lib/forms/form-compiler';
+import { FORM_PROPOSAL, readFormDeclaration } from '$lib/forms/form-protocol';
+import { formDefaults, validateFormSpec } from '$lib/services/interactive-forms';
 import {
 	createConversationExportEnvelope,
 	parseConversationImport
@@ -610,7 +613,145 @@ async function currentNodeOwnership() {
 	};
 }
 
+async function interactiveFormsPersistence() {
+	const results = [];
+	for (const id of ['historical-form', 'compiled-form']) {
+		// The old persisted format has arbitrary historical IDs/option values. Never migrate it.
+		const spec =
+			id === 'historical-form'
+				? validateFormSpec({
+						root: 'legacy',
+						elements: {
+							legacy: { type: 'Container', props: { columns: 1 }, children: ['choice', 'send'] },
+							choice: {
+								type: 'Select',
+								props: {
+									field: 'language',
+									label: 'Language',
+									required: true,
+									help: '',
+									options: [
+										{ value: 'python', label: 'Python' },
+										{ value: 'rust', label: 'Rust' }
+									]
+								},
+								children: []
+							},
+							send: {
+								type: 'SubmitButton',
+								props: { label: 'Historical caption' },
+								children: [],
+								on: { press: { action: 'submit' } }
+							}
+						}
+					})
+				: compileFormDeclaration(
+						readFormDeclaration(
+							FORM_PROPOSAL +
+								JSON.stringify({
+									fields: [
+										{
+											type: 'select',
+											label: 'Language',
+											required: true,
+											options: ['Python', 'Rust']
+										}
+									]
+								})
+						)!
+					);
+		const owner = message(id, `${id}-assistant`, `${id}-root`, [], 'text', 'assistant', 'Intro');
+		owner.interactiveForm = {
+			id: `${id}-form`,
+			messageId: owner.id,
+			conversationId: id,
+			sourceContent: owner.content,
+			spec,
+			values: formDefaults(spec),
+			revision: 0,
+			status: 'draft'
+		};
+		await DatabaseService.importConversations([
+			{
+				conv: conversation(id, owner.id),
+				messages: [message(id, `${id}-root`, null, [owner.id], 'root', 'system', ''), owner]
+			}
+		]);
+		const field = id === 'historical-form' ? 'language' : 'field_0';
+		const value = id === 'historical-form' ? 'rust' : 'o0_1';
+		await DatabaseService.saveInteractiveFormValues(
+			id,
+			owner.id,
+			owner.interactiveForm.id,
+			{ [field]: value },
+			0
+		);
+		const staleRevision = await captureError(() =>
+			DatabaseService.saveInteractiveFormValues(
+				id,
+				owner.id,
+				owner.interactiveForm!.id,
+				{ [field]: value },
+				0
+			)
+		);
+		const [first, second] = await Promise.all([
+			DatabaseService.prepareInteractiveFormSubmission(id, owner.id, owner.interactiveForm.id),
+			DatabaseService.prepareInteractiveFormSubmission(id, owner.id, owner.interactiveForm.id)
+		]);
+		const locked = await captureError(() =>
+			DatabaseService.saveInteractiveFormValues(
+				id,
+				owner.id,
+				owner.interactiveForm!.id,
+				{ [field]: value },
+				2
+			)
+		);
+		await DatabaseService.completeInteractiveFormSubmission(
+			id,
+			owner.id,
+			owner.interactiveForm.id,
+			first.user.id
+		);
+		await DatabaseService.updateMessage(
+			owner.id,
+			{ content: FORM_PROPOSAL + '{"fields":[]}' },
+			() => true,
+			{ preserveInteractiveForm: true }
+		);
+		const duplicate = await captureError(() =>
+			DatabaseService.prepareInteractiveFormSubmission(id, owner.id, owner.interactiveForm!.id)
+		);
+		const data = {
+			conv: (await DatabaseService.getConversation(id))!,
+			messages: await DatabaseService.getConversationMessages(id)
+		};
+		const parsed = parseConversationImport(
+			JSON.parse(JSON.stringify(createConversationExportEnvelope([data], '2.2.0')))
+		);
+		await DatabaseService.importConversations(parsed);
+		const saved = (await DatabaseService.getConversationMessages(id)).find(
+			(m) => m.id === owner.id
+		)!.interactiveForm!;
+		results.push({
+			id,
+			sameReservation: first.user.id === second.user.id,
+			userCount: data.messages.filter((m) => m.role === 'user').length,
+			status: saved.status,
+			values: saved.values,
+			answer: saved.result?.content,
+			sameSpec: JSON.stringify(saved.spec) === JSON.stringify(spec),
+			protectedContent:
+				data.messages.find((m) => m.id === owner.id)!.content === saved.sourceContent,
+			protected: Boolean(staleRevision && locked && duplicate)
+		});
+	}
+	return results;
+}
+
 const scenarios: Record<string, () => Promise<unknown>> = {
+	'interactive-forms': interactiveFormsPersistence,
 	'tool-lifecycle': toolLifecycleScenario,
 	'tool-image': toolImageScenario,
 	...legacyScenarios,

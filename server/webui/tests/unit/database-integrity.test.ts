@@ -140,6 +140,33 @@ describeWithChromium('DatabaseService integrity on IndexedDB', () => {
 		expect(server.config.cacheDir).not.toBe(resolve(process.cwd(), 'node_modules/.vite'));
 	});
 
+	it('preserves historical and compiled forms, values and results through CAS, one-shot submit and export/import', async () => {
+		expect(await runScenario('interactive-forms')).toEqual([
+			{
+				id: 'historical-form',
+				sameReservation: true,
+				userCount: 1,
+				status: 'submitted',
+				values: { language: 'rust' },
+				answer: '1. Language\nRust',
+				sameSpec: true,
+				protectedContent: true,
+				protected: true
+			},
+			{
+				id: 'compiled-form',
+				sameReservation: true,
+				userCount: 1,
+				status: 'submitted',
+				values: { field_0: 'o0_1' },
+				answer: '1. Language\nRust',
+				sameSpec: true,
+				protectedContent: true,
+				protected: true
+			}
+		]);
+	}, 30_000);
+
 	it('atomically preserves typed tool lifecycle, identity, late results and V2 reimport', async () => {
 		const result = await runScenario<{
 			states: string[];

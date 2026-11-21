@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FORM_LIMITS, formBytes } from '$lib/forms/form-limits';
 import { FORM_PROPOSAL, readFormProposal, recoverFormProposal } from '$lib/forms/form-protocol';
-import { buildFormCatalogInstructions } from '$lib/forms/form-catalog';
+import { FORM_CAPABILITY_INSTRUCTIONS } from '$lib/forms/form-protocol';
 import {
 	formAnswerText,
 	formDefaults,
@@ -256,10 +256,12 @@ describe('UI-owned submit caption', () => {
 		expect(modules['/src/lib/i18n/locales/pl.ts'].pl.common).toHaveProperty('send', 'Wyślij');
 		expect(modules['/src/lib/i18n/locales/en.ts'].en.common).toHaveProperty('send', 'Send');
 	});
-	it('renders only reactive common.send and tells the model its legacy label is ignored', () => {
+	it('renders only reactive common.send and never asks the model for a button', () => {
 		const source = readFileSync('src/lib/components/app/forms/SubmitButton.svelte', 'utf8');
 		expect(source).toContain("t('common.send')");
 		expect(source).not.toMatch(/props\.label|host\.retry|interactiveForms\.(submitted|retry)/);
-		expect(buildFormCatalogInstructions()).toContain('The UI ignores it');
+		expect(FORM_CAPABILITY_INSTRUCTIONS).toContain(
+			'Do not generate IDs, layout, components, buttons'
+		);
 	});
 });

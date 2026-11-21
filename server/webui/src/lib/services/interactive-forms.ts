@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-	forbiddenFormKeys,
+	inspectFormValue as inspect,
 	formPropSchemas,
 	formDateSchema,
 	formSpecSchema,
@@ -14,22 +14,6 @@ import type {
 	InteractiveForm,
 	InteractiveFormSpec
 } from '$lib/types/interactive-forms';
-
-function inspect(value: unknown, limit: number): void {
-	if (formBytes(value) > limit) throw new Error('Form size limit exceeded');
-	const pending = [{ value, depth: 0 }];
-	while (pending.length) {
-		const entry = pending.pop()!;
-		if (entry.depth > 16) throw new Error('Form nesting limit exceeded');
-		if (entry.value && typeof entry.value === 'object') {
-			for (const [key, child] of Object.entries(entry.value)) {
-				if (forbiddenFormKeys.has(key) || key.startsWith('$'))
-					throw new Error('Forbidden form key');
-				pending.push({ value: child, depth: entry.depth + 1 });
-			}
-		}
-	}
-}
 
 export function validateFormSpec(value: unknown): InteractiveFormSpec {
 	if (typeof value === 'string') {

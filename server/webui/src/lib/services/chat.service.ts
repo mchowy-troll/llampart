@@ -44,10 +44,7 @@ import type { ChatStreamResumeSeed, SettingsChatServiceOptions } from '$lib/type
 import { getReconnectDelay, sleepWithAbort } from '$lib/utils/retry';
 import { LlamaServerBackendError } from '$lib/services/providers/llama-server-response';
 import type { MessageModelInfoSnapshot } from '$lib/types/message-model-info';
-import { formVisibleText, type FormProposal } from '$lib/forms/form-protocol';
-import { formBytes, validateFormSpec } from '$lib/services/interactive-forms';
-import { FORM_LIMITS } from '$lib/forms/form-limits';
-import type { InteractiveFormSpec } from '$lib/types/interactive-forms';
+import { formVisibleText } from '$lib/forms/form-protocol';
 
 interface FrozenStreamRequest {
 	provider: ApiProviderAdapter;
@@ -67,103 +64,6 @@ class StreamCheckpointError extends Error {
 }
 
 export class ChatService {
-	private static isFormOperationCurrent(
-		operation: OperationModel,
-		signal: AbortSignal,
-		isCurrent: () => boolean
-	): boolean {
-		return (
-			!signal.aborted &&
-			operation.chatInstructions?.minimalContextMode !== true &&
-			operation.chatInstructions?.interactiveFormsEnabled === true &&
-			operation.interactiveFormsEpoch === settingsStore.interactiveFormsEpoch &&
-			config().interactiveFormsEnabled === true &&
-			ChatService.isProviderRequestContextCurrent(operation.requestContext) &&
-			isCurrent()
-		);
-	}
-
-	/** Auxiliary, tool-free request only after the model's explicit format decision.
-	 * Uses the existing provider/permissions/terminal-event transport, not a second client.
-	 */
-	static async generateInteractiveForm(
-		proposal: FormProposal,
-		operation: OperationModel,
-		signal: AbortSignal,
-		isCurrent: () => boolean,
-		inference?: Pick<SettingsChatServiceOptions, 'onTimings' | 'onProviderResult'>
-	): Promise<InteractiveFormSpec | undefined> {
-		const current = () => ChatService.isFormOperationCurrent(operation, signal, isCurrent);
-		if (!current()) return;
-		const questions = proposal.questions.trim();
-		if (!questions || questions.length > FORM_LIMITS.questionCharacters || signal.aborted) return;
-		const controller = new AbortController();
-		const abort = () => controller.abort();
-		signal.addEventListener('abort', abort, { once: true });
-		const timeout = setTimeout(abort, FORM_LIMITS.timeoutMs);
-		let raw = '';
-		let complete = false;
-		let finishReason = '';
-		try {
-			const { buildFormCatalogInstructions, formCatalog } = await import('$lib/forms/form-catalog');
-			if (!current()) return;
-			await ChatService.sendMessage(
-				[
-					{ role: 'system', content: buildFormCatalogInstructions() },
-					{ role: 'user', content: questions }
-				],
-				{
-					operationModel: Object.freeze({ ...operation, conversationId: null }),
-					stream: true,
-					temperature: 0,
-					max_tokens: FORM_LIMITS.completionTokens,
-					// Native llama-server supports these request-local options. Other
-					// adapters keep plain text JSON; no tool/structured-output assumption.
-					...(operation.requestContext.providerId === API_PROVIDER_IDS.LLAMA_SERVER
-						? {
-								timings_per_token: true,
-								custom: {
-									response_format: { type: 'json_object' },
-									chat_template_kwargs: { enable_thinking: false }
-								}
-							}
-						: {}),
-					onChunk: (chunk) => {
-						raw += chunk;
-						if (formBytes(raw) > FORM_LIMITS.specBytes || !current()) controller.abort();
-					},
-					onProviderResult: (event) => {
-						inference?.onProviderResult?.(event);
-						if (event.finishReason) finishReason = event.finishReason;
-						if (!current() || event.toolCalls?.length || event.refusal) controller.abort();
-					},
-					onTimings: inference?.onTimings,
-					onComplete: () => {
-						complete = true;
-					}
-				},
-				undefined,
-				controller.signal
-			);
-			if (
-				!complete ||
-				controller.signal.aborted ||
-				!current() ||
-				!['stop', 'end_turn', 'completed'].includes(finishReason)
-			)
-				return;
-			const spec = validateFormSpec(raw);
-			return formCatalog.validate(spec).success ? spec : undefined;
-		} catch (error) {
-			if (!isAbortError(error))
-				console.warn('[ChatService] Form unavailable; retaining text fallback');
-			return;
-		} finally {
-			clearTimeout(timeout);
-			signal.removeEventListener('abort', abort);
-		}
-	}
-
 	private static frozenStreamRequests = new Map<string, FrozenStreamRequest>();
 	private static sourceGeneration = 0;
 	private static readonly optionalStreamEndpointStatuses = new Set([404, 405, 501]);
@@ -884,7 +784,9 @@ export class ChatService {
 				signal,
 				state,
 				options.onStreamCheckpoint,
-				options.resumeSeed
+				options.resumeSeed,
+				undefined,
+				options.onProviderResult
 			);
 		} catch (error) {
 			if (!isAbortError(error)) {

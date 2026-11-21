@@ -1004,13 +1004,17 @@ export class DatabaseService {
 	static async updateMessage(
 		id: string,
 		updates: Partial<Omit<DatabaseMessage, 'id'>>,
-		isCurrent: () => boolean = () => true
+		isCurrent: () => boolean = () => true,
+		options: { preserveInteractiveForm?: boolean } = {}
 	): Promise<void> {
 		if (!isCurrent()) return;
 		// Losing ownership while IndexedDB services the update rolls back the write.
 		const stale = new Error('Message write ownership changed');
 		try {
 			await db.transaction('rw', db.messages, async () => {
+				// A Stop/cleanup snapshot may predate the local form commit. Protect it
+				// atomically, even before the completed form has reached the active view.
+				if (options.preserveInteractiveForm && (await db.messages.get(id))?.interactiveForm) return;
 				if (updates.interactiveForm) {
 					const message = await db.messages.get(id);
 					if (!message) throw new Error('Missing form owner');

@@ -13,6 +13,8 @@ import { mcpStore } from '$lib/stores/mcp.svelte';
 import { toolsStore } from '$lib/stores/tools.svelte';
 import { createCapabilitySnapshot } from '$lib/services/providers/provider-capabilities';
 import type { McpServerOverride } from '$lib/types/database';
+import { FORM_PROPOSAL, formVisibleText } from '$lib/forms/form-protocol';
+import { backendGenerationRate } from '$lib/stores/live-inference.svelte';
 
 const originalConfig = { ...settingsStore.config };
 const originalServerRole = serverStore.role;
@@ -420,6 +422,365 @@ function assertOwned(activeId: string, unadmittedConversationId?: string) {
 	}
 	expect(conversations.find((item) => item.id === 'B')?.currNode).toBe('B-user');
 }
+
+describe('single-pass forms and normal generation statistics', () => {
+	const raw =
+		FORM_PROPOSAL +
+		JSON.stringify({
+			intro: 'Introduction',
+			fields: [
+				{ type: 'text', label: 'Name' },
+				{ type: 'select', label: 'Choice', options: ['A', 'B'] }
+			]
+		});
+	const timings = { prompt_n: 10, predicted_n: 20, predicted_ms: 500, predicted_per_second: 40 };
+	beforeEach(() => {
+		settingsStore.config = {
+			...originalConfig,
+			apiProvider: 'llama-server',
+			interactiveFormsEnabled: true,
+			minimalContextMode: false,
+			preEncodeConversation: false,
+			titleGenerationUseLLM: false
+		};
+		modelsStore.selectedModelName = 'synthetic-model';
+		vi.spyOn(DatabaseService, 'deleteEmptyAssistantMessage').mockResolvedValue(null);
+		vi.spyOn(modelsStore, 'refreshCapabilities').mockImplementation((context, model) =>
+			createCapabilitySnapshot(context, model ?? null, {})
+		);
+		vi.mocked(DatabaseService.updateMessage).mockImplementation(async (id, updates, isCurrent) => {
+			if (!isCurrent || isCurrent())
+				Object.assign(
+					rows.find((item) => item.id === id)!,
+					updates
+				);
+		});
+	});
+
+	it('updates TG behind hidden JSON, retains valid measurements and persists final TG without another request', async () => {
+		vi.mocked(ChatService.sendMessage).mockImplementation(async (_history, options) => {
+			options?.onReasoningChunk?.('Thinking');
+			options?.onChunk?.(raw);
+			expect(formVisibleText(raw)).toBe('');
+			options?.onTimings?.(timings);
+			expect(chatStore.getProcessingState('A')?.tokensPerSecond).toBe(40);
+			options?.onTimings?.(undefined, { total: 10, cache: 0, processed: 10, time_ms: 5 });
+			expect(chatStore.getProcessingState('A')).toMatchObject({
+				tokensPerSecond: 40,
+				tokensDecoded: 20,
+				status: 'generating'
+			});
+			options?.onProviderResult?.({ finishReason: 'stop' });
+			await options?.onComplete?.(raw, 'Thinking', {
+				...timings,
+				predicted_n: 30,
+				predicted_ms: 500,
+				predicted_per_second: 60
+			});
+			options?.onTimings?.({ ...timings, predicted_per_second: 999 });
+		});
+		await chatStore.sendMessage('Collect answers');
+		expect(ChatService.sendMessage).toHaveBeenCalledOnce();
+		const saved = rows.find((m) => m.interactiveForm)!;
+		expect(saved).toMatchObject({
+			convId: 'A',
+			role: 'assistant',
+			content: 'Introduction',
+			interactiveForm: { messageId: saved.id, conversationId: 'A', status: 'draft' },
+			timings: { predicted_per_second: 60 }
+		});
+		expect(rows.filter((m) => m.role === 'assistant')).toHaveLength(1);
+		chatStore.restoreProcessingStateFromMessages([saved], 'A');
+		expect(chatStore.getProcessingState('A')?.tokensPerSecond).toBe(60);
+	});
+
+	it.each([
+		['llama-server', 'chat-completions'],
+		['openai-compatible', 'chat-completions'],
+		['vllm', 'chat-completions'],
+		['openai-compatible', 'responses'],
+		['vllm', 'responses']
+	] as const)(
+		'uses one mocked HTTP generation for %s / %s without forced structured output',
+		async (provider, protocol) => {
+			settingsStore.config = {
+				...settingsStore.config,
+				apiProvider: provider,
+				serverBaseUrl: 'http://forms.invalid'
+			};
+			vi.mocked(modelsStore.refreshCapabilities).mockImplementation((context, model) =>
+				createCapabilitySnapshot(context, model ?? null, {
+					capabilities: { required_protocol: protocol }
+				})
+			);
+			vi.mocked(ChatService.sendMessage).mockRestore();
+			const frames =
+				protocol === 'responses'
+					? [
+							{ type: 'response.output_text.delta', delta: raw },
+							{
+								type: 'response.completed',
+								response: {
+									id: 'response',
+									status: 'completed',
+									output: [
+										{
+											type: 'message',
+											role: 'assistant',
+											content: [{ type: 'output_text', text: raw }]
+										}
+									]
+								}
+							}
+						]
+					: [{ choices: [{ index: 0, delta: { content: raw }, finish_reason: 'stop' }], timings }];
+			const fetch = vi.fn(async (_url, init) => {
+				const body = JSON.parse(String(init.body));
+				expect(body).not.toHaveProperty('response_format');
+				expect(body).not.toHaveProperty('grammar');
+				expect(JSON.stringify(body)).toContain('Each field requires type and label');
+				expect(JSON.stringify(body)).not.toContain('FIRST-PHASE');
+				return new Response(
+					frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('') + 'data: [DONE]\n\n',
+					{ headers: { 'Content-Type': 'text/event-stream' } }
+				);
+			});
+			vi.stubGlobal('fetch', fetch);
+			await chatStore.sendMessage('Collect answers');
+			expect(chatStore.errorDialogState).toBeNull();
+			expect(fetch).toHaveBeenCalledOnce();
+			expect(rows.find((m) => m.interactiveForm)?.interactiveForm?.status).toBe('draft');
+		}
+	);
+
+	it.each([
+		'length',
+		'missing-terminal',
+		'refusal',
+		'tools',
+		'disabled',
+		'minimal',
+		'navigation',
+		'return',
+		'invalid',
+		'legacy'
+	])('does not compile or retry on %s', async (outcome) => {
+		if (outcome === 'disabled') settingsStore.config.interactiveFormsEnabled = false;
+		if (outcome === 'minimal') settingsStore.config.minimalContextMode = true;
+		const content =
+			outcome === 'invalid'
+				? raw.replace('"type":"text"', '"type":"unknown"')
+				: outcome === 'legacy'
+					? FORM_PROPOSAL + '{"questions":"Old questions"}'
+					: raw;
+		vi.mocked(ChatService.sendMessage).mockImplementation(async (_history, options) => {
+			options?.onChunk?.(content);
+			options?.onTimings?.(timings);
+			if (outcome === 'navigation' || outcome === 'return') {
+				await conversationsStore.loadConversation('B');
+				if (outcome === 'return') await conversationsStore.loadConversation('A');
+			}
+			if (outcome !== 'missing-terminal')
+				options?.onProviderResult?.({
+					finishReason: outcome === 'length' ? 'length' : 'stop',
+					...(outcome === 'refusal' ? { refusal: 'No' } : {}),
+					...(outcome === 'tools'
+						? {
+								toolCalls: [
+									{
+										index: 0,
+										id: 't',
+										type: 'function',
+										function: { name: 'tool', arguments: '{}' }
+									}
+								]
+							}
+						: {})
+				});
+			await options?.onComplete?.(content, undefined, timings);
+		});
+		await chatStore.sendMessage('Collect answers');
+		expect(ChatService.sendMessage).toHaveBeenCalledOnce();
+		expect(rows.some((m) => m.interactiveForm)).toBe(false);
+		if (outcome === 'legacy') expect(rows.at(-1)?.content).toBe('Old questions');
+		if (outcome === 'invalid') expect(rows.at(-1)?.content).toContain('- A\n- B');
+	});
+
+	it.each(['stop', 'transport-error'])(
+		'does not compile closed JSON on %s or late completion',
+		async (outcome) => {
+			const ready = deferred(),
+				gate = deferred();
+			vi.mocked(ChatService.sendMessage).mockImplementation(async (_history, options) => {
+				options?.onChunk?.(raw);
+				options?.onTimings?.(timings);
+				options?.onProviderResult?.({ finishReason: 'stop' });
+				ready.resolve();
+				await gate.promise;
+				if (outcome === 'transport-error') throw new Error('Synthetic transport failure');
+				options?.onTimings?.({ ...timings, predicted_per_second: 999 });
+				await options?.onComplete?.(raw, undefined, timings);
+			});
+			const pending = chatStore.sendMessage('Collect answers');
+			await ready.promise;
+			if (outcome === 'stop') await chatStore.stopGenerationForChat('A');
+			gate.resolve();
+			await pending;
+			expect(rows.some((m) => m.interactiveForm)).toBe(false);
+			expect(ChatService.sendMessage).toHaveBeenCalledOnce();
+		}
+	);
+
+	it('keeps ordinary streaming immediate and uses the same timings path', async () => {
+		vi.mocked(ChatService.sendMessage).mockImplementation(async (_history, options) => {
+			options?.onChunk?.('Ordinary text');
+			expect(conversationsStore.activeMessages.at(-1)?.content).toBe('Ordinary text');
+			options?.onTimings?.(timings);
+			expect(chatStore.getProcessingState('A')?.tokensPerSecond).toBe(40);
+			await options?.onComplete?.('Ordinary text', undefined, timings);
+		});
+		await chatStore.sendMessage('Explain');
+		expect(rows.at(-1)?.content).toBe('Ordinary text');
+		expect(rows.at(-1)?.interactiveForm).toBeUndefined();
+	});
+	it.each([undefined, {}, { predicted_n: 0, predicted_ms: 0, predicted_per_second: 0 }])(
+		'retains the last valid TG with sparse terminal timings %j',
+		async (terminal) => {
+			vi.mocked(ChatService.sendMessage).mockImplementation(async (_history, options) => {
+				options?.onChunk?.(raw);
+				options?.onTimings?.(timings);
+				options?.onTimings?.(terminal);
+				expect(chatStore.getProcessingState('A')).toMatchObject({
+					tokensPerSecond: 40,
+					status: 'generating'
+				});
+				options?.onProviderResult?.({ finishReason: 'stop' });
+				await options?.onComplete?.(raw, undefined, terminal);
+			});
+			await chatStore.sendMessage('Collect answers');
+			const saved = rows.find((m) => m.interactiveForm)!;
+			chatStore.restoreProcessingStateFromMessages([saved], 'A');
+			expect(chatStore.getProcessingState('A')).toMatchObject({
+				tokensPerSecond: 40,
+				status: 'generating'
+			});
+		}
+	);
+
+	it('never invents backend TG from browser metrics or absent timings', () => {
+		expect(backendGenerationRate()).toBeUndefined();
+		expect(backendGenerationRate({ predicted_n: 100 })).toBeUndefined();
+		expect(
+			backendGenerationRate({
+				provider: {
+					metrics: [
+						{
+							name: 'tokensPerSecond',
+							source: 'browser',
+							value: 99,
+							unit: 'tokens/s',
+							available: true
+						}
+					]
+				}
+			})
+		).toBeUndefined();
+		expect(
+			backendGenerationRate({
+				provider: {
+					metrics: [
+						{
+							name: 'tokensPerSecond',
+							source: 'backend',
+							value: 55,
+							unit: 'tokens/s',
+							available: true
+						}
+					]
+				}
+			})
+		).toBe(55);
+	});
+
+	it.each(['completed', 'length', 'missing-terminal', 'minimal', 'navigation'])(
+		'resumes declarations only with current, successful terminal ownership: %s',
+		async (outcome) => {
+			const partial = raw.slice(0, 45);
+			const assistant = {
+				...message('A-form', 'A', 'A-user'),
+				role: MessageRole.ASSISTANT,
+				content: partial
+			};
+			rows.push(assistant);
+			rows.find((m) => m.id === 'A-user')!.children.push(assistant.id);
+			conversations[0].currNode = assistant.id;
+			await conversationsStore.loadConversation('A');
+			if (outcome === 'minimal') settingsStore.config.minimalContextMode = true;
+			vi.spyOn(ChatService, 'getResumableState').mockReturnValue({
+				schemaVersion: 2,
+				conversationId: 'A',
+				assistantMessageId: assistant.id,
+				providerId: 'llama-server',
+				sourceFingerprint: 'synthetic',
+				streamIdentity: 'stream',
+				model: 'synthetic-model',
+				bytesReceived: 0,
+				updatedAt: Date.now()
+			});
+			vi.spyOn(ChatService, 'canResumeStream').mockResolvedValue(true);
+			vi.spyOn(ChatService, 'resumeStream').mockImplementation(async (_state, options) => {
+				options.onChunk?.(raw.slice(partial.length));
+				options.onTimings?.(timings);
+				if (outcome === 'navigation') await conversationsStore.loadConversation('B');
+				if (outcome !== 'missing-terminal')
+					options.onProviderResult?.({ finishReason: outcome === 'length' ? 'length' : 'stop' });
+				await options.onComplete?.(raw, undefined, timings);
+				return true;
+			});
+			await chatStore.resumeStreamForChat('A');
+			expect(ChatService.resumeStream).toHaveBeenCalledOnce();
+			expect(ChatService.sendMessage).not.toHaveBeenCalled();
+			expect(Boolean(rows.find((m) => m.id === assistant.id)?.interactiveForm)).toBe(
+				outcome === 'completed'
+			);
+		}
+	);
+
+	it('keeps a saved form intact across Stop, stale resume and branched regeneration', async () => {
+		vi.mocked(ChatService.sendMessage).mockImplementation(async (_history, options) => {
+			options?.onChunk?.(raw);
+			options?.onProviderResult?.({ finishReason: 'stop' });
+			await options?.onComplete?.(raw, undefined, timings);
+		});
+		await chatStore.sendMessage('Collect answers');
+		const saved = rows.find((m) => m.interactiveForm)!;
+		const original = structuredClone(saved);
+		chatStore.chatStreamingStates.set('A', { response: raw, messageId: saved.id });
+		await chatStore.stopGenerationForChat('A');
+		expect(saved).toEqual(original);
+		vi.spyOn(ChatService, 'getResumableState').mockReturnValue({
+			schemaVersion: 2,
+			conversationId: 'A',
+			assistantMessageId: saved.id,
+			providerId: 'llama-server',
+			sourceFingerprint: 'synthetic',
+			streamIdentity: 'stream',
+			model: 'synthetic-model',
+			bytesReceived: 0,
+			updatedAt: Date.now()
+		});
+		vi.spyOn(ChatService, 'canResumeStream').mockResolvedValue(true);
+		vi.spyOn(ChatService, 'discardResumableStream').mockImplementation(() => undefined);
+		vi.spyOn(ChatService, 'resumeStream').mockResolvedValue(true);
+		await chatStore.resumeStreamForChat('A');
+		expect(ChatService.resumeStream).not.toHaveBeenCalled();
+		expect(saved).toEqual(original);
+		vi.mocked(ChatService.getResumableState).mockReturnValue(null);
+		await chatStore.regenerateMessageWithBranching(saved.id);
+		expect(saved.interactiveForm).toEqual(original.interactiveForm);
+		expect(rows.filter((m) => m.interactiveForm)).toHaveLength(2);
+	});
+});
 
 describe('conversation-owned asynchronous message writes', () => {
 	it.each(['before', 'after'])(

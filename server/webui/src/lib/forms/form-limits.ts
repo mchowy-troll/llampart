@@ -1,7 +1,8 @@
 /** Shared generation, validation, serialization and persistence boundaries. */
 export const FORM_LIMITS = {
-	completionTokens: 12000,
-	timeoutMs: 210000,
+	introCharacters: 1000,
+	labelCharacters: 120,
+	helpCharacters: 600,
 	specBytes: 96 * 1024,
 	nodes: 128,
 	children: 64,
