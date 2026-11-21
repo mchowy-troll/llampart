@@ -215,6 +215,14 @@ export const lv: TranslationDictionary = {
 		enterNewConversationName: 'Ievadiet jaunu nosaukumu'
 	},
 	settings: {
+		minimalContextMode: 'Minimālā konteksta režīms',
+		minimalContextDescription:
+			'Sūtiet modelim tikai sarunas ziņojumus un lietotāja pielikumus, bez sistēmas uzvednes, papildu norādījumiem, rīkiem vai MCP. Samazina konteksta apstrādes laiku prasīgiem lokālajiem modeļiem.',
+		minimalContextActiveNotice:
+			'Sistēmas uzvedne, atbilžu preferences, rīki, MCP un modeļa palīgpieprasījumi ir īslaicīgi neaktīvi. Jūsu iestatījumi paliek saglabāti.',
+		minimalContextPreferencesNotice: 'Neaktīvs minimālā konteksta režīmā.',
+		minimalContextOmitted:
+			'Minimālā konteksta režīms: izlaisti nesaderīgi pielāgotā JSON parametri: {keys}. Jūsu iestatījumi paliek saglabāti.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Vizualizācijas iespējas',

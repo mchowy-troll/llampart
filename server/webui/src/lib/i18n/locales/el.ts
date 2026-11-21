@@ -218,6 +218,14 @@ export const el: TranslationDictionary = {
 		enterNewConversationName: 'Εισαγάγετε νέο όνομα'
 	},
 	settings: {
+		minimalContextMode: 'Λειτουργία ελάχιστου πλαισίου',
+		minimalContextDescription:
+			'Στείλτε στο μοντέλο μόνο τα μηνύματα της συνομιλίας και τα συνημμένα του χρήστη, χωρίς προτροπή συστήματος, πρόσθετες οδηγίες, εργαλεία ή MCP. Μειώνει τον χρόνο επεξεργασίας του πλαισίου για απαιτητικά τοπικά μοντέλα.',
+		minimalContextActiveNotice:
+			'Η προτροπή συστήματος, οι προτιμήσεις απαντήσεων, τα εργαλεία, το MCP και τα βοηθητικά αιτήματα προς το μοντέλο είναι προσωρινά ανενεργά. Οι ρυθμίσεις σας παραμένουν αποθηκευμένες.',
+		minimalContextPreferencesNotice: 'Ανενεργό στη λειτουργία ελάχιστου πλαισίου.',
+		minimalContextOmitted:
+			'Λειτουργία ελάχιστου πλαισίου: παραλείφθηκαν μη συμβατές παράμετροι του προσαρμοσμένου JSON: {keys}. Οι ρυθμίσεις σας παραμένουν αποθηκευμένες.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Δυνατότητες οπτικοποίησης',

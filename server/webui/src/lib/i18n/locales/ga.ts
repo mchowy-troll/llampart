@@ -218,6 +218,14 @@ export const ga: TranslationDictionary = {
 		enterNewConversationName: 'Cuir isteach ainm nua'
 	},
 	settings: {
+		minimalContextMode: 'Mód comhthéacs íosta',
+		minimalContextDescription:
+			'Seol teachtaireachtaí an chomhrá agus ceangaltáin an úsáideora amháin chuig an tsamhail, gan leid chórais, treoracha breise, uirlisí ná MCP. Laghdaíonn sé an t-am próiseála comhthéacs do shamhlacha áitiúla éilitheacha.',
+		minimalContextActiveNotice:
+			'Tá leid an chórais, sainroghanna freagartha, uirlisí, MCP agus iarratais chúnta chuig an tsamhail neamhghníomhach go sealadach. Fanann do shocruithe sábháilte.',
+		minimalContextPreferencesNotice: 'Neamhghníomhach sa mhód comhthéacs íosta.',
+		minimalContextOmitted:
+			'Mód comhthéacs íosta: fágadh paraiméadair neamh-chomhoiriúnacha an JSON saincheaptha ar lár: {keys}. Fanann do shocruithe sábháilte.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Cumais léirshamhlaithe',

@@ -215,6 +215,14 @@ export const et: TranslationDictionary = {
 		enterNewConversationName: 'Sisesta uus nimi'
 	},
 	settings: {
+		minimalContextMode: 'Minimaalse konteksti režiim',
+		minimalContextDescription:
+			'Saada mudelile ainult vestluse sõnumid ja kasutaja manused, ilma süsteemiviiba, lisajuhiste, tööriistade ja MCP-ta. Vähendab nõudlike kohalike mudelite konteksti töötlemise aega.',
+		minimalContextActiveNotice:
+			'Süsteemiviip, vastuse-eelistused, tööriistad, MCP ja mudeli abipäringud on ajutiselt välja lülitatud. Sinu seaded jäävad salvestatuks.',
+		minimalContextPreferencesNotice: 'Minimaalse konteksti režiimis välja lülitatud.',
+		minimalContextOmitted:
+			'Minimaalse konteksti režiim: kohandatud JSON-i ühildumatud parameetrid jäeti välja: {keys}. Sinu seaded jäävad salvestatuks.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Visualiseerimisvõimalused',

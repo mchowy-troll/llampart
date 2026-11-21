@@ -166,6 +166,7 @@ export interface CapabilitySnapshot {
  * Capabilities are captured once for this model/source, never the later UI selection. */
 export interface OperationModel {
 	readonly interactiveFormsEpoch?: number;
+	/** Immutable request/execution policy, including minimal context; never a dialog draft. */
 	readonly chatInstructions?: Readonly<
 		import('$lib/utils/response-preferences').ChatInstructionSettings
 	>;

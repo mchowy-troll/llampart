@@ -226,6 +226,14 @@ export const en: TranslationDictionary = {
 		enterNewConversationName: 'Enter a new name'
 	},
 	settings: {
+		minimalContextMode: 'Minimal context mode',
+		minimalContextDescription:
+			'Send only conversation messages and user attachments to the model, without a system prompt, additional instructions, tools, or MCP. Reduces context processing time for demanding local models.',
+		minimalContextActiveNotice:
+			'The system prompt, response preferences, tools, MCP, and auxiliary model requests are temporarily inactive. Your settings remain saved.',
+		minimalContextPreferencesNotice: 'Inactive in minimal context mode.',
+		minimalContextOmitted:
+			'Minimal context mode: incompatible Custom JSON parameters were omitted: {keys}. Your settings remain saved.',
 		storageSaveError:
 			'Settings could not be saved to browser storage. Your changes remain open; check available space and browser permissions, then try again.',
 		storageRollbackError:

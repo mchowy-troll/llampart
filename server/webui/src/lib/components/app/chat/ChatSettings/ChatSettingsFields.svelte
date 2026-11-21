@@ -188,6 +188,8 @@
 		field?: SettingsFieldConfig,
 		isDependentOnCheckbox = false
 	): string {
+		if (field?.fullWidth) extraClass = ['col-span-full', extraClass].filter(Boolean).join(' ');
+
 		if (field && isCompactInlineNumberField(field)) {
 			return ['grid grid-rows-[2rem_auto] gap-y-1', extraClass].filter(Boolean).join(' ');
 		}
@@ -371,6 +373,7 @@
 
 			<Textarea
 				id={field.key}
+				disabled={field.disabledWhen?.(localConfig) === true}
 				value={String(localConfig[field.key] ?? '')}
 				onchange={(e) => onConfigChange(field.key, e.currentTarget.value)}
 				placeholder=""
@@ -382,20 +385,6 @@
 				<p class={getHelpClass(field, isDependentOnCheckbox)}>
 					{@html help}
 				</p>
-			{/if}
-
-			{#if field.key === SETTINGS_KEYS.SYSTEM_MESSAGE}
-				<div class="mt-3 flex items-center gap-2">
-					<Checkbox
-						id="showSystemMessage"
-						checked={Boolean(localConfig.showSystemMessage ?? true)}
-						onCheckedChange={(checked) => onConfigChange('showSystemMessage', Boolean(checked))}
-					/>
-
-					<Label for="showSystemMessage" class="cursor-pointer text-sm font-normal">
-						{t('settings.showSystemMessageInConversations')}
-					</Label>
-				</div>
 			{/if}
 		{:else if field.type === SettingsFieldType.RANGE}
 			<div class="flex items-center justify-between gap-2">
@@ -507,6 +496,7 @@
 			<div class="flex items-start space-x-3">
 				<Checkbox
 					id={field.key}
+					disabled={field.disabledWhen?.(localConfig) === true}
 					checked={Boolean(localConfig[field.key])}
 					onCheckedChange={(checked) => onConfigChange(field.key, Boolean(checked))}
 					class="mt-1"

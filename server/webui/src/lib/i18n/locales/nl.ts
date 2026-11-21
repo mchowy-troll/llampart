@@ -217,6 +217,14 @@ export const nl: TranslationDictionary = {
 		enterNewConversationName: 'Voer een nieuwe naam in'
 	},
 	settings: {
+		minimalContextMode: 'Minimale contextmodus',
+		minimalContextDescription:
+			'Stuur alleen gespreksberichten en gebruikersbijlagen naar het model, zonder systeemprompt, aanvullende instructies, hulpmiddelen of MCP. Verkort de verwerkingstijd van de context voor veeleisende lokale modellen.',
+		minimalContextActiveNotice:
+			'De systeemprompt, antwoordvoorkeuren, hulpmiddelen, MCP en aanvullende modelverzoeken zijn tijdelijk inactief. Je instellingen blijven opgeslagen.',
+		minimalContextPreferencesNotice: 'Inactief in de minimale contextmodus.',
+		minimalContextOmitted:
+			'Minimale contextmodus: incompatibele parameters uit aangepaste JSON zijn weggelaten: {keys}. Je instellingen blijven opgeslagen.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Visualisatiefuncties',

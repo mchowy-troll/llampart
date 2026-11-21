@@ -23,6 +23,7 @@ import { browser } from '$app/env';
 import { MCPService } from '$lib/services/mcp.service';
 import { config, settingsStore } from '$lib/stores/settings.svelte';
 import { mcpResourceStore } from '$lib/stores/mcp-resources.svelte';
+import { t } from '$lib/i18n';
 import { fetchProviderEndpoint } from '$lib/services/providers/provider-transport';
 import { getProxiedUrlString } from '$lib/utils/cors-proxy';
 import { getFaviconUrl } from '$lib/utils/favicon';
@@ -1228,6 +1229,7 @@ class MCPStore {
 		promptName: string,
 		args?: Record<string, string>
 	): Promise<GetPromptResult> {
+		if (!mcpResourceStore.contextEnabled) throw new Error(t('settings.minimalContextActiveNotice'));
 		const connection = this.connections.get(serverName);
 		if (!connection) throw new Error(`Server "${serverName}" not found for prompt "${promptName}"`);
 
@@ -1982,6 +1984,7 @@ class MCPStore {
 	 * Automatically fetches content if not cached.
 	 */
 	async attachResource(uri: string): Promise<MCPResourceAttachment | null> {
+		if (!mcpResourceStore.contextEnabled) return null;
 		const resourceInfo = mcpResourceStore.findResourceByUri(uri);
 		if (!resourceInfo) {
 			console.error(`[MCPStore] Resource not found: ${uri}`);

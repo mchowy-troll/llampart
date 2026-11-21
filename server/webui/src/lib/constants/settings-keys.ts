@@ -22,6 +22,8 @@ export const SETTINGS_KEYS = {
 	VLLM_BASE_URL: 'vllmBaseUrl',
 	VLLM_API_KEY: 'vllmApiKey',
 	SYSTEM_MESSAGE: 'systemMessage',
+	SHOW_SYSTEM_MESSAGE: 'showSystemMessage',
+	MINIMAL_CONTEXT_MODE: 'minimalContextMode',
 	RESPONSE_PREF_NO_HEADINGS: 'responsePrefNoHeadings',
 	RESPONSE_PREF_TABLES: 'responsePrefTables',
 	CHARTS_ENABLED: 'chartsEnabled',

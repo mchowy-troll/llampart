@@ -4,7 +4,7 @@ import type { ProviderProtocol } from '$lib/types/provider';
 
 const effort = z.string().trim().min(1);
 const budget = z.number().int().nonnegative();
-const controls = {
+export const reasoningControls = {
 	reasoning_effort: effort,
 	reasoning_strength: effort,
 	enable_thinking: z.boolean(),
@@ -27,7 +27,7 @@ export function validateCustomReasoning(
 			? {}
 			: z.record(z.string(), z.unknown()).parse(custom.chat_template_kwargs);
 	const representations: string[] = [];
-	for (const [name, schema] of Object.entries(controls)) {
+	for (const [name, schema] of Object.entries(reasoningControls)) {
 		for (const [location, values] of [
 			['top-level', custom],
 			['chat_template_kwargs', kwargs]

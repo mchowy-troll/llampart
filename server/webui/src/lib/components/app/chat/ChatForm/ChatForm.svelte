@@ -18,6 +18,7 @@
 	} from '$lib/constants';
 	import {
 		AttachmentSource,
+		AttachmentType,
 		ContentPartType,
 		FileExtensionText,
 		KeyboardKey,
@@ -166,7 +167,12 @@
 	);
 	let hasLoadingAttachments = $derived(uploadedFiles.some((f) => f.isLoading));
 	let hasAttachments = $derived(
-		(attachments && attachments.length > 0) || (uploadedFiles && uploadedFiles.length > 0)
+		attachments.some(
+			(attachment) =>
+				currentConfig.minimalContextMode !== true ||
+				(attachment.type !== AttachmentType.MCP_PROMPT &&
+					attachment.type !== AttachmentType.MCP_RESOURCE)
+		) || uploadedFiles.some((file) => currentConfig.minimalContextMode !== true || !file.mcpPrompt)
 	);
 	let canSubmit = $derived(value.trim().length > 0 || hasAttachments);
 
@@ -252,7 +258,8 @@
 
 	function handleInput() {
 		const perChatOverrides = conversationsStore.getAllMcpServerOverrides();
-		const hasServers = mcpStore.hasEnabledServers(perChatOverrides);
+		const hasServers =
+			currentConfig.minimalContextMode !== true && mcpStore.hasEnabledServers(perChatOverrides);
 
 		if (value.startsWith(PROMPT_TRIGGER_PREFIX) && hasServers) {
 			isPromptPickerOpen = true;
@@ -577,7 +584,7 @@
 >
 	<ChatFormPromptPicker
 		bind:this={promptPickerRef}
-		isOpen={isPromptPickerOpen}
+		isOpen={isPromptPickerOpen && currentConfig.minimalContextMode !== true}
 		searchQuery={promptSearchQuery}
 		onClose={handlePromptPickerClose}
 		onPromptLoadStart={handlePromptLoadStart}
@@ -587,7 +594,7 @@
 
 	<ChatFormResourcePicker
 		bind:this={resourcePickerRef}
-		isOpen={isInlineResourcePickerOpen}
+		isOpen={isInlineResourcePickerOpen && currentConfig.minimalContextMode !== true}
 		searchQuery={resourceSearchQuery}
 		onClose={handleInlineResourcePickerClose}
 		onResourceSelect={handleInlineResourceSelect}
@@ -628,7 +635,7 @@
 				placeholder={resolvedPlaceholder}
 			/>
 
-			{#if mcpHasResourceAttachments()}
+			{#if currentConfig.minimalContextMode !== true && mcpHasResourceAttachments()}
 				<ChatAttachmentMcpResources
 					class="mb-3"
 					onResourceClick={(uri) => {

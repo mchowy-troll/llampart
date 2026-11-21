@@ -56,7 +56,8 @@
 		getApiProviderCapabilities(String(currentConfig.apiProvider ?? ''))
 	);
 	let canUseToolCalling = $derived(
-		providerCapabilities.supportsOpenAiToolCalls === true &&
+		currentConfig.minimalContextMode !== true &&
+			providerCapabilities.supportsOpenAiToolCalls === true &&
 			modelsStore.capabilitySnapshot?.features.tools?.state !== 'unsupported'
 	);
 	let canShowModelDrivenAttachmentOptions = $derived(

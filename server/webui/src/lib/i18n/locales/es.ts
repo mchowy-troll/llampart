@@ -216,6 +216,14 @@ export const es: TranslationDictionary = {
 		enterNewConversationName: 'Introduce un nuevo nombre'
 	},
 	settings: {
+		minimalContextMode: 'Modo de contexto mínimo',
+		minimalContextDescription:
+			'Envía al modelo solo los mensajes de la conversación y los archivos adjuntos del usuario, sin instrucciones del sistema, instrucciones adicionales, herramientas ni MCP. Reduce el tiempo de procesamiento del contexto en modelos locales exigentes.',
+		minimalContextActiveNotice:
+			'Las instrucciones del sistema, las preferencias de respuesta, las herramientas, MCP y las solicitudes auxiliares al modelo están temporalmente inactivos. Tus ajustes siguen guardados.',
+		minimalContextPreferencesNotice: 'Inactivo en el modo de contexto mínimo.',
+		minimalContextOmitted:
+			'Modo de contexto mínimo: se han omitido parámetros incompatibles del JSON personalizado: {keys}. Tus ajustes siguen guardados.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Funciones de visualización',

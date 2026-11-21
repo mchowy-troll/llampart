@@ -162,12 +162,29 @@
 				{
 					id: 'system-message',
 					title: t('settings.groupSystemMessage'),
+					layout: 'two-column',
+					fillMode: 'row',
 					fields: [
 						{
 							key: SETTINGS_KEYS.SYSTEM_MESSAGE,
 							order: 1,
+							fullWidth: true,
+							disabledWhen: (config: SettingsConfigType) => config.minimalContextMode === true,
 							label: t('settings.fieldSystemMessage'),
 							type: SettingsFieldType.TEXTAREA
+						},
+						{
+							key: SETTINGS_KEYS.SHOW_SYSTEM_MESSAGE,
+							order: 2,
+							label: t('settings.showSystemMessageInConversations'),
+							type: SettingsFieldType.CHECKBOX,
+							hideHelp: true
+						},
+						{
+							key: SETTINGS_KEYS.MINIMAL_CONTEXT_MODE,
+							order: 3,
+							label: t('settings.minimalContextMode'),
+							type: SettingsFieldType.CHECKBOX
 						}
 					],
 					fullWidth: true
@@ -264,7 +281,10 @@
 							help: t('settings.responsePrefUserLanguageHelp'),
 							type: SettingsFieldType.CHECKBOX
 						}
-					]
+					].map((field) => ({
+						...field,
+						disabledWhen: (config: SettingsConfigType) => config.minimalContextMode === true
+					}))
 				}
 			]
 		},
@@ -1246,6 +1266,11 @@
 										onThemeChange={handleThemeChange}
 									/>
 									{#if group.id === 'response-preferences'}
+										{#if localConfig.minimalContextMode === true}
+											<p class="mt-3 text-xs text-muted-foreground" role="status">
+												{t('settings.minimalContextPreferencesNotice')}
+											</p>
+										{/if}
 										<ResponsePreferencesPreview {localConfig} />
 									{/if}
 								</section>

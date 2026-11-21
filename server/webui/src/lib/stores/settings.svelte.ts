@@ -609,7 +609,11 @@ class SettingsStore {
 		if (webuiSettings) {
 			for (const [key, value] of Object.entries(validatedWebuiSettings)) {
 				// Response rules belong to the user, not the currently connected provider.
-				if (RESPONSE_PREFERENCES.some((preference) => preference.key === key)) continue;
+				if (
+					key === 'minimalContextMode' ||
+					RESPONSE_PREFERENCES.some((preference) => preference.key === key)
+				)
+					continue;
 				if (!overrides.has(key) && value !== undefined) {
 					setConfigValue(next, key, this.normalizeConfigValue(key, value));
 				}

@@ -214,6 +214,14 @@ export const sv: TranslationDictionary = {
 		enterNewConversationName: 'Ange ett nytt namn'
 	},
 	settings: {
+		minimalContextMode: 'Minimalt kontextläge',
+		minimalContextDescription:
+			'Skicka endast samtalets meddelanden och användarens bilagor till modellen, utan systemprompt, ytterligare instruktioner, verktyg eller MCP. Minskar tiden för kontextbearbetning för krävande lokala modeller.',
+		minimalContextActiveNotice:
+			'Systemprompten, svarspreferenser, verktyg, MCP och hjälpförfrågningar till modellen är tillfälligt inaktiva. Dina inställningar förblir sparade.',
+		minimalContextPreferencesNotice: 'Inaktivt i minimalt kontextläge.',
+		minimalContextOmitted:
+			'Minimalt kontextläge: inkompatibla parametrar i anpassad JSON har utelämnats: {keys}. Dina inställningar förblir sparade.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Visualiseringsfunktioner',

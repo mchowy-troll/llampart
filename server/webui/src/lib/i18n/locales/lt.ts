@@ -216,6 +216,14 @@ export const lt: TranslationDictionary = {
 		enterNewConversationName: 'Įveskite naują pavadinimą'
 	},
 	settings: {
+		minimalContextMode: 'Minimalaus konteksto režimas',
+		minimalContextDescription:
+			'Siųskite modeliui tik pokalbio žinutes ir naudotojo priedus, be sistemos užklausos, papildomų instrukcijų, įrankių ar MCP. Sutrumpina konteksto apdorojimo laiką naudojant reiklius vietinius modelius.',
+		minimalContextActiveNotice:
+			'Sistemos užklausa, atsakymų nuostatos, įrankiai, MCP ir pagalbinės modelio užklausos laikinai neaktyvūs. Jūsų nustatymai lieka išsaugoti.',
+		minimalContextPreferencesNotice: 'Neaktyvu minimalaus konteksto režimu.',
+		minimalContextOmitted:
+			'Minimalaus konteksto režimas: praleisti nesuderinami pasirinktinio JSON parametrai: {keys}. Jūsų nustatymai lieka išsaugoti.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Vizualizavimo galimybės',

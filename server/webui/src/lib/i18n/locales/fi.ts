@@ -214,6 +214,14 @@ export const fi: TranslationDictionary = {
 		enterNewConversationName: 'Anna uusi nimi'
 	},
 	settings: {
+		minimalContextMode: 'Vähimmäiskontekstitila',
+		minimalContextDescription:
+			'Lähetä mallille vain keskustelun viestit ja käyttäjän liitteet ilman järjestelmäkehotetta, lisäohjeita, työkaluja tai MCP:tä. Lyhentää kontekstin käsittelyaikaa vaativilla paikallisilla malleilla.',
+		minimalContextActiveNotice:
+			'Järjestelmäkehote, vastausasetukset, työkalut, MCP ja mallin apupyynnöt ovat tilapäisesti poissa käytöstä. Asetuksesi säilyvät tallennettuina.',
+		minimalContextPreferencesNotice: 'Ei käytössä vähimmäiskontekstitilassa.',
+		minimalContextOmitted:
+			'Vähimmäiskontekstitila: mukautetun JSONin yhteensopimattomat parametrit jätettiin pois: {keys}. Asetuksesi säilyvät tallennettuina.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Visualisointitoiminnot',

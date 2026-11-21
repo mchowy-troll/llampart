@@ -146,6 +146,9 @@ export function importApplicationSettings(fileText: string): SettingsImportResul
 
 	const currentConfig = settingsStore.config;
 	const candidateSettings: Record<string, unknown> = {};
+	// Older exports predate this opt-in policy; never inherit an enabled mode.
+	if (!Object.hasOwn(fileSettings, 'minimalContextMode'))
+		candidateSettings.minimalContextMode = false;
 
 	for (const [key, value] of Object.entries(parsed.settings)) {
 		if (!EXPORTABLE_CONFIG_KEY_SET.has(key)) continue;

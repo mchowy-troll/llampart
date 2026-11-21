@@ -1,4 +1,5 @@
 import type { ApiChatMessageData } from '$lib/types/api';
+import { ContentPartType } from '$lib/enums';
 import { CHART_INSTRUCTIONS } from '$lib/markdown/chart-instructions';
 import { MERMAID_INSTRUCTIONS } from '$lib/markdown/mermaid-instructions';
 import { TABLE_INSTRUCTIONS } from '$lib/markdown/table-instructions';
@@ -81,6 +82,7 @@ export const RESPONSE_PREFERENCES = [
 export type ResponsePreferenceKey = (typeof RESPONSE_PREFERENCES)[number]['key'];
 export type ResponsePreferences = Partial<Record<ResponsePreferenceKey, boolean>>;
 export type ChatInstructionSettings = ResponsePreferences & {
+	minimalContextMode?: boolean;
 	chartsEnabled?: boolean;
 	diagramsEnabled?: boolean;
 	interactiveFormsEnabled?: boolean;
@@ -89,6 +91,7 @@ export type ChatInstructionSettings = ResponsePreferences & {
 /** Scalar, immutable operation policy. Never read the Settings draft. */
 export function captureChatInstructionSettings(settings: ChatInstructionSettings) {
 	return Object.freeze({
+		minimalContextMode: settings.minimalContextMode === true,
 		chartsEnabled: settings.chartsEnabled !== false,
 		diagramsEnabled: settings.diagramsEnabled !== false,
 		interactiveFormsEnabled: settings.interactiveFormsEnabled === true,
@@ -103,6 +106,7 @@ const PRIORITY =
 
 /** Also used verbatim by the read-only draft preview. No UI-language dependency. */
 export function buildResponsePreferenceInstructions(settings: ChatInstructionSettings): string {
+	if (settings.minimalContextMode === true) return '';
 	const active = RESPONSE_PREFERENCES.filter(
 		({ key }) =>
 			settings[key] === true &&
@@ -153,6 +157,24 @@ export function withChatInstructions(
 	messages: ApiChatMessageData[],
 	settings: ChatInstructionSettings
 ): ApiChatMessageData[] {
+	// Minimal mode is an allowlisted request projection, not an instruction to the model.
+	if (settings.minimalContextMode === true)
+		return messages
+			.filter((message) => message.role === 'user' || message.role === 'assistant')
+			.map(({ role, content }) => ({
+				role,
+				content:
+					role === 'assistant' && Array.isArray(content)
+						? content.filter((part) => part.type === ContentPartType.TEXT && part.text?.trim())
+						: content
+			}))
+			.filter(
+				(message) =>
+					message.role !== 'assistant' ||
+					(typeof message.content === 'string'
+						? message.content.trim().length > 0
+						: message.content.length > 0)
+			);
 	const start = '<llampart-chat-instructions>\n';
 	const end = '\n</llampart-chat-instructions>';
 	const index = messages.findIndex(

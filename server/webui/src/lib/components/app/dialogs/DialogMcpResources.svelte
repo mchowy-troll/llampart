@@ -125,6 +125,7 @@
 	}
 
 	async function handleAttachTemplateResource() {
+		if (!mcpResourceStore.contextEnabled) return;
 		if (!templatePreviewUri || !selectedTemplate || !templatePreviewContent) return;
 
 		isAttaching = true;
@@ -218,6 +219,7 @@
 	}
 
 	async function handleAttach() {
+		if (!mcpResourceStore.contextEnabled) return;
 		if (selectedResources.size === 0) return;
 
 		isAttaching = true;
@@ -367,11 +369,19 @@
 		</div>
 
 		<Dialog.Footer class="border-t border-border/30 px-6 py-4">
+			{#if !mcpResourceStore.contextEnabled}
+				<p class="text-xs text-muted-foreground" role="status">
+					{t('settings.minimalContextPreferencesNotice')}
+				</p>
+			{/if}
 			<Button variant="outline" onclick={() => handleOpenChange(false)}>{t('common.cancel')}</Button
 			>
 
 			{#if hasTemplateResult}
-				<Button onclick={handleAttachTemplateResource} disabled={isAttaching}>
+				<Button
+					onclick={handleAttachTemplateResource}
+					disabled={isAttaching || !mcpResourceStore.contextEnabled}
+				>
 					{#if isAttaching}
 						<Loader2 class="mr-2 h-4 w-4 animate-spin" />
 					{:else}
@@ -381,7 +391,10 @@
 					{t('mcp.attachResource')}
 				</Button>
 			{:else}
-				<Button onclick={handleAttach} disabled={selectedResources.size === 0 || isAttaching}>
+				<Button
+					onclick={handleAttach}
+					disabled={selectedResources.size === 0 || isAttaching || !mcpResourceStore.contextEnabled}
+				>
 					{#if isAttaching}
 						<Loader2 class="mr-2 h-4 w-4 animate-spin" />
 					{:else}

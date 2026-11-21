@@ -218,6 +218,14 @@ export const de: TranslationDictionary = {
 		enterNewConversationName: 'Neuen Namen eingeben'
 	},
 	settings: {
+		minimalContextMode: 'Minimaler Kontextmodus',
+		minimalContextDescription:
+			'Nur Gesprächsnachrichten und Benutzeranhänge an das Modell senden, ohne Systemprompt, zusätzliche Anweisungen, Werkzeuge oder MCP. Verkürzt die Kontextverarbeitung bei anspruchsvollen lokalen Modellen.',
+		minimalContextActiveNotice:
+			'Systemprompt, Antwortpräferenzen, Werkzeuge, MCP und zusätzliche Modellanfragen sind vorübergehend inaktiv. Ihre Einstellungen bleiben gespeichert.',
+		minimalContextPreferencesNotice: 'Im minimalen Kontextmodus inaktiv.',
+		minimalContextOmitted:
+			'Minimaler Kontextmodus: Nicht kompatible Parameter aus benutzerdefiniertem JSON wurden ausgelassen: {keys}. Ihre Einstellungen bleiben gespeichert.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Visualisierungsfunktionen',

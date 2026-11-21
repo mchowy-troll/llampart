@@ -910,7 +910,12 @@ class ChatStore {
 			undefined,
 			// A single-model backend may intentionally omit model on the wire while
 			// conversion still needs its captured catalog ID (e.g. PDF vision policy).
-			(model, signal) => prepare(files, model ?? attachmentModelId, signal),
+			(model, signal, minimal) =>
+				prepare(
+					minimal ? files.filter((file) => !file.mcpPrompt) : files,
+					model ?? attachmentModelId,
+					signal
+				),
 			draft
 		);
 	}
@@ -918,7 +923,11 @@ class ChatStore {
 	private startSendMessage(
 		content: string,
 		extras?: DatabaseMessageExtra[],
-		prepare?: (model: string | null, signal: AbortSignal) => Promise<DatabaseMessageExtra[]>,
+		prepare?: (
+			model: string | null,
+			signal: AbortSignal,
+			minimalContextMode: boolean
+		) => Promise<DatabaseMessageExtra[]>,
 		draft?: ChatComposerDraft,
 		formSubmission?: { messageId: string; formId: string },
 		boundModel?: GenerationModel
@@ -953,10 +962,11 @@ class ChatStore {
 				// URL/form sends extend the branch without consuming its composer draft.
 				const branchDraft = draft ?? this.getComposerDraft();
 				const generationModel = boundModel ?? this.captureGenerationModel();
-				const resources = formSubmission ? [] : [...mcpResourceStore.attachments];
-				const resourceExtras = formSubmission
-					? []
-					: $state.snapshot(mcpResourceStore.toMessageExtras());
+				const minimal =
+					generationModel.operationModel.chatInstructions?.minimalContextMode === true;
+				const resources = formSubmission || minimal ? [] : [...mcpResourceStore.attachments];
+				const resourceExtras =
+					formSubmission || minimal ? [] : $state.snapshot(mcpResourceStore.toMessageExtras());
 				const frozenExtras = extras ? $state.snapshot(extras) : undefined;
 				const selectionRevision = conversationsStore.selectionRevision;
 				// DatabaseService represents an empty conversation with currNode: ''.
@@ -1005,7 +1015,7 @@ class ChatStore {
 						this.linkComposerDraft(branchDraft, message.convId, message.id);
 						if (draft && draft.revision === revision) {
 							draft.message = '';
-							draft.files = [];
+							draft.files = minimal ? draft.files.filter((file) => file.mcpPrompt) : [];
 						}
 						// Acknowledge only the submitted snapshot, not newly attached resources.
 						if (resourceExtras.length) {
@@ -1027,7 +1037,7 @@ class ChatStore {
 						if (prepare) {
 							try {
 								preparedExtras = await withAbortSignal(
-									prepare(generationModel.operationModel.model, controller.signal),
+									prepare(generationModel.operationModel.model, controller.signal, minimal),
 									controller.signal
 								);
 							} catch (error) {
@@ -1546,6 +1556,7 @@ class ChatStore {
 		// Request identity is exact; historical display normalization stays in recordModel().
 		const frozenModel = effectiveModel;
 		const shouldPreEncode =
+			operationModel.chatInstructions?.minimalContextMode !== true &&
 			getApiProvider(providerRequestContext.providerId).capabilities.supportsPreEncode &&
 			Boolean(config().preEncodeConversation);
 		const excludeReasoningFromPreEncode = Boolean(config().excludeReasoningFromContext);
@@ -1605,6 +1616,7 @@ class ChatStore {
 		const formMessages = conversationsStore.activeMessages;
 		let formNode = conversationsStore.activeConversation?.currNode;
 		const isFormPreparationCurrent = () =>
+			operationModel.chatInstructions?.minimalContextMode !== true &&
 			!abortController.signal.aborted &&
 			this.abortControllers.get(convId) === abortController &&
 			ChatService.isProviderRequestContextCurrent(providerRequestContext) &&
@@ -1645,6 +1657,8 @@ class ChatStore {
 		> => {
 			const text = () =>
 				formVisibleText(raw, true) || (raw ? t('interactiveForms.proposalFailed') : '');
+			if (operationModel.chatInstructions?.minimalContextMode === true)
+				return { update: { content: text() }, isCurrent: ownsOperation };
 			if (!hasFormProposal(raw)) return { update: { content: text() }, isCurrent: ownsOperation };
 			const selectedNode = conversationsStore.activeConversation?.currNode;
 			const isCurrent = () =>
@@ -1712,6 +1726,7 @@ class ChatStore {
 		const generateFirstTitle = async (content: string): Promise<void> => {
 			if (
 				titleAttempted ||
+				operationModel.chatInstructions?.minimalContextMode === true ||
 				!ownsOperation() ||
 				!firstTitle?.userContent ||
 				!content.trim() ||
@@ -2144,8 +2159,14 @@ class ChatStore {
 				}
 			};
 
-			const agenticConfig = agenticStore.getConfig(config(), perChatOverrides);
-			if (agenticConfig.enabled) {
+			const agenticConfig = agenticStore.getConfig(
+				{
+					...config(),
+					minimalContextMode: operationModel.chatInstructions?.minimalContextMode === true
+				},
+				perChatOverrides
+			);
+			if (operationModel.chatInstructions?.minimalContextMode !== true && agenticConfig.enabled) {
 				const agenticResult = await agenticStore.runAgenticFlow({
 					conversationId: convId,
 					messages: allMessages,

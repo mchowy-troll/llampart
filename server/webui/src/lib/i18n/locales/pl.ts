@@ -226,6 +226,14 @@ export const pl: TranslationDictionary = {
 		enterNewConversationName: 'Wpisz nową nazwę'
 	},
 	settings: {
+		minimalContextMode: 'Tryb minimalnego kontekstu',
+		minimalContextDescription:
+			'Przekazuj modelowi wyłącznie wiadomości rozmowy i załączniki użytkownika, bez promptu systemowego, dodatkowych instrukcji, narzędzi i MCP. Skraca czas przetwarzania kontekstu przez wymagające modele lokalne.',
+		minimalContextActiveNotice:
+			'Prompt systemowy, preferencje odpowiedzi, narzędzia, MCP oraz pomocnicze wywołania modelu są tymczasowo nieaktywne. Twoje ustawienia pozostają zapisane.',
+		minimalContextPreferencesNotice: 'Nieaktywne w trybie minimalnego kontekstu.',
+		minimalContextOmitted:
+			'Tryb minimalnego kontekstu: pominięto niezgodne parametry niestandardowego JSON: {keys}. Twoje ustawienia pozostają zapisane.',
 		storageSaveError:
 			'Nie udało się zapisać ustawień w pamięci przeglądarki. Zmiany pozostają otwarte; sprawdź wolne miejsce i uprawnienia przeglądarki, a następnie ponów zapis.',
 		storageRollbackError:

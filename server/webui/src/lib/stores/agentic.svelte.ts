@@ -235,7 +235,11 @@ class AgenticStore {
 			supportsToolCalling &&
 			(mcpStore.hasEnabledServers(perChatOverrides) || toolsStore.builtinTools.length > 0);
 		return {
-			enabled: supportsToolCalling && hasTools && DEFAULT_AGENTIC_CONFIG.enabled,
+			enabled:
+				settings.minimalContextMode !== true &&
+				supportsToolCalling &&
+				hasTools &&
+				DEFAULT_AGENTIC_CONFIG.enabled,
 			maxTurns,
 			maxToolPreviewLines
 		};
@@ -301,7 +305,6 @@ class AgenticStore {
 	async runAgenticFlow(params: AgenticFlowParams): Promise<AgenticFlowResult> {
 		const { conversationId, messages, options = {}, callbacks, signal, perChatOverrides } = params;
 		const overridesSnapshot = perChatOverrides?.map((override) => ({ ...override }));
-		const toolExecutionScope = mcpStore.createToolExecutionScope(overridesSnapshot);
 		const requestContext =
 			options.operationModel?.requestContext ??
 			options.providerRequestContext ??
@@ -311,6 +314,8 @@ class AgenticStore {
 			ChatService.captureOperationModel(requestContext, options.model, undefined, {
 				conversationId
 			});
+		if (operationModel.chatInstructions?.minimalContextMode === true) return { handled: false };
+		const toolExecutionScope = mcpStore.createToolExecutionScope(overridesSnapshot);
 		const flowController = new AbortController();
 		this.flowControllers.get(conversationId)?.abort();
 		this.flowControllers.set(conversationId, flowController);
@@ -339,7 +344,10 @@ class AgenticStore {
 				return notHandled();
 			}
 
-			const agenticConfig = this.getConfig(config(), overridesSnapshot);
+			const agenticConfig = this.getConfig(
+				{ ...config(), minimalContextMode: false },
+				overridesSnapshot
+			);
 			if (!agenticConfig.enabled) return notHandled();
 
 			const hasMcpServers = mcpStore.hasEnabledServers(overridesSnapshot);

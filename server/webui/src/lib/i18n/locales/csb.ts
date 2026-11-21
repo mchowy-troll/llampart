@@ -215,6 +215,14 @@ export const csb: TranslationDictionary = {
 		enterNewConversationName: 'Wpiszë nowé miono'
 	},
 	settings: {
+		minimalContextMode: 'Trib minimalnégò kòntekstu',
+		minimalContextDescription:
+			'Przesëłôj mòdelowi blós wiadomòscë rozmòwë ë przëdôwczi brëkòwnika, bez systemòwi instrukcji, dodôwnëch instrukcjów, nôrzãdzów ë MCP. Skrôcô czas przetwôrzaniô kòntekstu przez wëmagającé môlowé mòdele.',
+		minimalContextActiveNotice:
+			'Systemòwô instrukcjô, preferencje òdpòwiescë, nôrzãdza, MCP ë pòmòcné wëwòłania mòdelu są terôczas nieaktiwné. Twòje ùstôwë òstôwają zapisóné.',
+		minimalContextPreferencesNotice: 'Nieaktiwné w tribie minimalnégò kòntekstu.',
+		minimalContextOmitted:
+			'Trib minimalnégò kòntekstu: òminiãto niezgódné paramétrë swòjégò JSON: {keys}. Twòje ùstôwë òstôwają zapisóné.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Mòżlëwòtë wizualizacji',

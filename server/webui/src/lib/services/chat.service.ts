@@ -1,4 +1,6 @@
 import { t } from '$lib/i18n';
+import { toast } from 'svelte-sonner';
+import { minimalContextOptions } from '$lib/services/providers/minimal-context-parameters';
 import {
 	captureChatInstructionSettings,
 	withChatInstructions
@@ -72,6 +74,7 @@ export class ChatService {
 	): boolean {
 		return (
 			!signal.aborted &&
+			operation.chatInstructions?.minimalContextMode !== true &&
 			operation.chatInstructions?.interactiveFormsEnabled === true &&
 			operation.interactiveFormsEpoch === settingsStore.interactiveFormsEpoch &&
 			config().interactiveFormsEnabled === true &&
@@ -170,7 +173,10 @@ export class ChatService {
 		context: ProviderRequestContext,
 		modelOverride?: string | null,
 		conversationModel?: string | null,
-		selection?: { conversationId: string | null }
+		selection?: {
+			conversationId: string | null;
+			chatInstructions?: OperationModel['chatInstructions'];
+		}
 	): OperationModel {
 		const model = ChatService.resolveEffectiveModel(context, modelOverride, conversationModel);
 		let verifiedInfo: MessageModelInfoSnapshot | null = null;
@@ -183,7 +189,7 @@ export class ChatService {
 		void modelInfo.catch(() => undefined);
 		return Object.freeze({
 			interactiveFormsEpoch: settingsStore.interactiveFormsEpoch,
-			chatInstructions: captureChatInstructionSettings(config()),
+			chatInstructions: captureChatInstructionSettings(selection?.chatInstructions ?? config()),
 			model,
 			requestContext: context,
 			capabilities,
@@ -228,6 +234,7 @@ export class ChatService {
 				ChatService.createProviderRequestContext();
 			const operation =
 				requestBinding?.operationModel ?? ChatService.captureOperationModel(context, model);
+			if (operation.chatInstructions?.minimalContextMode === true) return '';
 			await ChatService.sendMessage(
 				[message],
 				{
@@ -283,6 +290,10 @@ export class ChatService {
 			ChatService.createProviderRequestContext();
 		if (!ChatService.isProviderRequestContextCurrent(requestContext)) return;
 		const provider = getApiProvider(requestContext.providerId);
+		// Capture before normalization, discovery, persistence or any other await.
+		const instructions =
+			options.operationModel?.chatInstructions ?? captureChatInstructionSettings(config());
+		const minimal = instructions.minimalContextMode === true;
 		let effectiveOptions: SettingsChatServiceOptions = {
 			...options,
 			protocol: requestContext.protocol ?? 'chat-completions'
@@ -305,7 +316,7 @@ export class ChatService {
 				if ('id' in msg && 'convId' in msg && 'timestamp' in msg) {
 					const dbMsg = msg as DatabaseMessage & { extra?: DatabaseMessageExtra[] };
 
-					return ChatService.convertDbMessageToApiChatMessageData(dbMsg);
+					return ChatService.convertDbMessageToApiChatMessageData(dbMsg, minimal);
 				} else {
 					return { ...msg } as ApiChatMessageData;
 				}
@@ -321,19 +332,36 @@ export class ChatService {
 				return true;
 			});
 
-		normalizedMessages = projectToolHistory(normalizedMessages);
-		// config() is committed state, never the Settings draft/appearance overlay.
-		// Auxiliary requests (including title generation) have no conversationId.
+		if (minimal) {
+			// Remove technical envelopes before tool-history completion can synthesize outputs.
+			normalizedMessages = withChatInstructions(
+				normalizedMessages.map((message) => ({
+					...message,
+					content:
+						message.role === MessageRole.ASSISTANT
+							? ChatService.stripReasoningContent(message.content)
+							: message.content
+				})),
+				instructions
+			);
+			const filtered = minimalContextOptions(effectiveOptions, requestContext.providerId);
+			effectiveOptions = filtered.options;
+			if (filtered.omitted.length)
+				toast.info(
+					t('settings.minimalContextOmitted').replace('{keys}', () => filtered.omitted.join(', '))
+				);
+		} else {
+			normalizedMessages = projectToolHistory(normalizedMessages);
+			if (conversationId)
+				normalizedMessages = withChatInstructions(normalizedMessages, instructions);
+		}
+		// Invalid normal-mode history is rejected before discovery, as before.
 		const operationModel =
 			options.operationModel ??
 			ChatService.captureOperationModel(requestContext, options.model, undefined, {
-				conversationId: conversationId ?? null
+				conversationId: conversationId ?? null,
+				chatInstructions: instructions
 			});
-		if (conversationId)
-			normalizedMessages = withChatInstructions(
-				normalizedMessages,
-				operationModel.chatInstructions ?? captureChatInstructionSettings(config())
-			);
 		if (operationModel.conversationId && operationModel.conversationId !== conversationId)
 			throw new Error('Request belongs to a different conversation');
 		effectiveOptions = {
@@ -607,6 +635,11 @@ export class ChatService {
 		signal?: AbortSignal,
 		operationModel?: OperationModel
 	): Promise<void> {
+		if (
+			(operationModel?.chatInstructions ?? captureChatInstructionSettings(config()))
+				.minimalContextMode === true
+		)
+			return;
 		const requestContext = operationModel?.requestContext ?? context;
 		if (!ChatService.isProviderRequestContextCurrent(requestContext)) return;
 		const normalizedMessages: ApiChatMessageData[] = messages
@@ -1463,8 +1496,28 @@ export class ChatService {
 	 * @static
 	 */
 	static convertDbMessageToApiChatMessageData(
-		message: DatabaseMessage & { extra?: DatabaseMessageExtra[] }
+		message: DatabaseMessage & { extra?: DatabaseMessageExtra[] },
+		minimalContextMode = false
 	): ApiChatMessageData {
+		if (minimalContextMode) {
+			// Structural ownership: MCP context never becomes indistinguishable file text.
+			message = {
+				...message,
+				extra:
+					message.role === MessageRole.USER
+						? message.extra?.filter((extra: DatabaseMessageExtra) =>
+								[
+									AttachmentType.IMAGE,
+									AttachmentType.TEXT,
+									AttachmentType.LEGACY_CONTEXT,
+									AttachmentType.AUDIO,
+									AttachmentType.VIDEO,
+									AttachmentType.PDF
+								].includes(extra.type)
+							)
+						: []
+			};
+		}
 		const visibleContent =
 			message.role === MessageRole.ASSISTANT
 				? formVisibleText(message.content, true) ||

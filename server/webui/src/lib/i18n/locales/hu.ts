@@ -215,6 +215,14 @@ export const hu: TranslationDictionary = {
 		enterNewConversationName: 'Adj meg egy új nevet'
 	},
 	settings: {
+		minimalContextMode: 'Minimális kontextus mód',
+		minimalContextDescription:
+			'Csak a beszélgetés üzeneteit és a felhasználó mellékleteit küldje el a modellnek, rendszerutasítás, további utasítások, eszközök és MCP nélkül. Csökkenti a kontextus feldolgozási idejét az erőforrás-igényes helyi modelleknél.',
+		minimalContextActiveNotice:
+			'A rendszerutasítás, a válaszbeállítások, az eszközök, az MCP és a modell kiegészítő kérései átmenetileg inaktívak. A beállítások mentve maradnak.',
+		minimalContextPreferencesNotice: 'Minimális kontextus módban inaktív.',
+		minimalContextOmitted:
+			'Minimális kontextus mód: az egyéni JSON nem kompatibilis paraméterei kimaradtak: {keys}. A beállítások mentve maradnak.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Megjelenítési lehetőségek',

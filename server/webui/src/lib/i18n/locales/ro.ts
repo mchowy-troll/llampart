@@ -213,6 +213,14 @@ export const ro: TranslationDictionary = {
 		enterNewConversationName: 'Introdu un nume nou'
 	},
 	settings: {
+		minimalContextMode: 'Mod de context minim',
+		minimalContextDescription:
+			'Trimite modelului doar mesajele conversației și atașamentele utilizatorului, fără instrucțiuni de sistem, instrucțiuni suplimentare, instrumente sau MCP. Reduce timpul de procesare a contextului pentru modelele locale solicitante.',
+		minimalContextActiveNotice:
+			'Instrucțiunile de sistem, preferințele de răspuns, instrumentele, MCP și solicitările auxiliare către model sunt temporar inactive. Setările tale rămân salvate.',
+		minimalContextPreferencesNotice: 'Inactiv în modul de context minim.',
+		minimalContextOmitted:
+			'Mod de context minim: au fost omiși parametrii incompatibili din JSON-ul personalizat: {keys}. Setările tale rămân salvate.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Funcționalități de vizualizare',

@@ -11,7 +11,7 @@ import { customParameters } from './openai-chat.protocol';
 import { createOpenAiProvider } from './openai-provider';
 import { fetchProviderEndpoint } from './provider-transport';
 
-const extensions = {
+export const vllmParameters = {
 	top_k: z.number().int().min(-1),
 	min_p: z.number().finite().min(0).max(1),
 	repetition_penalty: z.number().finite().positive(),
@@ -70,7 +70,7 @@ export function mapVllmRequest(
 		'xtc_probability'
 	])
 		if (name in custom) throw new Error(`Unsupported vLLM parameter: ${name}`);
-	for (const [name, schema] of Object.entries(extensions)) {
+	for (const [name, schema] of Object.entries(vllmParameters)) {
 		const options = input.options as unknown as Record<string, unknown>;
 		const value = Object.hasOwn(custom, name)
 			? custom[name]

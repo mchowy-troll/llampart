@@ -8,6 +8,7 @@
 	import { Loader2 } from '@lucide/svelte';
 	import { ChatService } from '$lib/services/chat.service';
 	import { modelsStore } from '$lib/stores/models.svelte';
+	import { config } from '$lib/stores/settings.svelte';
 	import type { VisualizationRepairExpectation } from '$lib/services/visualization-repair';
 	import {
 		canRepairVisualization,
@@ -42,7 +43,9 @@
 	const owner = getContext<VisualizationRepairContext | undefined>(VISUALIZATION_REPAIR_CONTEXT);
 	const rendererContext = getAllContexts();
 	let repairEligible = $derived(!disabled && canRepairVisualization(problem) && owner?.available());
-	let repairAvailable = $derived(repairEligible && sourceVerified);
+	let repairAvailable = $derived(
+		repairEligible && sourceVerified && config().minimalContextMode !== true
+	);
 
 	// No chat-store subscriptions here: older messages do not react to streaming state.
 	$effect(() => {
@@ -103,6 +106,7 @@
 			// Read selection only on click, before the first await; never in an effect.
 			const context = ChatService.createProviderRequestContext();
 			const expectedRequest: VisualizationRepairExpectation = Object.freeze({
+				operationModel: ChatService.captureOperationModel(context),
 				context,
 				selectedModelId: modelsStore.selectedModelId,
 				selectedModelName: modelsStore.selectedModelName,
@@ -205,6 +209,9 @@
 		<p class="repair-error" role="alert">{t('visualizationRepair.failed')}</p>
 	{/if}
 	<div class="fallback-actions">
+		{#if repairEligible && config().minimalContextMode === true}
+			<p class="text-xs text-muted-foreground">{t('settings.minimalContextPreferencesNotice')}</p>
+		{/if}
 		{#if repairAvailable}
 			<Button variant="outline" size="sm" disabled={repairing} onclick={repair}>
 				{t('visualizationRepair.repair')}

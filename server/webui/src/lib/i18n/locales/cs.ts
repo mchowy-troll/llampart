@@ -214,6 +214,14 @@ export const cs: TranslationDictionary = {
 		enterNewConversationName: 'Zadejte nový název'
 	},
 	settings: {
+		minimalContextMode: 'Režim minimálního kontextu',
+		minimalContextDescription:
+			'Odesílejte modelu pouze zprávy konverzace a přílohy uživatele, bez systémového promptu, dalších instrukcí, nástrojů a MCP. Zkracuje dobu zpracování kontextu u náročných lokálních modelů.',
+		minimalContextActiveNotice:
+			'Systémový prompt, předvolby odpovědí, nástroje, MCP a pomocné požadavky na model jsou dočasně neaktivní. Vaše nastavení zůstávají uložená.',
+		minimalContextPreferencesNotice: 'Neaktivní v režimu minimálního kontextu.',
+		minimalContextOmitted:
+			'Režim minimálního kontextu: nekompatibilní parametry vlastního JSON byly vynechány: {keys}. Vaše nastavení zůstávají uložená.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Možnosti vizualizací',

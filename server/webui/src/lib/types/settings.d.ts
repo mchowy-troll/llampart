@@ -72,6 +72,8 @@ export interface SettingsFieldConfig {
 	isExperimental?: boolean;
 	help?: string;
 	layout?: SettingsFieldLayout;
+	/** Span all columns in a row-filled settings grid. */
+	fullWidth?: boolean;
 	cluster?: SettingsFieldCluster;
 	hideHelp?: boolean;
 	options?: Array<{ value: string; label: string; icon?: typeof Icon }>;
@@ -82,6 +84,7 @@ export interface SettingsFieldConfig {
 	requiredProviderCapabilities?: ProviderCapabilityKey[];
 	visibleForProviders?: ApiProviderId[];
 	visibleWhen?: (config: SettingsConfigType) => boolean;
+	disabledWhen?: (config: SettingsConfigType) => boolean;
 }
 
 export interface SettingsFieldGroup {

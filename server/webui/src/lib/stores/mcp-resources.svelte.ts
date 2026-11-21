@@ -11,6 +11,8 @@
  */
 
 import { SvelteMap } from 'svelte/reactivity';
+import { config } from '$lib/stores/settings.svelte';
+import { t } from '$lib/i18n';
 import { AttachmentType } from '$lib/enums';
 import {
 	MCP_RESOURCE_ATTACHMENT_ID_PREFIX,
@@ -39,6 +41,10 @@ function generateAttachmentId(): string {
 }
 
 class MCPResourceStore {
+	/** Composer admission only. Running generations use their OperationModel policy. */
+	get contextEnabled(): boolean {
+		return config().minimalContextMode !== true;
+	}
 	private _serverResources = $state<SvelteMap<string, MCPServerResources>>(new SvelteMap());
 	private _cachedResources = $state<SvelteMap<string, MCPCachedResource>>(new SvelteMap());
 	private _subscriptions = $state<SvelteMap<string, MCPResourceSubscription>>(new SvelteMap());
@@ -394,6 +400,7 @@ class MCPResourceStore {
 	 * Add a resource attachment to the current chat context
 	 */
 	addAttachment(resource: MCPResourceInfo): MCPResourceAttachment {
+		if (!this.contextEnabled) throw new Error(t('settings.minimalContextActiveNotice'));
 		const attachment: MCPResourceAttachment = {
 			id: generateAttachmentId(),
 			resource,

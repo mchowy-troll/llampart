@@ -18,10 +18,11 @@ import { modelsStore } from '$lib/stores/models.svelte';
 import { MAX_CHART_SOURCE_BYTES } from '$lib/markdown/chart-blocks';
 import { MAX_DIAGRAM_SOURCE } from '$lib/diagrams/mermaid-policy';
 import { withAbortSignal } from '$lib/utils/abort';
-import type { ProviderRequestContext } from '$lib/types/provider';
+import type { OperationModel, ProviderRequestContext } from '$lib/types/provider';
 
 /** Captured synchronously by the click handler, before source resolution/imports. */
 export type VisualizationRepairExpectation = Readonly<{
+	operationModel?: OperationModel;
 	context: ProviderRequestContext;
 	selectedModelId: string | null;
 	selectedModelName: string | null;
@@ -79,9 +80,13 @@ export async function repairVisualization({
 			modelsStore.selectedModelName === selectedModelName &&
 			ChatService.resolveEffectiveModel(context) === model;
 		if (!requestCurrent()) throw new Error('Repair model or provider changed since click');
-		const operation = ChatService.captureOperationModel(context, undefined, undefined, {
-			conversationId: null
-		});
+		const operation =
+			expectedRequest.operationModel ??
+			ChatService.captureOperationModel(context, undefined, undefined, {
+				conversationId: null
+			});
+		if (operation.chatInstructions?.minimalContextMode === true)
+			throw new Error('Repair unavailable');
 		const idle = () =>
 			requestCurrent() &&
 			operation.model === model &&

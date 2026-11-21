@@ -214,6 +214,14 @@ export const bg: TranslationDictionary = {
 		enterNewConversationName: 'Въведете ново име'
 	},
 	settings: {
+		minimalContextMode: 'Режим с минимален контекст',
+		minimalContextDescription:
+			'Изпращайте на модела само съобщенията от разговора и прикачените файлове на потребителя, без системна подкана, допълнителни инструкции, инструменти или MCP. Намалява времето за обработка на контекста при взискателни локални модели.',
+		minimalContextActiveNotice:
+			'Системната подкана, предпочитанията за отговор, инструментите, MCP и помощните заявки към модела са временно неактивни. Настройките ви остават запазени.',
+		minimalContextPreferencesNotice: 'Неактивно в режим с минимален контекст.',
+		minimalContextOmitted:
+			'Режим с минимален контекст: несъвместимите параметри от персонализирания JSON са пропуснати: {keys}. Настройките ви остават запазени.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Възможности за визуализация',

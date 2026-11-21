@@ -213,6 +213,14 @@ export const sk: TranslationDictionary = {
 		enterNewConversationName: 'Zadajte nový názov'
 	},
 	settings: {
+		minimalContextMode: 'Režim minimálneho kontextu',
+		minimalContextDescription:
+			'Odosielajte modelu iba správy konverzácie a prílohy používateľa, bez systémového promptu, ďalších pokynov, nástrojov a MCP. Skracuje čas spracovania kontextu pri náročných lokálnych modeloch.',
+		minimalContextActiveNotice:
+			'Systémový prompt, predvoľby odpovedí, nástroje, MCP a pomocné požiadavky na model sú dočasne neaktívne. Vaše nastavenia zostávajú uložené.',
+		minimalContextPreferencesNotice: 'Neaktívne v režime minimálneho kontextu.',
+		minimalContextOmitted:
+			'Režim minimálneho kontextu: nekompatibilné parametre vlastného JSON boli vynechané: {keys}. Vaše nastavenia zostávajú uložené.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Možnosti vizualizácií',

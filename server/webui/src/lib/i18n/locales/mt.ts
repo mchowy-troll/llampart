@@ -217,6 +217,14 @@ export const mt: TranslationDictionary = {
 		enterNewConversationName: 'Daħħal isem ġdid'
 	},
 	settings: {
+		minimalContextMode: 'Modalità ta’ kuntest minimu',
+		minimalContextDescription:
+			'Ibgħat lill-mudell biss il-messaġġi tal-konversazzjoni u l-annessi tal-utent, mingħajr prompt tas-sistema, struzzjonijiet addizzjonali, għodod jew MCP. Inaqqas il-ħin tal-ipproċessar tal-kuntest għal mudelli lokali esiġenti.',
+		minimalContextActiveNotice:
+			'Il-prompt tas-sistema, il-preferenzi tat-tweġibiet, l-għodod, MCP u t-talbiet awżiljarji lill-mudell huma temporanjament inattivi. Is-settings tiegħek jibqgħu ssejvjati.',
+		minimalContextPreferencesNotice: 'Inattiv fil-modalità ta’ kuntest minimu.',
+		minimalContextOmitted:
+			'Modalità ta’ kuntest minimu: tħallew barra parametri inkompatibbli tal-JSON personalizzat: {keys}. Is-settings tiegħek jibqgħu ssejvjati.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Kapaċitajiet ta’ viżwalizzazzjoni',

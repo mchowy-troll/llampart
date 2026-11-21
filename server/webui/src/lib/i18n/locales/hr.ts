@@ -217,6 +217,14 @@ export const hr: TranslationDictionary = {
 		enterNewConversationName: 'Unesite novi naziv'
 	},
 	settings: {
+		minimalContextMode: 'Način minimalnog konteksta',
+		minimalContextDescription:
+			'Šaljite modelu samo poruke razgovora i korisničke privitke, bez sistemskog upita, dodatnih uputa, alata ili MCP-a. Skraćuje vrijeme obrade konteksta za zahtjevne lokalne modele.',
+		minimalContextActiveNotice:
+			'Sistemski upit, postavke odgovora, alati, MCP i pomoćni zahtjevi modelu privremeno su neaktivni. Vaše postavke ostaju spremljene.',
+		minimalContextPreferencesNotice: 'Neaktivno u načinu minimalnog konteksta.',
+		minimalContextOmitted:
+			'Način minimalnog konteksta: izostavljeni su nekompatibilni parametri prilagođenog JSON-a: {keys}. Vaše postavke ostaju spremljene.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Mogućnosti vizualizacije',

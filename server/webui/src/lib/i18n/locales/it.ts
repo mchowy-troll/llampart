@@ -215,6 +215,14 @@ export const it: TranslationDictionary = {
 		enterNewConversationName: 'Inserisci un nuovo nome'
 	},
 	settings: {
+		minimalContextMode: 'Modalità contesto minimo',
+		minimalContextDescription:
+			'Invia al modello solo i messaggi della conversazione e gli allegati dell’utente, senza prompt di sistema, istruzioni aggiuntive, strumenti o MCP. Riduce il tempo di elaborazione del contesto per i modelli locali più esigenti.',
+		minimalContextActiveNotice:
+			'Il prompt di sistema, le preferenze di risposta, gli strumenti, MCP e le richieste ausiliarie al modello sono temporaneamente inattivi. Le impostazioni rimangono salvate.',
+		minimalContextPreferencesNotice: 'Inattivo in modalità contesto minimo.',
+		minimalContextOmitted:
+			'Modalità contesto minimo: sono stati omessi parametri incompatibili del JSON personalizzato: {keys}. Le impostazioni rimangono salvate.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Funzionalità di visualizzazione',

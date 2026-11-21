@@ -216,6 +216,14 @@ export const da: TranslationDictionary = {
 		enterNewConversationName: 'Indtast et nyt navn'
 	},
 	settings: {
+		minimalContextMode: 'Minimal konteksttilstand',
+		minimalContextDescription:
+			'Send kun samtalens beskeder og brugerens vedhæftninger til modellen, uden systemprompt, yderligere instruktioner, værktøjer eller MCP. Reducerer behandlingstiden for kontekst på krævende lokale modeller.',
+		minimalContextActiveNotice:
+			'Systemprompten, svarpræferencer, værktøjer, MCP og hjælpeforespørgsler til modellen er midlertidigt inaktive. Dine indstillinger forbliver gemt.',
+		minimalContextPreferencesNotice: 'Inaktiv i minimal konteksttilstand.',
+		minimalContextOmitted:
+			'Minimal konteksttilstand: inkompatible parametre i brugerdefineret JSON blev udeladt: {keys}. Dine indstillinger forbliver gemt.',
 		groupInteractiveForms: forms.group,
 		fieldInteractiveFormsEnabled: forms.label,
 		groupVisualizations: 'Visualiseringsfunktioner',
