@@ -137,6 +137,8 @@ export const fi: TranslationDictionary = {
 		with: 'käyttäen'
 	},
 	sidebar: {
+		pinnedSection: 'Kiinnitetyt',
+		otherSection: 'Muut',
 		newChat: 'Uusi keskustelu',
 		search: 'Hae',
 		selectForDeletion: 'Valitse poistettavaksi',

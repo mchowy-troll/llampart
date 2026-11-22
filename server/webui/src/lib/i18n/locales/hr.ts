@@ -139,6 +139,8 @@ export const hr: TranslationDictionary = {
 		with: 's'
 	},
 	sidebar: {
+		pinnedSection: 'Prikvačeni',
+		otherSection: 'Ostali',
 		newChat: 'Novi razgovor',
 		search: 'Pretraži',
 		selectForDeletion: 'Odaberi za brisanje',

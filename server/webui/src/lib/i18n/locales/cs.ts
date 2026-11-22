@@ -136,6 +136,8 @@ export const cs: TranslationDictionary = {
 		with: 's'
 	},
 	sidebar: {
+		pinnedSection: 'Připnuté',
+		otherSection: 'Ostatní',
 		newChat: 'Nový chat',
 		search: 'Hledat',
 		selectForDeletion: 'Vybrat ke smazání',

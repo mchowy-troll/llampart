@@ -138,6 +138,8 @@ export const lv: TranslationDictionary = {
 		with: 'ar'
 	},
 	sidebar: {
+		pinnedSection: 'Piespraustās',
+		otherSection: 'Pārējās',
 		newChat: 'Jauna saruna',
 		search: 'Meklēt',
 		selectForDeletion: 'Atlasīt dzēšanai',

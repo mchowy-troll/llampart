@@ -140,6 +140,8 @@ export const ga: TranslationDictionary = {
 		with: 'le'
 	},
 	sidebar: {
+		pinnedSection: 'Comhráite pionnáilte',
+		otherSection: 'Comhráite eile',
 		newChat: 'Comhrá nua',
 		search: 'Cuardaigh',
 		selectForDeletion: 'Roghnaigh lena scriosadh',

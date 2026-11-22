@@ -139,6 +139,8 @@ export const nl: TranslationDictionary = {
 		with: 'met'
 	},
 	sidebar: {
+		pinnedSection: 'Vastgezet',
+		otherSection: 'Overige',
 		newChat: 'Nieuwe chat',
 		search: 'Zoeken',
 		selectForDeletion: 'Selecteren om te verwijderen',

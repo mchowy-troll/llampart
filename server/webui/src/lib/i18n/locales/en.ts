@@ -150,6 +150,8 @@ export const en: TranslationDictionary = {
 		with: 'with'
 	},
 	sidebar: {
+		pinnedSection: 'Pinned',
+		otherSection: 'Other',
 		newChat: 'New chat',
 		search: 'Search',
 		selectForDeletion: 'Select for deletion',

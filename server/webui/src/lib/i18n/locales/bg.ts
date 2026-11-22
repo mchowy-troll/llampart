@@ -138,6 +138,8 @@ export const bg: TranslationDictionary = {
 		with: 'с'
 	},
 	sidebar: {
+		pinnedSection: 'Закачени',
+		otherSection: 'Останали',
 		newChat: 'Нов чат',
 		search: 'Търсене',
 		selectForDeletion: 'Избиране за изтриване',

@@ -137,6 +137,8 @@ export const sv: TranslationDictionary = {
 		with: 'med'
 	},
 	sidebar: {
+		pinnedSection: 'Fästa',
+		otherSection: 'Övriga',
 		newChat: 'Ny chatt',
 		search: 'Sök',
 		selectForDeletion: 'Markera för borttagning',

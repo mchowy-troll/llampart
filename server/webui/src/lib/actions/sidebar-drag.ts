@@ -1,0 +1,135 @@
+export type SidebarDragMode = 'wide' | 'compact' | 'hidden';
+
+export interface SidebarDragOptions {
+	enabled: boolean;
+	getMode: () => Exclude<SidebarDragMode, 'hidden'>;
+	// False means the existing settings owner could not commit the change.
+	onModeChange: (mode: SidebarDragMode) => boolean | void;
+}
+
+export const SIDEBAR_DRAG_ACTIVATION = 10;
+export const SIDEBAR_DRAG_STEP = 72;
+export const SIDEBAR_DRAG_REVERSE_STEP = 88;
+
+const INTERACTIVE = [
+	'[data-conversation-selection-id]',
+	'button',
+	'a',
+	'input',
+	'textarea',
+	'select',
+	'label',
+	'summary',
+	'[contenteditable]:not([contenteditable="false"])',
+	'[role]:not([role="presentation"]):not([role="none"])',
+	'[tabindex]:not([data-slot="scroll-area-viewport"])',
+	'[data-scroll-area-scrollbar]',
+	'[data-slot="scroll-area-scrollbar"]'
+].join(',');
+
+/** Mouse-only blank-space gesture. Window listeners also cover the pending phase,
+ * before capture, without retargeting ordinary clicks or interfering with scrolling. */
+export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOptions) {
+	let options = initialOptions;
+	let cleanup: (() => void) | undefined;
+	const view = node.ownerDocument.defaultView!;
+
+	function pointerDown(event: PointerEvent) {
+		if (!options.enabled || event.pointerType !== 'mouse' || event.button !== 0 || cleanup) return;
+		const target = event.target;
+		if (!(target instanceof Element) || target.closest(INTERACTIVE)) return;
+
+		// Native scrollbar gutters are not blank space (including RTL scrollbars).
+		for (let element: Element | null = target; element; element = element.parentElement) {
+			const rect = element.getBoundingClientRect();
+			if (
+				(element.scrollHeight > element.clientHeight &&
+					element.clientLeft > 0 &&
+					event.clientX < rect.left + element.clientLeft) ||
+				(element.scrollHeight > element.clientHeight &&
+					event.clientX >= rect.left + element.clientLeft + element.clientWidth) ||
+				(element.scrollWidth > element.clientWidth &&
+					event.clientY >= rect.top + element.clientTop + element.clientHeight)
+			)
+				return;
+			if (element === node) break;
+		}
+
+		const pointerId = event.pointerId;
+		const startX = event.clientX;
+		const startY = event.clientY;
+		let anchorX = startX;
+		let mode = options.getMode();
+		let active = false;
+		let direction = 0;
+
+		function finish() {
+			cleanup = undefined;
+			view.removeEventListener('pointermove', move);
+			view.removeEventListener('pointerup', end);
+			view.removeEventListener('pointercancel', end);
+			view.removeEventListener('blur', finish);
+			node.removeEventListener('lostpointercapture', end);
+			node.removeEventListener('selectstart', preventSelection);
+			if (node.hasPointerCapture(pointerId)) node.releasePointerCapture(pointerId);
+		}
+
+		function end(endEvent: PointerEvent) {
+			if (endEvent.pointerId === pointerId) finish();
+		}
+
+		function preventSelection(selectionEvent: Event) {
+			if (active) selectionEvent.preventDefault();
+		}
+
+		function move(moveEvent: PointerEvent) {
+			if (moveEvent.pointerId !== pointerId) return;
+			if (!options.enabled || !(moveEvent.buttons & 1)) return finish();
+			if (!active) {
+				const dx = Math.abs(moveEvent.clientX - startX);
+				const dy = Math.abs(moveEvent.clientY - startY);
+				if (Math.max(dx, dy) < SIDEBAR_DRAG_ACTIVATION) return;
+				if (dx < dy * 1.25) return finish();
+				active = true;
+				node.setPointerCapture(pointerId);
+			}
+			moveEvent.preventDefault();
+			// Consume thresholds, not whole pointer deltas: a single long move can
+			// cross both stages, and reversing needs extra travel (hysteresis).
+			while (cleanup) {
+				const dx = moveEvent.clientX - anchorX;
+				const nextDirection = Math.sign(dx);
+				const threshold =
+					direction && direction !== nextDirection ? SIDEBAR_DRAG_REVERSE_STEP : SIDEBAR_DRAG_STEP;
+				if (Math.abs(dx) < threshold) break;
+				if (nextDirection > 0 && mode === 'wide') break;
+				const nextMode = nextDirection < 0 ? (mode === 'wide' ? 'compact' : 'hidden') : 'wide';
+				if (options.onModeChange(nextMode) === false) return finish();
+				if (nextMode === 'hidden') return finish();
+				mode = nextMode;
+				anchorX += nextDirection * threshold;
+				direction = nextDirection;
+			}
+		}
+
+		cleanup = finish;
+		view.addEventListener('pointermove', move, { passive: false });
+		view.addEventListener('pointerup', end);
+		view.addEventListener('pointercancel', end);
+		view.addEventListener('blur', finish);
+		node.addEventListener('lostpointercapture', end);
+		node.addEventListener('selectstart', preventSelection);
+	}
+
+	node.addEventListener('pointerdown', pointerDown);
+	return {
+		update(nextOptions: SidebarDragOptions) {
+			options = nextOptions;
+			if (!options.enabled) cleanup?.();
+		},
+		destroy() {
+			cleanup?.();
+			node.removeEventListener('pointerdown', pointerDown);
+		}
+	};
+}

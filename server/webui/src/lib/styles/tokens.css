@@ -9,6 +9,7 @@
 	--llampart-ui-scale-max-font-size: 14.4px;
 
 	--llampart-desktop-sidebar-width: 25vw;
+	--llampart-sidebar-columns-duration: 225ms;
 	--llampart-compact-sidebar-min-width: 20rem;
 	--llampart-compact-sidebar-ideal-width: 12.5vw;
 	--llampart-compact-sidebar-max-width: 24rem;
@@ -43,6 +44,12 @@
 	--llampart-scrollbar-size: 6px;
 	--llampart-scrollbar-radius: 3px;
 	--llampart-scrollbar-transition: 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--llampart-sidebar-columns-duration: 0ms;
+	}
 }
 
 @media (min-width: 768px) {

@@ -137,6 +137,8 @@ export const sk: TranslationDictionary = {
 		with: 's'
 	},
 	sidebar: {
+		pinnedSection: 'Pripnuté',
+		otherSection: 'Ostatné',
 		newChat: 'Nový čet',
 		search: 'Hľadať',
 		selectForDeletion: 'Vybrať na odstránenie',

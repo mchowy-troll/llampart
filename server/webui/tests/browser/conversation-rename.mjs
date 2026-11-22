@@ -3,7 +3,11 @@
  * LLAMPART_TEST_ARTIFACTS optionally saves screenshots/results outside the repo.
  * Only synthetic records in this fresh browser context are fault-injected. */
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+
+const { version: appVersion } = JSON.parse(
+	await readFile(new URL('../../package.json', import.meta.url), 'utf8')
+);
 
 const { chromium } = await import(process.env.LLAMPART_PLAYWRIGHT_MODULE);
 const base = process.env.LLAMPART_TEST_URL || 'http://127.0.0.1:40138';
@@ -19,11 +23,11 @@ const page = await context.newPage();
 const errors = [],
 	results = [];
 page.on('pageerror', (error) => errors.push(error.message));
-await context.addInitScript(() => {
+await context.addInitScript((appVersion) => {
 	globalThis.aud006Rejections = [];
 	addEventListener('unhandledrejection', (event) => aud006Rejections.push(String(event.reason)));
 	localStorage.setItem('llama-webui-migration-v2-done', '1');
-	localStorage.setItem('Llampart.aboutDismissedVersion', '2.1.0');
+	localStorage.setItem('Llampart.aboutDismissedVersion', appVersion);
 	localStorage.setItem(
 		'LlamaCppWebui.config',
 		JSON.stringify({
@@ -36,7 +40,7 @@ await context.addInitScript(() => {
 			askForTitleConfirmation: false
 		})
 	);
-});
+}, appVersion);
 await context.route('**/*', (route) => {
 	const url = new URL(route.request().url());
 	if (url.origin !== new URL(base).origin) return route.abort();

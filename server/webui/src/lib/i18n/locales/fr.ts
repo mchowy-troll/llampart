@@ -138,6 +138,8 @@ export const fr: TranslationDictionary = {
 		with: 'avec'
 	},
 	sidebar: {
+		pinnedSection: 'Épinglées',
+		otherSection: 'Autres',
 		newChat: 'Nouveau chat',
 		search: 'Rechercher',
 		selectForDeletion: 'Sélectionner pour suppression',

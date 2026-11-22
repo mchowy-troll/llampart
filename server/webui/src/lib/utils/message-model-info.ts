@@ -32,7 +32,9 @@ const text = (max: number) =>
 		.string()
 		.max(max)
 		.refine(
-			(s) => !/[a-z][a-z\d+.-]*:\/\/[^\s/]*@/i.test(s),
+			// Try each scheme-character run only once, rather than every suffix.
+			// Requiring a letter preserves matches after numeric/punctuation prefixes.
+			(s) => !/(?<![a-z\d+.-])(?=[a-z\d+.-]*[a-z])[a-z\d+.-]+:\/\/[^\s/]*@/i.test(s),
 			'Credential URL is not model metadata'
 		);
 const id = text(4096);

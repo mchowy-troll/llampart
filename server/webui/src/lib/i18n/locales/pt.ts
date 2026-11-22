@@ -139,6 +139,8 @@ export const pt: TranslationDictionary = {
 		with: 'com'
 	},
 	sidebar: {
+		pinnedSection: 'Fixadas',
+		otherSection: 'Outras',
 		newChat: 'Nova conversa',
 		search: 'Pesquisar',
 		selectForDeletion: 'Selecionar para eliminar',

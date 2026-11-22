@@ -139,6 +139,8 @@ export const hu: TranslationDictionary = {
 		with: 'a következő'
 	},
 	sidebar: {
+		pinnedSection: 'Rögzített',
+		otherSection: 'Egyéb',
 		newChat: 'Új beszélgetés',
 		search: 'Keresés',
 		selectForDeletion: 'Kijelölés törlésre',

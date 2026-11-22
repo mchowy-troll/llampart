@@ -138,6 +138,8 @@ export const lt: TranslationDictionary = {
 		with: 'su'
 	},
 	sidebar: {
+		pinnedSection: 'Prisegti',
+		otherSection: 'Kiti',
 		newChat: 'Naujas pokalbis',
 		search: 'Ieškoti',
 		selectForDeletion: 'Pažymėti ištrinti',

@@ -139,6 +139,8 @@ export const el: TranslationDictionary = {
 		with: 'με'
 	},
 	sidebar: {
+		pinnedSection: 'Καρφιτσωμένες',
+		otherSection: 'Λοιπές',
 		newChat: 'Νέα συνομιλία',
 		search: 'Αναζήτηση',
 		selectForDeletion: 'Επιλογή για διαγραφή',

@@ -30,17 +30,21 @@
 		conversations,
 		buildConversationTree
 	} from '$lib/stores/conversations.svelte';
-	import { config } from '$lib/stores/settings.svelte';
+	import { config, settingsStore } from '$lib/stores/settings.svelte';
 	import { getPreviewText } from '$lib/utils';
 	import { getChatSettingsDialogContext } from '$lib/contexts';
 	import { getInterfaceLanguage, t } from '$lib/i18n';
 	import { marqueeSelection } from '$lib/actions/marquee-selection';
+	import { sidebarDrag, type SidebarDragMode } from '$lib/actions/sidebar-drag';
+	import { sidebarColumns } from '$lib/actions/sidebar-columns';
+	import { projectConversationSections } from '$lib/utils/conversation-sections';
 	import {
 		selectAllVisibleConversations,
 		updateConversationSelection
 	} from '$lib/utils/conversation-selection';
 
 	const chatSettingsDialog = getChatSettingsDialogContext();
+	const sidebar = Sidebar.useSidebar();
 
 	type ConversationCountVariant = 'one' | 'few' | 'many';
 	type CountTranslationKeys = {
@@ -91,18 +95,34 @@
 		if (rename.hasError && !rename.pending) renameInput?.focus();
 	});
 	let sidebarSearchInput: HTMLInputElement | null = $state(null);
-	let sidebarViewportWidth = $state(0);
+	let sidebarContent: HTMLDivElement;
 	let isCompactSidebar = $derived(Boolean(config().compactSidebar));
-	let isConversationGridSingleColumn = $derived(
-		isCompactSidebar ||
-			(sidebarViewportWidth > 0 &&
-				typeof window !== 'undefined' &&
-				window.screen.width > 0 &&
-				sidebarViewportWidth <= window.screen.width * (2 / 3))
-	);
-	let hasMeasuredConversationGridViewport = $derived(
-		sidebarViewportWidth > 0 && typeof window !== 'undefined' && window.screen.width > 0
-	);
+
+	function getSidebarDragMode(): 'compact' | 'wide' {
+		const grid = sidebarContent.querySelector('.llampart-conversation-grid-menu');
+		return isCompactSidebar ||
+			!grid ||
+			getComputedStyle(grid).gridTemplateColumns.split(' ').length < 2
+			? 'compact'
+			: 'wide';
+	}
+
+	function changeSidebarDragMode(mode: SidebarDragMode) {
+		if (mode === 'hidden') {
+			sidebar.setOpen(false);
+			return true;
+		}
+		const compactSidebar = mode === 'compact';
+		if (Boolean(config().compactSidebar) === compactSidebar) return true;
+		try {
+			settingsStore.updateConfig('compactSidebar', compactSidebar);
+			return true;
+		} catch (error) {
+			console.error('Failed to update sidebar mode:', error);
+			toast.error(t('settings.storageSaveError'));
+			return false;
+		}
+	}
 	let selectedConversationNamePreview = $derived.by(() =>
 		selectedConversation ? getPreviewText(selectedConversation.name) : ''
 	);
@@ -149,8 +169,9 @@
 	});
 
 	let conversationTree = $derived(buildConversationTree(filteredConversations));
+	let conversationSections = $derived(projectConversationSections(conversationTree));
 	let visibleConversationIds = $derived(
-		conversationTree.map(({ conversation }) => conversation.id)
+		conversationSections.flatMap(({ items }) => items.map(({ conversation }) => conversation.id))
 	);
 
 	$effect(() => {
@@ -405,340 +426,345 @@
 	}
 </script>
 
-<svelte:window bind:innerWidth={sidebarViewportWidth} />
-
-<div class="flex h-[100vh] flex-col">
+<div
+	class="flex h-[100vh] flex-col"
+	bind:this={sidebarContent}
+	use:sidebarColumns={{ compact: isCompactSidebar, open: sidebar.open }}
+	use:sidebarDrag={{
+		enabled: sidebar.open && !isSelectionModeActive,
+		getMode: getSidebarDragMode,
+		onModeChange: changeSidebarDragMode
+	}}
+>
 	<div
 		class="llampart-sidebar-conversations-frame mx-4 mt-3 mb-4 flex min-h-0 flex-1 flex-col rounded-xl border border-border bg-background p-4 shadow-none"
 	>
-		<div
-			class="llampart-sidebar-frame-header mb-3 grid min-h-12 -translate-y-4 grid-cols-1 items-center"
-		>
-			<h2 class="justify-self-center text-center text-sm font-semibold text-foreground">
-				{t('sidebar.conversations')}
-			</h2>
-		</div>
-
-		<div class="llampart-sidebar-header-separator llampart-sidebar-title-separator"></div>
-
-		{#if isSelectionModeActive}
+		<div class="llampart-sidebar-conversations-layout flex min-h-0 flex-1 flex-col">
 			<div
-				class="llampart-sidebar-header-actions llampart-sidebar-action-band flex h-[3.25rem] items-center justify-between gap-3"
+				class="llampart-sidebar-frame-header mb-3 grid min-h-12 -translate-y-4 grid-cols-1 items-center"
 			>
-				<span class="text-sm font-medium text-foreground">
-					{t('sidebar.selectedCount').replace('{count}', String(selectedConversationIds.length))}
-				</span>
-
-				<Button
-					aria-label={t('sidebar.exitSelectionMode')}
-					class="llampart-sidebar-selection-close h-8 w-8 p-0"
-					onclick={deactivateSelectionMode}
-					variant="ghost"
-				>
-					<X class="h-4 w-4" />
-				</Button>
+				<h2 class="justify-self-center text-center text-sm font-semibold text-foreground">
+					{t('sidebar.conversations')}
+				</h2>
 			</div>
-		{:else if isSearchModeActive}
-			<div
-				class="llampart-sidebar-header-actions llampart-sidebar-action-band flex h-[3.25rem] items-center"
-			>
+
+			<div class="llampart-sidebar-header-separator llampart-sidebar-title-separator"></div>
+
+			{#if isSelectionModeActive}
 				<div
-					class="relative w-full min-w-0"
-					data-llampart-sidebar-search-input="llampart-sidebar-search-input-action-row"
+					class="llampart-sidebar-header-actions llampart-sidebar-action-band flex h-[3.25rem] items-center justify-between gap-3"
 				>
-					<Search
-						class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#333333]"
-					/>
+					<span class="text-sm font-medium text-foreground">
+						{t('sidebar.selectedCount').replace('{count}', String(selectedConversationIds.length))}
+					</span>
 
-					<Input
-						bind:ref={sidebarSearchInput}
-						bind:value={searchQuery}
-						onkeydown={(e) => e.key === 'Escape' && handleSearchModeDeactivate()}
-						placeholder={t('sidebar.searchConversationsPlaceholder')}
-						class="llampart-sidebar-action-search-input h-10 rounded-lg border-border bg-background pr-9 pl-9 text-sm font-medium text-[#333333] shadow-none placeholder:text-[#333333] hover:bg-background focus-visible:border-input focus-visible:ring-0 focus-visible:ring-transparent"
-					/>
-
-					<button
-						aria-label={t('common.close')}
-						class="llampart-sidebar-search-close absolute top-1/2 flex -translate-y-1/2 items-center justify-center text-[#333333] transition-colors hover:text-[#333333]"
-						onclick={handleSearchModeDeactivate}
-						type="button"
+					<Button
+						aria-label={t('sidebar.exitSelectionMode')}
+						class="llampart-sidebar-selection-close h-8 w-8 p-0"
+						onclick={deactivateSelectionMode}
+						variant="ghost"
 					>
 						<X class="h-4 w-4" />
-					</button>
+					</Button>
 				</div>
-			</div>
-		{:else}
-			<div
-				class="llampart-sidebar-header-actions llampart-sidebar-action-band llampart-sidebar-primary-actions flex min-h-[3.25rem] flex-wrap items-center justify-between gap-3"
-			>
-				<Button
-					aria-label={t('sidebar.newChat')}
-					class="llampart-sidebar-primary-action llampart-sidebar-new-chat-action -ml-1 h-10 justify-start gap-2 rounded-lg pr-3 pl-0 text-sm font-medium text-[#333333] shadow-none backdrop-blur-none! transition-colors hover:bg-transparent hover:text-[#333333] focus-visible:bg-transparent focus-visible:text-[#333333] active:bg-transparent"
-					href="?new_chat=true#/"
-					variant="ghost"
+			{:else if isSearchModeActive}
+				<div
+					class="llampart-sidebar-header-actions llampart-sidebar-action-band flex h-[3.25rem] items-center"
 				>
-					<Plus class="llampart-sidebar-primary-action-icon h-4 w-4 shrink-0" />
+					<div
+						class="relative w-full min-w-0"
+						data-llampart-sidebar-search-input="llampart-sidebar-search-input-action-row"
+					>
+						<Search
+							class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#333333]"
+						/>
 
-					<span class="llampart-sidebar-primary-action-text">{t('sidebar.newChat')}</span>
-				</Button>
+						<Input
+							bind:ref={sidebarSearchInput}
+							bind:value={searchQuery}
+							onkeydown={(e) => e.key === 'Escape' && handleSearchModeDeactivate()}
+							placeholder={t('sidebar.searchConversationsPlaceholder')}
+							class="llampart-sidebar-action-search-input h-10 rounded-lg border-border bg-background pr-9 pl-9 text-sm font-medium text-[#333333] shadow-none placeholder:text-[#333333] hover:bg-background focus-visible:border-input focus-visible:ring-0 focus-visible:ring-transparent"
+						/>
 
-				<Button
-					aria-label={t('sidebar.search')}
-					class="llampart-sidebar-primary-action llampart-sidebar-search-action h-10 justify-end gap-2 rounded-lg px-3 text-sm font-medium text-[#333333] shadow-none backdrop-blur-none! transition-colors hover:bg-transparent hover:text-[#333333] focus-visible:bg-transparent focus-visible:text-[#333333] active:bg-transparent"
-					onclick={() => {
-						isSearchModeActive = true;
-					}}
-					variant="ghost"
-				>
-					<span class="llampart-sidebar-primary-action-text">{t('sidebar.search')}</span>
-
-					<Search class="llampart-sidebar-primary-action-icon h-4 w-4 shrink-0" />
-				</Button>
-			</div>
-		{/if}
-
-		<div class="llampart-sidebar-header-separator llampart-sidebar-actions-separator"></div>
-
-		{#if isSelectionModeActive}
-			<div class="mb-3 grid grid-cols-6 gap-1" aria-label={t('sidebar.bulkActions')}>
-				<Tooltip.Root>
-					<Tooltip.Trigger class="min-w-0">
 						<button
-							class="llampart-sidebar-bulk-action w-full"
+							aria-label={t('common.close')}
+							class="llampart-sidebar-search-close absolute top-1/2 flex -translate-y-1/2 items-center justify-center text-[#333333] transition-colors hover:text-[#333333]"
+							onclick={handleSearchModeDeactivate}
 							type="button"
-							aria-label={t('sidebar.selectAllVisible')}
-							onclick={handleSelectAllVisible}
-						>
-							<ListChecks class="h-4 w-4" />
-						</button>
-					</Tooltip.Trigger>
-
-					<Tooltip.Content>
-						<p>{t('sidebar.selectAllVisible')}</p>
-					</Tooltip.Content>
-				</Tooltip.Root>
-
-				<Tooltip.Root>
-					<Tooltip.Trigger class="min-w-0">
-						<button
-							class="llampart-sidebar-bulk-action w-full"
-							type="button"
-							aria-label={t('sidebar.clearSelection')}
-							onclick={handleClearSelection}
 						>
 							<X class="h-4 w-4" />
 						</button>
+					</div>
+				</div>
+			{:else}
+				<div
+					class="llampart-sidebar-header-actions llampart-sidebar-action-band llampart-sidebar-primary-actions flex min-h-[3.25rem] flex-wrap items-center justify-between gap-3"
+				>
+					<Button
+						aria-label={t('sidebar.newChat')}
+						class="llampart-sidebar-primary-action llampart-sidebar-new-chat-action -ml-1 h-10 justify-start gap-2 rounded-lg pr-3 pl-0 text-sm font-medium text-[#333333] shadow-none backdrop-blur-none! transition-colors hover:bg-transparent hover:text-[#333333] focus-visible:bg-transparent focus-visible:text-[#333333] active:bg-transparent"
+						href="?new_chat=true#/"
+						variant="ghost"
+					>
+						<Plus class="llampart-sidebar-primary-action-icon h-4 w-4 shrink-0" />
+
+						<span class="llampart-sidebar-primary-action-text">{t('sidebar.newChat')}</span>
+					</Button>
+
+					<Button
+						aria-label={t('sidebar.search')}
+						class="llampart-sidebar-primary-action llampart-sidebar-search-action h-10 justify-end gap-2 rounded-lg px-3 text-sm font-medium text-[#333333] shadow-none backdrop-blur-none! transition-colors hover:bg-transparent hover:text-[#333333] focus-visible:bg-transparent focus-visible:text-[#333333] active:bg-transparent"
+						onclick={() => {
+							isSearchModeActive = true;
+						}}
+						variant="ghost"
+					>
+						<span class="llampart-sidebar-primary-action-text">{t('sidebar.search')}</span>
+
+						<Search class="llampart-sidebar-primary-action-icon h-4 w-4 shrink-0" />
+					</Button>
+				</div>
+			{/if}
+
+			<div class="llampart-sidebar-header-separator llampart-sidebar-actions-separator"></div>
+
+			{#if isSelectionModeActive}
+				<div class="mb-3 grid grid-cols-6 gap-1" aria-label={t('sidebar.bulkActions')}>
+					<Tooltip.Root>
+						<Tooltip.Trigger class="min-w-0">
+							<button
+								class="llampart-sidebar-bulk-action w-full"
+								type="button"
+								aria-label={t('sidebar.selectAllVisible')}
+								onclick={handleSelectAllVisible}
+							>
+								<ListChecks class="h-4 w-4" />
+							</button>
+						</Tooltip.Trigger>
+
+						<Tooltip.Content>
+							<p>{t('sidebar.selectAllVisible')}</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+
+					<Tooltip.Root>
+						<Tooltip.Trigger class="min-w-0">
+							<button
+								class="llampart-sidebar-bulk-action w-full"
+								type="button"
+								aria-label={t('sidebar.clearSelection')}
+								onclick={handleClearSelection}
+							>
+								<X class="h-4 w-4" />
+							</button>
+						</Tooltip.Trigger>
+
+						<Tooltip.Content>
+							<p>{t('sidebar.clearSelection')}</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+
+					<Tooltip.Root>
+						<Tooltip.Trigger class="min-w-0">
+							<button
+								class="llampart-sidebar-bulk-action w-full"
+								type="button"
+								aria-label={t('sidebar.pinSelected')}
+								disabled={!hasSelectedConversations}
+								onclick={() => handleBulkPinnedChange(true)}
+							>
+								<Pin class="h-4 w-4" />
+							</button>
+						</Tooltip.Trigger>
+
+						<Tooltip.Content>
+							<p>{t('sidebar.pinSelected')}</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+
+					<Tooltip.Root>
+						<Tooltip.Trigger class="min-w-0">
+							<button
+								class="llampart-sidebar-bulk-action w-full"
+								type="button"
+								aria-label={t('sidebar.unpinSelected')}
+								disabled={!hasSelectedConversations}
+								onclick={() => handleBulkPinnedChange(false)}
+							>
+								<PinOff class="h-4 w-4" />
+							</button>
+						</Tooltip.Trigger>
+
+						<Tooltip.Content>
+							<p>{t('sidebar.unpinSelected')}</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+
+					<Tooltip.Root>
+						<Tooltip.Trigger class="min-w-0">
+							<button
+								class="llampart-sidebar-bulk-action w-full"
+								type="button"
+								aria-label={t('sidebar.exportSelected')}
+								disabled={!hasSelectedConversations}
+								onclick={handleBulkExport}
+							>
+								<Download class="h-4 w-4" />
+							</button>
+						</Tooltip.Trigger>
+
+						<Tooltip.Content>
+							<p>{t('sidebar.exportSelected')}</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+
+					<Tooltip.Root>
+						<Tooltip.Trigger class="min-w-0">
+							<button
+								class="llampart-sidebar-bulk-action w-full"
+								type="button"
+								aria-label={t('sidebar.deleteSelectedConversationsButton')}
+								disabled={!hasSelectedConversations}
+								onclick={handleBulkDeleteClick}
+							>
+								<Trash2 class="h-4 w-4" />
+							</button>
+						</Tooltip.Trigger>
+
+						<Tooltip.Content>
+							<p>{t('sidebar.deleteSelectedConversationsButton')}</p>
+						</Tooltip.Content>
+					</Tooltip.Root>
+				</div>
+			{/if}
+
+			<ScrollArea class="min-h-0 flex-1">
+				<Sidebar.Group class="m-0 space-y-2 p-0">
+					{#if filteredConversations.length > 0 && isSearchModeActive}
+						<Sidebar.GroupLabel class="px-0 text-sm font-semibold text-foreground/80">
+							{t('sidebar.searchResults')}
+						</Sidebar.GroupLabel>
+					{/if}
+
+					<Sidebar.GroupContent>
+						<div
+							use:marqueeSelection={{
+								enabled: isSelectionModeActive,
+								selectedIds: selectedConversationIds,
+								onSelectionChange: (ids) => {
+									selectedConversationIds = ids;
+									selectionAnchorId = null;
+								}
+							}}
+						>
+							{#each conversationSections as section (section.key)}
+								{#if section.key !== 'all'}
+									<Sidebar.GroupLabel class="llampart-conversation-section-label px-0">
+										{t(section.key === 'pinned' ? 'sidebar.pinnedSection' : 'sidebar.otherSection')}
+									</Sidebar.GroupLabel>
+								{/if}
+								<Sidebar.Menu class="llampart-conversation-grid-menu">
+									{#each section.items as { conversation, depth } (conversation.id)}
+										<Sidebar.MenuItem class="llampart-conversation-grid-item p-0">
+											<ChatSidebarConversationItem
+												conversation={{
+													id: conversation.id,
+													name: conversation.name,
+													lastModified: conversation.lastModified,
+													currNode: conversation.currNode,
+													forkedFromConversationId: conversation.forkedFromConversationId,
+													pinned: conversation.pinned
+												}}
+												{depth}
+												isActive={currentChatId === conversation.id}
+												selectionMode={isSelectionModeActive}
+												selectionChecked={selectedConversationIds.includes(conversation.id)}
+												selectionAriaLabel={t('sidebar.selectConversation').replace(
+													'{name}',
+													getPreviewText(conversation.name)
+												)}
+												onSelectionChange={setSelectedConversationChecked}
+												onPinnedChange={handleConversationPinnedChange}
+												onSelect={selectConversation}
+												onEdit={handleEditConversation}
+											/>
+										</Sidebar.MenuItem>
+									{/each}
+
+									{#if conversationTree.length === 0}
+										<div class="llampart-sidebar-empty-state px-2 py-4 text-center">
+											<p class="mb-4 p-4 text-sm text-muted-foreground">
+												{searchQuery.length > 0
+													? t('sidebar.noResultsFound')
+													: isSearchModeActive
+														? t('sidebar.startTypingToSeeResults')
+														: t('sidebar.noConversationsYet')}
+											</p>
+										</div>
+									{/if}
+								</Sidebar.Menu>
+							{/each}
+						</div>
+					</Sidebar.GroupContent>
+				</Sidebar.Group>
+			</ScrollArea>
+
+			<div class="llampart-sidebar-frame-footer mt-4 flex items-center justify-between">
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						<Button
+							aria-label={t('sidebar.settings')}
+							class="llampart-sidebar-settings-button flex h-7 w-7 min-w-7 items-center justify-center rounded-md p-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
+							onclick={handleSettingsClick}
+							variant="ghost"
+						>
+							<span
+								class="llampart-sidebar-settings-icon pointer-events-none flex items-center justify-center"
+							>
+								<Settings class="h-[18px] w-[18px]" />
+							</span>
+						</Button>
 					</Tooltip.Trigger>
 
 					<Tooltip.Content>
-						<p>{t('sidebar.clearSelection')}</p>
+						<p>{t('sidebar.settings')}</p>
 					</Tooltip.Content>
 				</Tooltip.Root>
 
 				<Tooltip.Root>
-					<Tooltip.Trigger class="min-w-0">
-						<button
-							class="llampart-sidebar-bulk-action w-full"
-							type="button"
-							aria-label={t('sidebar.pinSelected')}
-							disabled={!hasSelectedConversations}
-							onclick={() => handleBulkPinnedChange(true)}
+					<Tooltip.Trigger>
+						<Button
+							aria-label={isSelectionModeActive
+								? t('sidebar.exitSelectionMode')
+								: t('sidebar.enterSelectionMode')}
+							class="llampart-sidebar-delete-button flex h-7 w-7 min-w-7 items-center justify-center rounded-md p-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none disabled:opacity-100"
+							disabled={conversations().length === 0}
+							onclick={() =>
+								isSelectionModeActive ? deactivateSelectionMode() : activateSelectionMode()}
+							variant="ghost"
 						>
-							<Pin class="h-4 w-4" />
-						</button>
+							<span
+								class="llampart-sidebar-delete-icon pointer-events-none flex items-center justify-center"
+							>
+								{#if isSelectionModeActive}
+									<X class="h-[18px] w-[18px]" />
+								{:else}
+									<ListChecks class="h-[18px] w-[18px]" />
+								{/if}
+							</span>
+						</Button>
 					</Tooltip.Trigger>
 
 					<Tooltip.Content>
-						<p>{t('sidebar.pinSelected')}</p>
-					</Tooltip.Content>
-				</Tooltip.Root>
-
-				<Tooltip.Root>
-					<Tooltip.Trigger class="min-w-0">
-						<button
-							class="llampart-sidebar-bulk-action w-full"
-							type="button"
-							aria-label={t('sidebar.unpinSelected')}
-							disabled={!hasSelectedConversations}
-							onclick={() => handleBulkPinnedChange(false)}
-						>
-							<PinOff class="h-4 w-4" />
-						</button>
-					</Tooltip.Trigger>
-
-					<Tooltip.Content>
-						<p>{t('sidebar.unpinSelected')}</p>
-					</Tooltip.Content>
-				</Tooltip.Root>
-
-				<Tooltip.Root>
-					<Tooltip.Trigger class="min-w-0">
-						<button
-							class="llampart-sidebar-bulk-action w-full"
-							type="button"
-							aria-label={t('sidebar.exportSelected')}
-							disabled={!hasSelectedConversations}
-							onclick={handleBulkExport}
-						>
-							<Download class="h-4 w-4" />
-						</button>
-					</Tooltip.Trigger>
-
-					<Tooltip.Content>
-						<p>{t('sidebar.exportSelected')}</p>
-					</Tooltip.Content>
-				</Tooltip.Root>
-
-				<Tooltip.Root>
-					<Tooltip.Trigger class="min-w-0">
-						<button
-							class="llampart-sidebar-bulk-action w-full"
-							type="button"
-							aria-label={t('sidebar.deleteSelectedConversationsButton')}
-							disabled={!hasSelectedConversations}
-							onclick={handleBulkDeleteClick}
-						>
-							<Trash2 class="h-4 w-4" />
-						</button>
-					</Tooltip.Trigger>
-
-					<Tooltip.Content>
-						<p>{t('sidebar.deleteSelectedConversationsButton')}</p>
+						<p>
+							{isSelectionModeActive
+								? t('sidebar.exitSelectionMode')
+								: t('sidebar.enterSelectionMode')}
+						</p>
 					</Tooltip.Content>
 				</Tooltip.Root>
 			</div>
-		{/if}
-
-		<ScrollArea class="min-h-0 flex-1">
-			<Sidebar.Group class="m-0 space-y-2 p-0">
-				{#if filteredConversations.length > 0 && isSearchModeActive}
-					<Sidebar.GroupLabel class="px-0 text-sm font-semibold text-foreground/80">
-						{t('sidebar.searchResults')}
-					</Sidebar.GroupLabel>
-				{/if}
-
-				<Sidebar.GroupContent>
-					<div
-						use:marqueeSelection={{
-							enabled: isSelectionModeActive,
-							selectedIds: selectedConversationIds,
-							onSelectionChange: (ids) => {
-								selectedConversationIds = ids;
-								selectionAnchorId = null;
-							}
-						}}
-					>
-						<Sidebar.Menu
-							class={[
-								'llampart-conversation-grid-menu',
-								hasMeasuredConversationGridViewport
-									? isConversationGridSingleColumn
-										? 'llampart-conversation-grid-menu-single-column'
-										: 'llampart-conversation-grid-menu-two-column'
-									: ''
-							]
-								.filter(Boolean)
-								.join(' ')}
-						>
-							{#each conversationTree as { conversation, depth } (conversation.id)}
-								<Sidebar.MenuItem class="llampart-conversation-grid-item p-0">
-									<ChatSidebarConversationItem
-										conversation={{
-											id: conversation.id,
-											name: conversation.name,
-											lastModified: conversation.lastModified,
-											currNode: conversation.currNode,
-											forkedFromConversationId: conversation.forkedFromConversationId,
-											pinned: conversation.pinned
-										}}
-										{depth}
-										isActive={currentChatId === conversation.id}
-										selectionMode={isSelectionModeActive}
-										selectionChecked={selectedConversationIds.includes(conversation.id)}
-										selectionAriaLabel={t('sidebar.selectConversation').replace(
-											'{name}',
-											getPreviewText(conversation.name)
-										)}
-										onSelectionChange={setSelectedConversationChecked}
-										onPinnedChange={handleConversationPinnedChange}
-										onSelect={selectConversation}
-										onEdit={handleEditConversation}
-									/>
-								</Sidebar.MenuItem>
-							{/each}
-
-							{#if conversationTree.length === 0}
-								<div class="llampart-sidebar-empty-state px-2 py-4 text-center">
-									<p class="mb-4 p-4 text-sm text-muted-foreground">
-										{searchQuery.length > 0
-											? t('sidebar.noResultsFound')
-											: isSearchModeActive
-												? t('sidebar.startTypingToSeeResults')
-												: t('sidebar.noConversationsYet')}
-									</p>
-								</div>
-							{/if}
-						</Sidebar.Menu>
-					</div>
-				</Sidebar.GroupContent>
-			</Sidebar.Group>
-		</ScrollArea>
-
-		<div class="llampart-sidebar-frame-footer mt-4 flex items-center justify-between">
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					<Button
-						aria-label={t('sidebar.settings')}
-						class="llampart-sidebar-settings-button flex h-7 w-7 min-w-7 items-center justify-center rounded-md p-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
-						onclick={handleSettingsClick}
-						variant="ghost"
-					>
-						<span
-							class="llampart-sidebar-settings-icon pointer-events-none flex items-center justify-center"
-						>
-							<Settings class="h-[18px] w-[18px]" />
-						</span>
-					</Button>
-				</Tooltip.Trigger>
-
-				<Tooltip.Content>
-					<p>{t('sidebar.settings')}</p>
-				</Tooltip.Content>
-			</Tooltip.Root>
-
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					<Button
-						aria-label={isSelectionModeActive
-							? t('sidebar.exitSelectionMode')
-							: t('sidebar.enterSelectionMode')}
-						class="llampart-sidebar-delete-button flex h-7 w-7 min-w-7 items-center justify-center rounded-md p-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none disabled:opacity-100"
-						disabled={conversations().length === 0}
-						onclick={() =>
-							isSelectionModeActive ? deactivateSelectionMode() : activateSelectionMode()}
-						variant="ghost"
-					>
-						<span
-							class="llampart-sidebar-delete-icon pointer-events-none flex items-center justify-center"
-						>
-							{#if isSelectionModeActive}
-								<X class="h-[18px] w-[18px]" />
-							{:else}
-								<ListChecks class="h-[18px] w-[18px]" />
-							{/if}
-						</span>
-					</Button>
-				</Tooltip.Trigger>
-
-				<Tooltip.Content>
-					<p>
-						{isSelectionModeActive
-							? t('sidebar.exitSelectionMode')
-							: t('sidebar.enterSelectionMode')}
-					</p>
-				</Tooltip.Content>
-			</Tooltip.Root>
 		</div>
 	</div>
 </div>
@@ -854,8 +880,20 @@
 	}
 
 	/* llampart-sidebar-container-query-columns */
-	:global(.llampart-sidebar-conversations-frame) {
+	:global(.llampart-sidebar-conversations-layout) {
 		container-type: inline-size;
+	}
+
+	@media (min-width: 768px) {
+		.llampart-sidebar-conversations-layout {
+			/* Same final content box as the existing frame: margins + padding + border.
+			   Independent of the animated frame width, so cards never stretch. */
+			width: calc(var(--sidebar-width) - 4rem - 2px);
+		}
+	}
+
+	:global([data-sidebar-columns-animating] .llampart-sidebar-conversations-frame) {
+		overflow: hidden;
 	}
 
 	:global(.llampart-conversation-grid-menu) {
@@ -867,6 +905,7 @@
 
 	:global(.llampart-conversation-grid-item) {
 		min-width: 0;
+		position: relative;
 	}
 
 	:global(.llampart-sidebar-selection-close),
@@ -924,21 +963,17 @@
 		margin-left: auto;
 	}
 
-	@media (min-width: 1024px) {
+	/* Layout is based on usable card space, never the physical screen width.
+	   Compact preference remains independent of the responsive fallback. */
+	@container (min-width: 28rem) {
 		:global(.llampart-conversation-grid-menu) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
-	/* llampart-sidebar-viewport-grid-columns */
-	:global(.llampart-conversation-grid-menu.llampart-conversation-grid-menu-two-column) {
-		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+	:global(.llampart-conversation-section-label) {
+		margin-block: 0.5rem;
 	}
-
-	:global(.llampart-conversation-grid-menu.llampart-conversation-grid-menu-single-column) {
-		grid-template-columns: minmax(0, 1fr) !important;
-	}
-	/* /llampart-sidebar-viewport-grid-columns */
 
 	:global(.llampart-sidebar-conversations-frame) {
 		border-width: 1px;

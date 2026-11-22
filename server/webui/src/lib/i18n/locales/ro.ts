@@ -137,6 +137,8 @@ export const ro: TranslationDictionary = {
 		with: 'cu'
 	},
 	sidebar: {
+		pinnedSection: 'Fixate',
+		otherSection: 'Altele',
 		newChat: 'Conversație nouă',
 		search: 'Caută',
 		selectForDeletion: 'Selectează pentru ștergere',

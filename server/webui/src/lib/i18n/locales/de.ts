@@ -140,6 +140,8 @@ export const de: TranslationDictionary = {
 		with: 'mit'
 	},
 	sidebar: {
+		pinnedSection: 'Angeheftet',
+		otherSection: 'Weitere',
 		newChat: 'Neuer Chat',
 		search: 'Suchen',
 		selectForDeletion: 'Zum Löschen auswählen',

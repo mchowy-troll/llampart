@@ -139,6 +139,8 @@ export const mt: TranslationDictionary = {
 		with: 'ma’'
 	},
 	sidebar: {
+		pinnedSection: 'Konversazzjonijiet ippinjati',
+		otherSection: 'Konversazzjonijiet oħra',
 		newChat: 'Taħdita ġdida',
 		search: 'Fittex',
 		selectForDeletion: 'Agħżel biex tħassar',

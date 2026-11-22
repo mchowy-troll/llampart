@@ -137,6 +137,8 @@ export const et: TranslationDictionary = {
 		with: 'koos'
 	},
 	sidebar: {
+		pinnedSection: 'Kinnitatud',
+		otherSection: 'Muud',
 		newChat: 'Uus vestlus',
 		search: 'Otsi',
 		selectForDeletion: 'Vali kustutamiseks',

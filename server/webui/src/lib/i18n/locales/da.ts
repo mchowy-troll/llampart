@@ -138,6 +138,8 @@ export const da: TranslationDictionary = {
 		with: 'med'
 	},
 	sidebar: {
+		pinnedSection: 'Fastgjorte',
+		otherSection: 'Øvrige',
 		newChat: 'Ny chat',
 		search: 'Søg',
 		selectForDeletion: 'Markér til sletning',

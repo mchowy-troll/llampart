@@ -139,6 +139,8 @@ export const csb: TranslationDictionary = {
 		with: 'z'
 	},
 	sidebar: {
+		pinnedSection: 'Przëpiãté',
+		otherSection: 'Òstałé',
 		newChat: 'Nowô gôdka',
 		search: 'Szëkôj',
 		selectForDeletion: 'Wëbierzë do ùsëniãcô',
