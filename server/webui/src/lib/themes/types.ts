@@ -2,6 +2,11 @@ import type { Icon } from '@lucide/svelte';
 import type { ColorMode } from '$lib/enums/ui';
 
 export interface ThemeMotionProfile {
+	textReveal: boolean;
+	contentEntrance: boolean;
+	conversationEntry: boolean;
+	dialogEntry: boolean;
+	navigation: boolean;
 	messageEntry: boolean;
 	screenTransitions: boolean;
 }

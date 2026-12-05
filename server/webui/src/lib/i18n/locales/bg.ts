@@ -718,6 +718,8 @@ export const bg: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Начален екран със зона за пускане на файлове'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Приблизително измерване от клиента въз основа на брояча на токени.',
 		regenerate: 'Повторно генериране',
 		forkConversation: 'Разклоняване на разговора',

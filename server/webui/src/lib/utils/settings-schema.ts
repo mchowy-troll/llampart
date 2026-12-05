@@ -129,6 +129,7 @@ export function parseSettingsConfig(
 		// Retired settings must not affect the runtime or survive migration.
 		if (
 			key === SETTINGS_STORAGE_VERSION_KEY ||
+			key === 'animationsEnabled' ||
 			key === 'openAiCompatibleProtocol' ||
 			key === 'vllmProtocol' ||
 			key === 'disableOpenAiCompatibleTools' ||

@@ -4,6 +4,7 @@
 	import SelectScrollUpButton from './select-scroll-up-button.svelte';
 	import SelectScrollDownButton from './select-scroll-down-button.svelte';
 	import { cn, type WithoutChild } from '$lib/components/ui/utils.js';
+	import { bindPortalMotion } from '$lib/motion/portal.svelte';
 
 	let {
 		ref = $bindable(null),
@@ -15,6 +16,7 @@
 	}: WithoutChild<SelectPrimitive.ContentProps> & {
 		portalProps?: SelectPrimitive.PortalProps;
 	} = $props();
+	bindPortalMotion(() => ref);
 
 	let cleanupInternalListeners: (() => void) | undefined;
 

@@ -713,6 +713,8 @@ export const es: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Pantalla de bienvenida con zona para soltar archivos'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Medición aproximada del cliente basada en el contador de tokens.',
 		regenerate: 'Regenerar',
 		forkConversation: 'Bifurcar conversación',

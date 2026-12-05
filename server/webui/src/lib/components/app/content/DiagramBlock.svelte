@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { fade } from 'svelte/transition';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
 	import VisualizationLoading from './VisualizationLoading.svelte';
 	import VisualizationHeader from './VisualizationHeader.svelte';
 	import VisualizationPreview from './VisualizationPreview.svelte';
@@ -21,13 +22,26 @@
 
 	let {
 		source,
+		motionIdentity = '',
 		allowed = true,
 		historical = false,
 		contextTitle
-	}: { source: string; allowed?: boolean; historical?: boolean; contextTitle?: string } = $props();
+	}: {
+		source: string;
+		allowed?: boolean;
+		historical?: boolean;
+		contextTitle?: string;
+		motionIdentity?: string;
+	} = $props();
 	let title = $derived(diagramTitle(source) || contextTitle || t('diagrams.title'));
+	const motionPolicy = getMotionPolicy();
+	const entranceReceipts = getMessagePresentation()?.contentEntrances ?? new Set<string>();
+	let contentReady = $state(false);
 	let frame: HTMLDivElement;
 	let svg = $state('');
+	let installedSource = $state('');
+	let installedTitle = $state('');
+	let displayedTitle = $derived(svg ? installedTitle : title);
 	let problem = $state<VisualizationDiagnostic | undefined>();
 	let open = $state(false);
 	let exporting = $state(false);
@@ -60,6 +74,7 @@
 	$effect(() => {
 		void appearance;
 		const input = source;
+		const inputTitle = title;
 		const enabled = allowed;
 		void viewportRevision;
 		const width = /^\s*(?:%%[^\n]*\n\s*)*gantt\b/.test(input) ? viewportWidth : undefined;
@@ -73,7 +88,7 @@
 			active?.abort();
 			const controller = new AbortController();
 			active = controller;
-			svg = '';
+			contentReady = false;
 			problem = undefined;
 			exportError = false;
 			let stage: 'policy' | 'module' | 'render' = 'policy';
@@ -85,7 +100,11 @@
 				if (disposed || revision !== request || controller.signal.aborted) return;
 				stage = 'render';
 				const result = await renderDiagram(input, font, controller.signal, 'rounded', width);
-				if (!disposed && revision === request && !controller.signal.aborted) svg = result;
+				if (!disposed && revision === request && !controller.signal.aborted) {
+					svg = result;
+					installedSource = input;
+					installedTitle = inputTitle;
+				}
 			} catch (error) {
 				if (!disposed && revision === request && !controller.signal.aborted) {
 					const failure = visualizationFailure(
@@ -114,7 +133,7 @@
 		exportError = false;
 		try {
 			const { exportDiagram } = await import('$lib/diagrams/diagram-export');
-			await exportDiagram(snapshot, frame, format, title, signal);
+			await exportDiagram(snapshot, frame, format, displayedTitle, signal);
 		} catch {
 			if (!signal?.aborted) exportError = true;
 		} finally {
@@ -133,9 +152,9 @@
 	{#if problem}
 		<VisualizationFallback {source} {title} kind="diagram" {problem} />
 	{:else if svg || (historical && allowed)}
-		<figure class="llampart-visualization-frame llampart-diagram-frame" aria-label={title}>
+		<figure class="llampart-visualization-frame llampart-diagram-frame" aria-label={displayedTitle}>
 			<VisualizationHeader
-				{title}
+				title={displayedTitle}
 				kind="diagram"
 				formats={['png', 'svg']}
 				{exporting}
@@ -148,8 +167,22 @@
 			{#if svg}
 				<div
 					class="diagram-surface"
-					use:mountDiagram={{ svg, label: title }}
-					in:fade={{ duration: historical && !prefersReducedMotion.current ? 150 : 0 }}
+					use:mountDiagram={{
+						svg,
+						label: displayedTitle,
+						policy: motionPolicy,
+						onready: () => {
+							contentReady = true;
+						}
+					}}
+					use:contentEntrance={{
+						policy: motionPolicy,
+						identity: `diagram:${motionIdentity}:${installedSource}`,
+						ready: contentReady,
+						kind: 'diagram',
+						seen: entranceReceipts,
+						historical
+					}}
 				></div>
 			{:else}
 				<VisualizationLoading kind="diagram" />
@@ -163,8 +196,10 @@
 	{/if}
 </div>
 
-<VisualizationPreview bind:open {title} kind="diagram">
-	{#if svg}<div use:mountDiagram={{ svg, preview: true, label: title }}></div>{/if}
+<VisualizationPreview bind:open title={displayedTitle} kind="diagram">
+	{#if svg}<div
+			use:mountDiagram={{ svg, preview: true, label: displayedTitle, policy: motionPolicy }}
+		></div>{/if}
 </VisualizationPreview>
 
 <style>
@@ -176,6 +211,8 @@
 	.diagram-surface {
 		min-width: 0;
 		overflow: hidden;
+		/* The SVG is isolated in ShadowRoot; no translation is delegated across
+		   that boundary. Its host deliberately remains fade-only. */
 		padding: var(--llampart-visualization-body-space);
 	}
 	.diagram-error {

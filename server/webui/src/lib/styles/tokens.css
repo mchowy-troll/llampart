@@ -3,6 +3,12 @@
    Keep theme-specific visual values in dedicated theme and surface layers. */
 
 :root {
+	--llampart-motion-text-reveal: 550ms;
+	--llampart-motion-text-easing: ease-in-out;
+	--llampart-motion-content: 180ms;
+	--llampart-motion-layout-min: 80ms;
+	--llampart-motion-layout-max: 225ms;
+	--llampart-motion-menu: 100ms;
 	/* 1080p stays at the 12px baseline; 2560 CSS px and above now cap at 90% of the previous 16px desktop maximum. */
 	--llampart-ui-scale-min-font-size: 12px;
 	--llampart-ui-scale-fluid-font-size: 0.5625vw;
@@ -39,11 +45,30 @@
 
 	/* Base UI primitives shared by Tailwind's theme bridge and app layers. */
 	--radius: 0.625rem;
+	/* Message shell owns the nested reasoning/tool geometry across themes. */
+	--llampart-message-shell-radius: 0.75rem;
+	--llampart-message-panel-radius: max(
+		0.375rem,
+		calc(var(--llampart-message-shell-radius) - 0.25rem)
+	);
+	--llampart-message-panel-border: color-mix(in oklch, var(--border) 70%, transparent);
+	--llampart-message-panel-border-width: 1px;
+	--llampart-message-panel-inset: 1rem;
 	--layer-popover: 1000000;
 
 	--llampart-scrollbar-size: 6px;
 	--llampart-scrollbar-radius: 3px;
 	--llampart-scrollbar-transition: 0.2s ease;
+	--llampart-scrollbar-thumb: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+	--llampart-scrollbar-thumb-height: 10dvh;
+	--llampart-scrollbar-thumb-width: 8px;
+	--llampart-scrollbar-hit-area: 20px;
+	--llampart-scrollbar-inset: 4px;
+	--llampart-scrollbar-thumb-radius: 999px;
+	--llampart-scrollbar-background: var(--muted-foreground);
+	--llampart-scrollbar-border: var(--border);
+	--llampart-scrollbar-shadow: none;
+	--llampart-scrollbar-filter: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

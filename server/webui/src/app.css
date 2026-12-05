@@ -10,6 +10,8 @@
 @import 'tw-animate-css';
 @import './lib/themes/index.css';
 @import './lib/styles/controls.css';
+@import './lib/motion/surfaces.css';
+@import './lib/styles/scrollbar.css';
 
 /* Text sizes only: root rem, spacing, control dimensions and SVG geometry stay unchanged. */
 @theme inline {
@@ -222,10 +224,6 @@ html[data-llampart-ui-scale='110'] {
 	--llampart-composer-processing-stats-padding-inline: 1.25rem;
 	--llampart-composer-processing-stats-frame-gap: 1rem;
 	--llampart-composer-processing-stats-item-gap: 0.875rem;
-	--llampart-composer-processing-stats-value-min-width: 0;
-	--llampart-composer-processing-stats-context-value-width: 20ch;
-	--llampart-composer-processing-stats-speed-value-min-width: 0;
-	--llampart-composer-processing-stats-speed-value-width: 8.5ch;
 	--llampart-composer-processing-stats-value-letter-spacing: 0;
 }
 
@@ -236,8 +234,6 @@ html[data-llampart-ui-scale='110'] {
 		--llampart-composer-processing-stats-padding-inline: 0.875rem;
 		--llampart-composer-processing-stats-frame-gap: 0.75rem;
 		--llampart-composer-processing-stats-item-gap: 0.5rem;
-		--llampart-composer-processing-stats-context-value-width: 17ch;
-		--llampart-composer-processing-stats-speed-value-width: 7.25ch;
 	}
 }
 
@@ -315,7 +311,7 @@ html[data-llampart-ui-scale='110'] {
 		scrollbar-gutter: stable;
 	}
 
-	/* Global scrollbar styling - visible only on hover */
+	/* Native scrollbars for secondary surfaces reveal on hover. */
 	* {
 		scrollbar-width: thin;
 		scrollbar-color: transparent transparent;
@@ -323,7 +319,7 @@ html[data-llampart-ui-scale='110'] {
 	}
 
 	*:hover {
-		scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+		scrollbar-color: var(--llampart-scrollbar-thumb) transparent;
 	}
 
 	*::-webkit-scrollbar {
@@ -342,7 +338,7 @@ html[data-llampart-ui-scale='110'] {
 	}
 
 	*:hover::-webkit-scrollbar-thumb {
-		background: hsl(var(--muted-foreground) / 0.3);
+		background: var(--llampart-scrollbar-thumb);
 	}
 }
 

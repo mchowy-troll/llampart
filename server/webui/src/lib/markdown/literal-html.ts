@@ -2,6 +2,7 @@ import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 import type { Break, Content, Paragraph, PhrasingContent, Root, Text } from 'mdast';
 import { LINE_BREAK, NBSP, PHRASE_PARENTS, TAB_AS_SPACES } from '$lib/constants';
+import { mapText } from './text-provenance';
 
 declare module 'mdast' {
 	interface ParagraphData {
@@ -44,19 +45,42 @@ function preserveIndent(line: string): string {
 	return output + line.slice(index);
 }
 
-function createLiteralChildren(value: string): PhrasingContent[] {
+function createLiteralChildren(value: string, sourceStart?: number): PhrasingContent[] {
 	const lines = value.split(LINE_BREAK);
 	const nodes: PhrasingContent[] = [];
+	let sourceOffset = sourceStart ?? 0;
+	const separators = [...value.matchAll(new RegExp(LINE_BREAK.source, 'g'))];
 
 	for (const [lineIndex, rawLine] of lines.entries()) {
 		if (lineIndex > 0) {
 			nodes.push({ type: 'break' } as Break as unknown as PhrasingContent);
 		}
 
+		const displayed = preserveIndent(rawLine).replace(/\r/g, '\n');
+		const ranges = [];
+		let prefix = 0;
+		while (prefix < rawLine.length && /[ \t]/.test(rawLine[prefix])) {
+			ranges.push({
+				start: sourceOffset + prefix,
+				end: sourceOffset + prefix + 1,
+				text: rawLine[prefix] === '\t' ? TAB_AS_SPACES : NBSP
+			});
+			prefix++;
+		}
+		ranges.push(
+			...mapText(
+				rawLine.slice(prefix),
+				rawLine.slice(prefix).replace(/\r/g, '\n'),
+				sourceOffset + prefix,
+				true
+			)
+		);
 		nodes.push({
 			type: 'text',
-			value: preserveIndent(rawLine)
+			value: displayed,
+			...(sourceStart !== undefined ? { data: { llampartRanges: ranges } } : {})
 		} as Text as unknown as PhrasingContent);
+		sourceOffset += rawLine.length + (separators[lineIndex]?.[0].length ?? 0);
 	}
 
 	if (!nodes.length) {
@@ -73,7 +97,7 @@ export const remarkLiteralHtml: Plugin<[], Root> = () => {
 				return;
 			}
 
-			const replacement = createLiteralChildren(node.value);
+			const replacement = createLiteralChildren(node.value, node.position?.start.offset);
 
 			if (!PHRASE_PARENTS.has(parent.type as string)) {
 				const paragraph: Paragraph = {

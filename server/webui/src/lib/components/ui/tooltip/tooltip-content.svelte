@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Tooltip as TooltipPrimitive } from 'bits-ui';
 	import { cn } from '$lib/components/ui/utils.js';
+	import { bindPortalMotion } from '$lib/motion/portal.svelte';
 
 	let {
 		ref = $bindable(null),
@@ -15,6 +16,7 @@
 		arrowClasses?: string;
 		noPortal?: boolean;
 	} = $props();
+	bindPortalMotion(() => ref);
 
 	const contentClass = $derived(
 		cn(

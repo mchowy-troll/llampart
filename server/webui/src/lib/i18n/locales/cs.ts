@@ -700,6 +700,8 @@ export const cs: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Úvodní obrazovka s oblastí pro přetažení souborů'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Přibližné měření na straně klienta založené na počítadle tokenů.',
 		regenerate: 'Vygenerovat znovu',
 		forkConversation: 'Větvit konverzaci',

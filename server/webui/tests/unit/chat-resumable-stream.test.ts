@@ -11,10 +11,14 @@ import { settingsStore } from '$lib/stores/settings.svelte';
 import { chatStore } from '$lib/stores/chat.svelte';
 import { conversationsStore } from '$lib/stores/conversations.svelte';
 import { DatabaseService } from '$lib/services/database.service';
+import type { DatabaseMessage } from '$lib/types/database';
+import { projectComposerRates } from '$lib/utils/provider-statistics';
+import type { ChatStreamCheckpoint } from '$lib/types/settings';
 
 const encoder = new TextEncoder();
 const originalFetch = globalThis.fetch;
 const originalConfig = { ...settingsStore.config };
+type ResponseStreamReader = ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>;
 
 function streamResponse(raw: string): Response {
 	return new Response(encoder.encode(raw), {
@@ -31,6 +35,331 @@ afterEach(() => {
 });
 
 describe('ChatService resumable streams', () => {
+	it('awaits exactly one durable checkpoint per read, publishes all chunks immediately and reads again only after ack', async () => {
+		const values = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => values.get(key) ?? null,
+			setItem: (key: string, value: string) => values.set(key, value),
+			removeItem: (key: string) => values.delete(key)
+		});
+		const raw = ['ż', '🙂', 'last']
+			.map((content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`)
+			.join('');
+		const response = streamResponse('');
+		const read = vi
+			.fn<ResponseStreamReader['read']>()
+			.mockResolvedValueOnce({ done: false, value: encoder.encode(raw) })
+			.mockImplementationOnce(async () => {
+				expect(ChatService.getResumableState('batch-read')?.bytesReceived).toBe(
+					encoder.encode(raw).length
+				);
+				return { done: false, value: encoder.encode('data: [DONE]\n\n') };
+			})
+			.mockResolvedValueOnce({ done: true, value: undefined });
+		vi.spyOn(response.body!, 'getReader').mockReturnValue({
+			read,
+			cancel: async () => {},
+			releaseLock() {},
+			closed: Promise.resolve()
+		} satisfies ResponseStreamReader);
+		globalThis.fetch = vi.fn().mockResolvedValue(response);
+		let ack!: () => void;
+		const barrier = new Promise<void>((resolve) => {
+			ack = resolve;
+		});
+		const checkpoint = vi.fn().mockImplementationOnce(() => barrier);
+		const onChunk = vi.fn();
+		const onComplete = vi.fn();
+		const running = ChatService.sendMessage(
+			[{ role: MessageRole.USER, content: 'hello' }],
+			{
+				stream: true,
+				model: 'model',
+				assistantMessageId: 'batch-assistant',
+				onChunk,
+				onStreamCheckpoint: checkpoint,
+				onComplete
+			},
+			'batch-read'
+		);
+		await vi.waitFor(() => expect(checkpoint).toHaveBeenCalledOnce());
+		expect(read).toHaveBeenCalledOnce();
+		expect(ChatService.getResumableState('batch-read')?.bytesReceived).toBe(0);
+		expect(onChunk.mock.calls).toEqual([['ż'], ['🙂'], ['last']]);
+		expect(checkpoint.mock.calls[0][0]).toMatchObject({
+			content: 'ż🙂last',
+			bytesReceived: encoder.encode(raw).length
+		});
+		ack();
+		await running;
+		expect(checkpoint).toHaveBeenCalledTimes(2);
+		expect(onComplete).toHaveBeenCalledOnce();
+	});
+	it.each([91, 150])(
+		'rehydrates the exact assistant using its durable cursor instead of localStorage cursor %i',
+		async (storedOffset) => {
+			const state: ResumableStreamState = {
+				schemaVersion: 2,
+				conversationId: 'durable-window',
+				assistantMessageId: 'durable-answer',
+				providerId: API_PROVIDER_IDS.LLAMA_SERVER,
+				sourceFingerprint: 'sha256:durable',
+				streamIdentity: 'durable-stream',
+				model: null,
+				bytesReceived: storedOffset,
+				updatedAt: Date.now()
+			};
+			const assistant = {
+				id: state.assistantMessageId,
+				convId: state.conversationId,
+				role: MessageRole.ASSISTANT,
+				content: 'durably accepted ż🙂',
+				timings: { prompt_per_second: 123 },
+				streamCheckpoint: { streamIdentity: state.streamIdentity, bytesReceived: 125 }
+			} as DatabaseMessage;
+			vi.spyOn(ChatService, 'getResumableState').mockReturnValue(state);
+			vi.spyOn(ChatService, 'canResumeStream').mockResolvedValue(true);
+			vi.spyOn(conversationsStore, 'getConversationMessages').mockResolvedValue([assistant]);
+			const update = vi.spyOn(DatabaseService, 'updateMessage').mockResolvedValue(undefined);
+			const resume = vi
+				.spyOn(ChatService, 'resumeStream')
+				.mockImplementation(async (cursor, options) => {
+					expect(cursor.bytesReceived).toBe(125);
+					expect(options.resumeSeed?.content).toBe(assistant.content);
+					expect(options.resumeSeed?.timings?.prompt_per_second).toBe(123);
+					await options.onComplete?.(assistant.content + ' next', undefined, {
+						predicted_per_second: 45
+					});
+					return true;
+				});
+			await chatStore.resumeStreamForChat(state.conversationId);
+			expect(resume).toHaveBeenCalledOnce();
+			expect(update).toHaveBeenCalledWith(
+				assistant.id,
+				expect.objectContaining({
+					content: 'durably accepted ż🙂 next',
+					timings: expect.objectContaining({ prompt_per_second: 123, predicted_per_second: 45 })
+				}),
+				expect.any(Function)
+			);
+		}
+	);
+
+	it('persists only the accepted UTF-8 prefix once before propagating a later record parse error', async () => {
+		const prefix = 'data: {"choices":[{"delta":{"content":"ż🙂"}}]}\n\n';
+		globalThis.fetch = vi.fn().mockResolvedValue(streamResponse(prefix + 'data: {bad-json}\n\n'));
+		const checkpoint = vi.fn();
+		const complete = vi.fn();
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		await expect(
+			ChatService.sendMessage([{ role: MessageRole.USER, content: 'hello' }], {
+				stream: true,
+				model: 'model',
+				onStreamCheckpoint: checkpoint,
+				onComplete: complete
+			})
+		).rejects.toMatchObject({ name: 'StreamProtocolError' });
+		expect(checkpoint).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ content: 'ż🙂', bytesReceived: encoder.encode(prefix).length })
+		);
+		expect(complete).not.toHaveBeenCalled();
+		log.mockRestore();
+	});
+
+	it('flushes parser.finish and preserves terminal backend timings after finishReason', async () => {
+		const raw =
+			'data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n\n' +
+			'data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":4,"total_tokens":24},"timings":{"prompt_per_second":123,"predicted_per_second":45}}\r\r';
+		globalThis.fetch = vi.fn().mockResolvedValue(streamResponse(raw + 'data: [DONE]\r\r'));
+		const checkpoint = vi.fn();
+		const complete = vi.fn();
+		await ChatService.sendMessage([{ role: MessageRole.USER, content: 'hello' }], {
+			stream: true,
+			model: 'model',
+			onStreamCheckpoint: checkpoint,
+			onComplete: complete
+		});
+		expect(complete.mock.calls[0][2]).toMatchObject({
+			prompt_per_second: 123,
+			predicted_per_second: 45
+		});
+		expect(checkpoint.mock.calls.at(-1)?.[0].bytesReceived).toBe(
+			encoder.encode(raw + 'data: [DONE]\r\r').length
+		);
+	});
+
+	it('does not turn a checkpoint AbortError into a persistence/network failure', async () => {
+		globalThis.fetch = vi
+			.fn()
+			.mockResolvedValue(streamResponse('data: {"choices":[{"delta":{"content":"prefix"}}]}\n\n'));
+		const abort = new DOMException('Owner replaced', 'AbortError');
+		const onError = vi.fn();
+		await expect(
+			ChatService.sendMessage([{ role: MessageRole.USER, content: 'hello' }], {
+				stream: true,
+				model: 'model',
+				onStreamCheckpoint: () => {
+					throw abort;
+				},
+				onError
+			})
+		).resolves.toBeUndefined(); // sendMessage's established cancellation contract
+		expect(onError).not.toHaveBeenCalled();
+	});
+	it('rejects a failed durable barrier without acknowledging its cursor or issuing another read', async () => {
+		const values = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => values.get(key) ?? null,
+			setItem: (key: string, value: string) => values.set(key, value),
+			removeItem: (key: string) => values.delete(key)
+		});
+		const response = streamResponse('');
+		const read = vi.fn<ResponseStreamReader['read']>().mockResolvedValue({
+			done: false,
+			value: encoder.encode('data: {"choices":[{"delta":{"content":"accepted"}}]}\n\n')
+		});
+		const cancel = vi.fn<ResponseStreamReader['cancel']>().mockResolvedValue(undefined);
+		vi.spyOn(response.body!, 'getReader').mockReturnValue({
+			read,
+			cancel,
+			releaseLock() {},
+			closed: Promise.resolve()
+		} satisfies ResponseStreamReader);
+		globalThis.fetch = vi.fn().mockResolvedValue(response);
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const complete = vi.fn();
+		await expect(
+			ChatService.sendMessage(
+				[{ role: MessageRole.USER, content: 'hello' }],
+				{
+					stream: true,
+					model: 'model',
+					assistantMessageId: 'failed-assistant',
+					onStreamCheckpoint: () => {
+						throw new Error('disk unavailable');
+					},
+					onComplete: complete
+				},
+				'failed-checkpoint'
+			)
+		).rejects.toMatchObject({ name: 'StreamCheckpointError' });
+		expect(ChatService.getResumableState('failed-checkpoint')?.bytesReceived).toBe(0);
+		expect(read).toHaveBeenCalledOnce();
+		expect(cancel).toHaveBeenCalledOnce();
+		expect(complete).not.toHaveBeenCalled();
+	});
+	it('never publishes the content/timings of a record rejected for a changed tool ID', async () => {
+		settingsStore.config = {
+			...originalConfig,
+			apiProvider: API_PROVIDER_IDS.OPENAI_COMPATIBLE,
+			serverBaseUrl: 'http://synthetic.invalid',
+			openAiCompatibleBaseUrl: 'http://synthetic.invalid'
+		};
+		const record = (delta: unknown, extra = {}) =>
+			`data: ${JSON.stringify({ choices: [{ delta }], ...extra })}\n\n`;
+		const prefix = record({
+			tool_calls: [
+				{ index: 0, id: 'tool-A', type: 'function', function: { name: 'f', arguments: '{' } }
+			]
+		});
+		const rejected = record(
+			{
+				content: 'must-not-publish',
+				tool_calls: [{ index: 0, id: 'tool-B', function: { arguments: '}' } }]
+			},
+			{
+				metrics: [
+					{
+						name: 'promptTokensPerSecond',
+						unit: 'tokens/s',
+						source: 'backend',
+						available: true,
+						value: 999
+					}
+				]
+			}
+		);
+		globalThis.fetch = vi.fn().mockResolvedValue(streamResponse(prefix + rejected));
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const onChunk = vi.fn(),
+			onTimings = vi.fn(),
+			checkpoint = vi.fn();
+		await expect(
+			ChatService.sendMessage([{ role: MessageRole.USER, content: 'hello' }], {
+				stream: true,
+				model: 'model',
+				onChunk,
+				onTimings,
+				onStreamCheckpoint: checkpoint
+			})
+		).rejects.toMatchObject({ name: 'StreamProtocolError' });
+		expect(onChunk).not.toHaveBeenCalled();
+		expect(onTimings).not.toHaveBeenCalled();
+		expect(checkpoint).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				content: '',
+				timings: undefined,
+				bytesReceived: encoder.encode(prefix).length,
+				toolCalls: [
+					expect.objectContaining({ id: 'tool-A', function: { name: 'f', arguments: '{' } })
+				]
+			})
+		);
+	});
+	it('does not acknowledge or read again if Stop arrives during the awaited checkpoint', async () => {
+		const values = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => values.get(key) ?? null,
+			setItem: (key: string, value: string) => values.set(key, value),
+			removeItem: (key: string) => values.delete(key)
+		});
+		const response = streamResponse('');
+		const read = vi.fn<ResponseStreamReader['read']>().mockResolvedValue({
+			done: false,
+			value: encoder.encode(
+				'data: {"choices":[{"delta":{"content":"prefix"}}],"timings":{"prompt_per_second":123}}\n\n'
+			)
+		});
+		vi.spyOn(response.body!, 'getReader').mockReturnValue({
+			read,
+			cancel: async () => {},
+			releaseLock() {},
+			closed: Promise.resolve()
+		} satisfies ResponseStreamReader);
+		globalThis.fetch = vi.fn().mockResolvedValue(response);
+		let ack!: () => void;
+		const controller = new AbortController();
+		const checkpoint = vi.fn<(snapshot: ChatStreamCheckpoint) => Promise<void>>(
+			() =>
+				new Promise<void>((resolve) => {
+					ack = resolve;
+				})
+		);
+		const complete = vi.fn();
+		const running = ChatService.sendMessage(
+			[{ role: MessageRole.USER, content: 'hello' }],
+			{
+				stream: true,
+				model: 'model',
+				assistantMessageId: 'stopping-assistant',
+				onStreamCheckpoint: checkpoint,
+				onComplete: complete
+			},
+			'stopping-checkpoint',
+			controller.signal
+		);
+		await vi.waitFor(() => expect(checkpoint).toHaveBeenCalledOnce());
+		controller.abort();
+		ack();
+		await running;
+		expect(checkpoint.mock.calls[0][0]).toMatchObject({
+			content: 'prefix',
+			timings: expect.objectContaining({ prompt_per_second: 123 })
+		});
+		expect(ChatService.getResumableState('stopping-checkpoint')?.bytesReceived).toBe(0);
+		expect(read).toHaveBeenCalledOnce();
+		expect(complete).not.toHaveBeenCalled();
+	});
 	it.each([404, 405, 501])(
 		'reconnects from parsed UTF-8 bytes without reporting unsupported replay as success (%s)',
 		async (status) => {
@@ -238,7 +567,8 @@ describe('ChatService resumable streams', () => {
 			id: state.assistantMessageId,
 			convId: state.conversationId,
 			role: MessageRole.ASSISTANT,
-			content: 'prior'
+			content: 'prior',
+			timings: { prompt_per_second: 23, predicted_per_second: 15 }
 		} as DatabaseMessage;
 		vi.spyOn(conversationsStore, 'getConversationMessages').mockResolvedValue([history, assistant]);
 		const update = vi.spyOn(DatabaseService, 'updateMessage').mockResolvedValue(undefined);
@@ -254,7 +584,7 @@ describe('ChatService resumable streams', () => {
 					start(controller) {
 						controller.enqueue(
 							encoder.encode(
-								`data: ${JSON.stringify({ choices: [{ delta: { content: ' new' } }] })}\n\n`
+								`data: ${JSON.stringify({ choices: [{ delta: { content: ' new' } }], timings: { prompt_per_second: 123, predicted_per_second: 45 } })}\n\n`
 							)
 						);
 						replaySignal?.addEventListener(
@@ -297,6 +627,15 @@ describe('ChatService resumable streams', () => {
 		expect(assistant.content).toBe('prior new');
 		expect(history.content).toBe('committed history');
 		expect(update.mock.calls.every(([id]) => id === assistant.id)).toBe(true);
+		const reloaded = JSON.parse(
+			JSON.stringify({
+				...assistant,
+				...update.mock.calls.at(-1)?.[1]
+			})
+		) as DatabaseMessage;
+		const rates = projectComposerRates([history, reloaded], null);
+		expect(rates.prompt).toEqual({ tokensPerSecond: 123, current: false });
+		expect(rates.generation).toEqual({ tokensPerSecond: 45, current: false });
 		expect(advanceHistory).not.toHaveBeenCalled();
 		expect(chatStore.isChatLoadingPublic(state.conversationId)).toBe(false);
 		expect(chatStore.getChatStreamingPublic(state.conversationId)).toBeUndefined();

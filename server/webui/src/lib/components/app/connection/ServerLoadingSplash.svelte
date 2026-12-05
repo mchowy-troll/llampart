@@ -2,7 +2,9 @@
 	import { Server } from '@lucide/svelte';
 	import ServerStatus from '$lib/components/app/connection/ServerStatus.svelte';
 	import { t } from '$lib/i18n';
-	import { fade } from 'svelte/transition';
+	import { policyTransitions } from '$lib/motion/transitions';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	const { fade } = policyTransitions(getMotionPolicy());
 
 	interface Props {
 		class?: string;

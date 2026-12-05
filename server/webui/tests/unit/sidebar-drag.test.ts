@@ -11,7 +11,16 @@ class ElementStub extends EventTarget {
 	scrollWidth = 500;
 	interactive = false;
 	captured = false;
-	ownerDocument = { defaultView: new EventTarget() };
+	selectionRules = new Set<object>();
+	ownerDocument = Object.assign(new EventTarget(), {
+		defaultView: new EventTarget(),
+		head: { append: (style: object) => this.selectionRules.add(style) },
+		createElement: () => {
+			const style = { textContent: '', remove: () => this.selectionRules.delete(style) };
+			return style;
+		},
+		getSelection: () => ({ removeAllRanges: vi.fn() })
+	});
 	closest() {
 		return this.interactive ? this : null;
 	}
@@ -109,14 +118,23 @@ describe('sidebar blank-space drag', () => {
 		dispatch('pointermove', 100);
 		expect(changes).toEqual([]);
 	});
-	it.each(['pointerup', 'pointercancel', 'lostpointercapture', 'blur'])(
+	it.each(['pointerup', 'pointercancel', 'lostpointercapture', 'blur', 'keydown'])(
 		'cleans up on %s and permits a fresh gesture',
 		(ending) => {
 			const { changes, dispatch, node, action } = setup();
 			dispatch('pointerdown');
+			expect(node.selectionRules.size).toBe(0);
 			dispatch('pointermove', 280);
-			dispatch(ending);
+			expect(node.selectionRules.size).toBe(1);
+			const selection = new Event('selectstart', { cancelable: true });
+			node.ownerDocument.dispatchEvent(selection);
+			expect(selection.defaultPrevented).toBe(true);
+			dispatch(ending, 300, 100, { key: 'Escape' });
 			expect(node.captured).toBe(false);
+			expect(node.selectionRules.size).toBe(0);
+			const after = new Event('selectstart', { cancelable: true });
+			node.ownerDocument.dispatchEvent(after);
+			expect(after.defaultPrevented).toBe(false);
 			dispatch('pointermove', 100);
 			expect(changes).toEqual([]);
 			dispatch('pointerdown');
@@ -160,6 +178,7 @@ describe('sidebar blank-space drag', () => {
 			dispatch('pointermove', 100);
 			expect(changes).toEqual([]);
 			expect(node.captured).toBe(false);
+			expect(node.selectionRules.size).toBe(0);
 			action.destroy();
 		}
 	);

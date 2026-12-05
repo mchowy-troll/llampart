@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { MCPPromptInfo } from '$lib/types';
-	import { fly } from 'svelte/transition';
+	import { policyTransitions } from '$lib/motion/transitions';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	const { fly } = policyTransitions(getMotionPolicy());
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 

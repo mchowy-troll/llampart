@@ -2,19 +2,15 @@
 	import type { Root as HastRoot, RootContent as HastRootContent } from 'hast';
 	import type { Root as MdastRoot } from 'mdast';
 	import { browser } from '$app/env';
-	import { getAllContexts, onDestroy, setContext, tick } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { getAllContexts, onDestroy, setContext, tick, untrack } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { buttonVariants } from '$lib/components/ui/button';
 	import './visualization-frame.css';
 	import './code-block.css';
 	import { codeFileFormat, downloadCodeFromAction } from '$lib/markdown/code-download';
-	import {
-		escapeCodeHtml,
-		highlightCodeAsync,
-		loadHighlightThemeCss
-	} from '$lib/utils/syntax-highlighting';
+	import { loadHighlightThemeCss } from '$lib/utils/syntax-highlighting';
 	import { copyCodeToClipboard, copyTableToClipboard } from '$lib/utils/clipboard';
 	import { toast } from 'svelte-sonner';
 	import { downloadChartBlob } from '$lib/charts/chart-csv';
@@ -32,8 +28,7 @@
 		detectIncompleteMathBlock,
 		detectIncompleteChartBlock,
 		detectIncompleteMermaidBlock,
-		detectIncompleteVisualizationOpening,
-		type IncompleteMathBlock
+		detectIncompleteVisualizationOpening
 	} from '$lib/markdown/markdown-streaming-policy';
 	import {
 		MARKDOWN_PRESENTATION_SELECTORS,
@@ -58,7 +53,22 @@
 	import { createAutoScrollController } from '$lib/hooks/use-auto-scroll.svelte';
 	import type { DatabaseMessageExtra } from '$lib/types/database';
 	import { config } from '$lib/stores/settings.svelte';
-	import { fadeInView } from '$lib/actions/fade-in-view.svelte';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { RenderedTextLedger } from '$lib/motion/rendered-text';
+	import { textReveal } from '$lib/motion/text-reveal';
+	import { markdownContentEntrance } from '$lib/motion/markdown-content';
+	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { readMotionDuration } from '$lib/motion/timing';
+	import {
+		textTemplate,
+		mapText,
+		TextSourceCache,
+		type TextTemplate
+	} from '$lib/markdown/text-provenance';
+	import { motionIdentityKey, type MotionIdentity, type RenderCommit } from '$lib/motion/types';
+	import { captureSourceSelection, type SourceSelection } from '$lib/motion/selection';
+	import { captureSourceFocus } from '$lib/motion/focus';
+	import { settledPresentationHtml } from '$lib/motion/serialization';
 	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
 	// Keep the small frame owners available immediately; their engines stay lazy.
 	import ChartBlock from './ChartBlock.svelte';
@@ -105,6 +115,10 @@
 		allowCharts?: boolean;
 		allowDiagrams?: boolean;
 		isStreaming?: boolean;
+		motionIdentity?: MotionIdentity;
+		motionVisible?: boolean;
+		plainText?: boolean;
+		baselineOnMount?: boolean;
 		chartLimit?: number;
 		diagramLimit?: number;
 	}
@@ -112,6 +126,7 @@
 	type MarkdownBlock = {
 		id: string;
 		contentHash?: string;
+		template?: TextTemplate;
 	} & (
 		| { kind: 'html'; html: string }
 		| { kind: 'chart'; chart: { result?: ChartResult; source: string } }
@@ -129,11 +144,26 @@
 		allowCharts = false,
 		allowDiagrams = false,
 		isStreaming = false,
+		motionIdentity,
+		motionVisible = true,
+		plainText = false,
+		baselineOnMount = false,
 		chartLimit = MAX_MESSAGE_CHARTS,
 		diagramLimit = MAX_MESSAGE_DIAGRAMS
 	}: Props = $props();
 	let chartsActive = $derived(allowCharts && config().chartsEnabled);
 	const messagePresentation = getMessagePresentation();
+	const motionPolicy = getMotionPolicy();
+	let textLedger = $state.raw(new RenderedTextLedger());
+	let timedLedger: RenderedTextLedger | undefined;
+	const provenanceCache = new TextSourceCache();
+	const entranceReceipts = messagePresentation?.contentEntrances ?? new SvelteSet<string>();
+	let selectedLedgerIdentity = '';
+	// Pipeline-only latch: reset on identity change, committed once per baseline.
+	// It must not schedule another render or replay baselineOnMount.
+	let baselineCommitted = false;
+	let conversationEntryRevision = $state(0);
+	let revealActive = $derived(isStreaming && motionVisible && !!(motionIdentity ?? sourceContext));
 	let historical = $derived(Boolean(messagePresentation?.historical) && !isStreaming);
 	let diagramsActive = $derived(allowDiagrams && config().diagramsEnabled);
 	setContext<VisualizationRepairContext>(VISUALIZATION_REPAIR_CONTEXT, {
@@ -151,15 +181,45 @@
 
 	let containerRef = $state<HTMLDivElement>();
 	const mathContext = getAllContexts();
-	let renderedBlocks = $state<MarkdownBlock[]>([]);
-	let unstableBlockHtml = $state('');
-	let markdownFallbackText = $state('');
-	let incompleteCodeBlock = $state<IncompleteCodeBlock | null>(null);
-	let incompleteVisualizationBlock = $state(false);
-	let incompleteMathBlock = $state<IncompleteMathBlock | null>(null);
-	let pendingVisualizationOpening = $state(false);
-	let streamingHighlightedHtml = $state('');
+	interface Snapshot extends RenderCommit<MarkdownBlock> {
+		revision: number;
+		ledgerKey: string;
+		selection?: SourceSelection;
+		focus?: string;
+		blocks: MarkdownBlock[];
+		tail: string;
+		fallback: string;
+		code: IncompleteCodeBlock | null;
+		visualization: boolean;
+		opening: boolean;
+		codeHtml: string;
+	}
+	const emptySnapshot = (): Snapshot => ({
+		identity: { conversationId: '', messageId: '', sectionId: '' },
+		ledgerKey: '',
+		active: false,
+		visibleSpans: [],
+		revision: 0,
+		blocks: [],
+		tail: '',
+		fallback: '',
+		code: null,
+		visualization: false,
+		opening: false,
+		codeHtml: ''
+	});
+	let renderCommit = $state.raw<Snapshot>(emptySnapshot());
+	// Entrance identities change with the committed HTML, never during async preparation.
+	const ledgerIdentity = $derived(renderCommit.ledgerKey);
+	let renderedBlocks = $derived(renderCommit.blocks);
+	let unstableBlockHtml = $derived(renderCommit.tail);
+	let markdownFallbackText = $derived(renderCommit.fallback);
+	let incompleteCodeBlock = $derived(renderCommit.code);
+	let incompleteVisualizationBlock = $derived(renderCommit.visualization);
+	let pendingVisualizationOpening = $derived(renderCommit.opening);
+	let streamingHighlightedHtml = $derived(renderCommit.codeHtml);
 	let streamingHighlightRequestId = 0;
+	let highlightThemeRequestId = 0;
 	let previewDialogOpen = $state(false);
 	let previewCode = $state('');
 	let previewLanguage = $state('text');
@@ -185,12 +245,14 @@
 
 	// Per-instance transform cache, avoids re-transforming stable blocks during streaming
 	// Garbage collected when component is destroyed (on conversation change)
-	const transformCache = new SvelteMap<string, string>();
+	const transformCache = new SvelteMap<string, TextTemplate>();
 	const chartCache = new SvelteMap<string, ChartResult>();
 	let previousContent = '';
 	let previousRenderPolicy = '';
 
-	const themeStyleId = `highlight-theme-${(window.idxThemeStyle = (window.idxThemeStyle ?? 0) + 1)}`;
+	const themeStyleId = browser
+		? `highlight-theme-${(window.idxThemeStyle = (window.idxThemeStyle ?? 0) + 1)}`
+		: '';
 
 	let markdownRuntimePromise: Promise<typeof import('$lib/markdown/markdown-runtime')> | null =
 		null;
@@ -201,15 +263,23 @@
 		return markdownRuntimePromise;
 	}
 
-	async function createProcessor(markdown: string): Promise<MarkdownProcessor> {
+	async function createProcessor(
+		markdown: string,
+		normalizedSource = normalizeMarkdown(markdown)
+	): Promise<MarkdownProcessor> {
 		const enableMath = !disableMath && hasRenderableMath(markdown);
 		const { createMarkdownProcessor } = await loadMarkdownRuntime();
 
-		return createMarkdownProcessor({ attachments, disableMath: !enableMath });
+		return createMarkdownProcessor({
+			attachments,
+			disableMath: !enableMath,
+			source: normalizedSource,
+			provenanceCache
+		});
 	}
 
 	function renderPolicyKey() {
-		return `${allowCharts}:${allowDiagrams}:${chartsActive}:${diagramsActive}:${chartLimit}:${diagramLimit}:${disableMath}:${isStreaming}`;
+		return `${allowCharts}:${allowDiagrams}:${chartsActive}:${diagramsActive}:${chartLimit}:${diagramLimit}:${disableMath}:${isStreaming}:${plainText}`;
 	}
 
 	/** Identify a live visualization, not an HTML/unstable block or a portalled preview. */
@@ -420,33 +490,173 @@
 	 */
 	async function loadHighlightTheme() {
 		if (!browser) return;
-
-		const existingTheme = document.getElementById(themeStyleId);
-		existingTheme?.remove();
-
+		const request = ++highlightThemeRequestId;
+		const css = await loadHighlightThemeCss();
+		if (destroyed || request !== highlightThemeRequestId) return;
 		const style = document.createElement('style');
 		style.id = themeStyleId;
-		style.textContent = await loadHighlightThemeCss();
-
+		style.textContent = css;
+		document.getElementById(themeStyleId)?.remove();
 		document.head.appendChild(style);
 	}
 
-	async function updateStreamingHighlightedHtml(block: IncompleteCodeBlock) {
+	async function streamingTemplate(
+		markdown: string,
+		block: IncompleteCodeBlock
+	): Promise<TextTemplate> {
 		const requestId = ++streamingHighlightRequestId;
-		const language = block.language || 'text';
-		streamingHighlightedHtml = escapeCodeHtml(block.code);
+		const processor = await createProcessor(markdown, markdown);
+		const ast = processor.parse(markdown) as MdastRoot;
+		const child = ast.children.findLast((node) => node.type === 'code');
+		if (!child) throw new Error('Missing streaming code AST');
+		const root = (await processor.run({ type: 'root', children: [child] })) as HastRoot;
+		let code: HastRootContent | undefined;
+		const find = (node: HastRoot | HastRootContent) => {
+			if (node.type === 'element' && node.tagName === 'code') code = node;
+			else if ('children' in node) for (const child of node.children) find(child);
+		};
+		find(root);
+		if (!code || requestId !== streamingHighlightRequestId || !markdown.endsWith(block.code))
+			throw new Error('Stale streaming code');
+		const template = textTemplate({ type: 'root', children: [code] }, markdown, (tree) =>
+			processor.stringify(tree)
+		);
+		return {
+			...template,
+			html: template.html.replace(/^<code[^>]*>/, '').replace(/<\/code>$/, '')
+		};
+	}
 
-		try {
-			const html = await highlightCodeAsync(block.code, language);
-
-			if (requestId === streamingHighlightRequestId && incompleteCodeBlock === block) {
-				streamingHighlightedHtml = html;
-			}
-		} catch {
-			if (requestId === streamingHighlightRequestId && incompleteCodeBlock === block) {
-				streamingHighlightedHtml = escapeCodeHtml(block.code);
-			}
+	function selectLedger() {
+		const identity =
+			motionIdentity ??
+			(sourceContext
+				? {
+						conversationId: sourceContext.conversationId,
+						messageId: sourceContext.messageId,
+						sectionId: sourceContext.field
+					}
+				: null);
+		const key = identity ? motionIdentityKey(identity) : '';
+		if (key !== selectedLedgerIdentity) {
+			textLedger.finish();
+			textLedger = messagePresentation?.motionLedgers?.get(key) ?? new RenderedTextLedger();
+			messagePresentation?.motionLedgers?.set(key, textLedger);
+			selectedLedgerIdentity = key;
+			baselineCommitted = false;
+			conversationEntryRevision = 0;
+			previousContent = '';
+			previousRenderPolicy = '';
+			streamingAutoScroll.reset(key);
 		}
+		return { key, identity };
+	}
+	async function prepareRestoredBaseline(current: () => boolean) {
+		const { identity } = selectLedger();
+		if (!identity || baselineCommitted || baselineOnMount || !isStreaming) return;
+		const initial = messagePresentation?.initialSources?.get(identity.messageId);
+		const source =
+			identity.sectionId === 'reasoningContent' ? initial?.reasoningContent : initial?.content;
+		if (!source) return;
+		const processor = await createProcessor(source);
+		const normalized = normalizeMarkdown(source);
+		const ast = processor.parse(normalized) as MdastRoot;
+		ast.children = ast.children.filter(
+			(node) =>
+				!(allowCharts && isChartNode(node)) &&
+				!(allowDiagrams && isMermaidNode(node)) &&
+				!isMarkdownCodeNode(node)
+		);
+		const tree = (await processor.run(ast)) as HastRoot;
+		if (!current()) return;
+		const baseline = textTemplate(tree, normalized, (root) => processor.stringify(root));
+		textLedger.begin(performance.now(), false, 0, 'static');
+		textLedger.render(baseline);
+	}
+	function publishSnapshot(next: Partial<Snapshot>, tail?: TextTemplate, code?: TextTemplate) {
+		const previousKey = motionIdentityKey(renderCommit.identity);
+		let selection = containerRef
+			? captureSourceSelection(containerRef, textLedger.leaves)
+			: undefined;
+		let focus = containerRef ? captureSourceFocus(containerRef) : undefined;
+		const { key, identity } = selectLedger();
+		if (containerRef && timedLedger !== textLedger) {
+			textLedger.setBaseDuration(readMotionDuration(containerRef, 'text-reveal', 550));
+			timedLedger = textLedger;
+		}
+		if (key !== previousKey) {
+			selection = undefined;
+			focus = undefined;
+		}
+		const active =
+			revealActive && motionPolicy.allows('textReveal') && (!baselineOnMount || baselineCommitted);
+		const blocks = next.blocks ?? [];
+		const templates = [
+			...blocks.flatMap((block) => (block.template ? [block.template] : [])),
+			...(tail ? [tail] : []),
+			...(code ? [code] : [])
+		];
+		for (const template of templates) {
+			if (!textLedger.wasVisible(template)) continue;
+			for (const match of template.html.matchAll(/data-motion-content-id="([^"]+)"/g))
+				entranceReceipts.add(`${key}:${match[1]}`);
+		}
+		const size = active ? textLedger.countNew(templates) : 0;
+		// Metadata and destination HTML are computed before the single DOM commit.
+		textLedger.begin(
+			performance.now(),
+			active,
+			size,
+			revealActive ? 'active' : selection ? 'selection' : 'static'
+		);
+		const previous = new Map(renderedBlocks.map((block) => [block.id, block]));
+		const reused = new SvelteSet<MarkdownBlock>();
+		const prepared: Snapshot = {
+			...emptySnapshot(),
+			...next,
+			revision: markdownRevision,
+			selection,
+			focus,
+			identity: identity ?? emptySnapshot().identity,
+			ledgerKey: key,
+			active: revealActive,
+			visibleSpans: templates.flatMap((template) => template.leaves),
+			blocks: blocks.map((block) => {
+				if (block.kind !== 'html' || !block.template) return block;
+				const prior = previous.get(block.id);
+				if (
+					revealActive &&
+					prior?.template === block.template &&
+					prior.contentHash === block.contentHash
+				) {
+					textLedger.include(block.template);
+					reused.add(prior);
+					return prior;
+				}
+				return { ...block, html: textLedger.render(block.template) };
+			}),
+			tail: tail ? textLedger.render(tail) : (next.tail ?? ''),
+			codeHtml: code ? textLedger.render(code) : (next.codeHtml ?? '')
+		};
+		renderCommit = {
+			...prepared,
+			blocks: prepared.blocks.map((block) =>
+				block.kind === 'html' && !reused.has(block)
+					? { ...block, html: textLedger.settleHtml(block.html) }
+					: block
+			),
+			tail: textLedger.settleHtml(prepared.tail),
+			codeHtml: textLedger.settleHtml(prepared.codeHtml)
+		};
+		baselineCommitted = true;
+		if (!conversationEntryRevision) conversationEntryRevision = markdownRevision;
+		provenanceCache.retain(
+			new Set(Array.from(textLedger.leaves.values(), (leaf) => leaf.sourceStart))
+		);
+		if (next.code) entranceReceipts.add(`${key}:pre:${next.code.openingIndex}`);
+		// Only the latest revision and reusable mounted stable blocks are cached.
+		const hashes = new Set(blocks.map((block) => block.contentHash));
+		for (const hash of transformCache.keys()) if (!hashes.has(hash)) transformCache.delete(hash);
 	}
 
 	/**
@@ -459,8 +669,8 @@
 	function getHastNodeId(node: HastRootContent, indexFallback: number): string {
 		const position = node.position;
 
-		if (position?.start?.offset != null && position?.end?.offset != null) {
-			return `hast-${position.start.offset}-${position.end.offset}`;
+		if (position?.start?.offset != null) {
+			return `source-block-${position.start.offset}`;
 		}
 
 		return `${node.type}-${indexFallback}`;
@@ -584,28 +794,33 @@
 				allowed: preceding.filter((block) => block.kind === 'diagram').length < diagramLimit
 			};
 		}
-		const { html } = await transformMdastNode(processor, node, index, markdown);
-		return { kind: 'html', id, html, contentHash: hash };
+		const { template } = await transformMdastNode(processor, node, index, markdown);
+		return { kind: 'html', id, html: template.html, template, contentHash: hash };
 	}
 
-	async function renderMarkdownCodeBlock(
-		processorInstance: MarkdownProcessor,
-		node: { lang?: string; value?: string }
-	): Promise<string> {
+	async function renderMarkdownCodeBlock(node: {
+		lang?: string;
+		value?: string;
+		position?: { start: { offset?: number } };
+	}): Promise<string> {
 		const rawCode = node.value ?? '';
 		const language = node.lang || 'markdown';
 		const codeId = `code-${(window.idxCodeBlock = (window.idxCodeBlock ?? 0) + 1)}`;
 		const normalized = preprocessLaTeX(rawCode);
-		const innerAst = processorInstance.parse(normalized) as MdastRoot;
-		const transformedRoot = (await processorInstance.run(innerAst)) as HastRoot;
+		// Nested Markdown has its own source coordinate space, not offsets into
+		// the surrounding fenced block.
+		const innerProcessor = await createProcessor(rawCode, normalized);
+		const innerAst = innerProcessor.parse(normalized) as MdastRoot;
+		const transformedRoot = (await innerProcessor.run(innerAst)) as HastRoot;
 		markIncompleteMath(transformedRoot, innerAst, normalized);
-		const renderedMarkdown = processorInstance.stringify(transformedRoot);
+		const renderedMarkdown = innerProcessor.stringify(transformedRoot);
 
 		return renderMarkdownRenderedCodeBlockShell({
 			codeId,
 			language,
 			previewMarkdownLabel: t('common.previewMarkdown'),
 			rawCode,
+			motionId: `rendered-code:${node.position?.start.offset ?? 0}`,
 			renderedMarkdown
 		});
 	}
@@ -625,30 +840,32 @@
 		node: unknown,
 		index: number,
 		markdown: string
-	): Promise<{ html: string; hash: string }> {
+	): Promise<{ template: TextTemplate; hash: string }> {
 		const hash = getMdastNodeHash(node, index);
 
 		const cached = transformCache.get(hash);
 		if (cached) {
-			return { html: cached, hash };
+			return { template: cached, hash };
 		}
 
-		let html: string;
+		let template: TextTemplate;
 
 		if (isMarkdownCodeNode(node)) {
-			html = await renderMarkdownCodeBlock(processorInstance, node);
+			template = { html: await renderMarkdownCodeBlock(node), leaves: [] };
 		} else {
 			const singleNodeRoot = { type: 'root', children: [node] };
 			const transformedRoot = (await processorInstance.run(
 				singleNodeRoot as MdastRoot
 			)) as HastRoot;
 			markIncompleteMath(transformedRoot, singleNodeRoot, markdown);
-			html = processorInstance.stringify(transformedRoot);
+			template = textTemplate(transformedRoot, markdown, (tree) =>
+				processorInstance.stringify(tree)
+			);
 		}
 
-		transformCache.set(hash, html);
+		transformCache.set(hash, template);
 
-		return { html, hash };
+		return { template, hash };
 	}
 
 	/** Download only the selected block using its current position in this message. */
@@ -785,7 +1002,7 @@
 			return;
 		}
 
-		tablePreviewHtml = table.outerHTML;
+		tablePreviewHtml = settledPresentationHtml(table);
 		tablePreviewTrigger = target;
 		tablePreviewDialogOpen = true;
 	}
@@ -839,7 +1056,7 @@
 
 		await copyTableToClipboard(
 			rows,
-			table.outerHTML,
+			settledPresentationHtml(table),
 			t('common.tableCopiedToClipboard'),
 			t('common.failedToCopyTable')
 		);
@@ -940,6 +1157,8 @@
 
 	async function processMarkdown(markdown: string, revision: number) {
 		const current = () => !destroyed && revision === markdownRevision;
+		await prepareRestoredBaseline(current);
+		if (!current()) return;
 		const renderPolicy = renderPolicyKey();
 		if (renderPolicy !== previousRenderPolicy) {
 			previousContent = '';
@@ -955,14 +1174,30 @@
 		}
 
 		if (!markdown) {
-			renderedBlocks = [];
-			unstableBlockHtml = '';
-			markdownFallbackText = '';
-			incompleteCodeBlock = null;
-			incompleteMathBlock = null;
-			pendingVisualizationOpening = false;
-			streamingHighlightedHtml = '';
+			publishSnapshot({});
 			previousContent = '';
+			return;
+		}
+		if (plainText) {
+			const displayedText = markdown.replace(/\r\n?/g, '\n');
+			const ranges = mapText(markdown, displayedText, 0, true);
+			publishSnapshot(
+				{},
+				{
+					html: '<!--llampart-text:0-->',
+					leaves: [
+						{
+							semanticId: 'source:0',
+							sourceStart: 0,
+							sourceEnd: markdown.length,
+							displayedText,
+							kind: 'reasoning',
+							ranges
+						}
+					]
+				}
+			);
+			previousContent = markdown;
 			return;
 		}
 
@@ -988,21 +1223,28 @@
 
 			const blocks = await renderStableMarkdownBlocks(prefixMarkdown);
 			if (!current()) return;
-			renderedBlocks = blocks;
-			previousContent = prefixMarkdown;
-			unstableBlockHtml = '';
-			incompleteMathBlock = null;
-			pendingVisualizationOpening = !!pendingOpening;
-			incompleteCodeBlock = pendingOpening ? null : incompleteBlock;
-			incompleteVisualizationBlock = !!visualizationBlock;
+			let code: TextTemplate | undefined;
 			if (
-				pendingOpening ||
-				(allowCharts && visualizationBlock?.language === CHART_LANGUAGE) ||
-				(allowDiagrams && visualizationBlock?.language === MERMAID_LANGUAGE)
+				!(
+					pendingOpening ||
+					(allowCharts && visualizationBlock?.language === CHART_LANGUAGE) ||
+					(allowDiagrams && visualizationBlock?.language === MERMAID_LANGUAGE)
+				) &&
+				incompleteBlock
 			)
-				streamingHighlightedHtml = '';
-			else if (incompleteBlock) await updateStreamingHighlightedHtml(incompleteBlock);
-
+				code = await streamingTemplate(normalizeMarkdown(markdown), incompleteBlock);
+			if (!current()) return;
+			publishSnapshot(
+				{
+					blocks,
+					opening: !!pendingOpening,
+					code: pendingOpening ? null : incompleteBlock,
+					visualization: !!visualizationBlock
+				},
+				undefined,
+				code
+			);
+			previousContent = markdown;
 			return;
 		}
 
@@ -1016,23 +1258,14 @@
 
 			const blocks = await renderStableMarkdownBlocks(prefixMarkdown);
 			if (!current()) return;
-			renderedBlocks = blocks;
-			previousContent = prefixMarkdown;
-			unstableBlockHtml = '';
-			incompleteCodeBlock = null;
-			pendingVisualizationOpening = false;
-			incompleteMathBlock = pendingMathBlock;
-			streamingHighlightedHtml = '';
+			// Keep the completed prefix only: math has no placeholder geometry.
+			publishSnapshot({ blocks });
+			previousContent = markdown;
 
 			return;
 		}
 
 		// No incomplete structured streaming block - use standard processing.
-		incompleteCodeBlock = null;
-		pendingVisualizationOpening = false;
-		incompleteMathBlock = null;
-		streamingHighlightedHtml = '';
-
 		const normalized = normalizeMarkdown(markdown);
 		const processorInstance = await createProcessor(markdown);
 		if (!current()) return;
@@ -1079,7 +1312,7 @@
 			);
 		}
 
-		let unstableHtml = '';
+		let unstableTemplate: TextTemplate | undefined;
 
 		if (mdastChildren.length > stableCount) {
 			const unstableChild = mdastChildren[stableCount];
@@ -1090,20 +1323,17 @@
 				normalized
 			);
 
-			unstableHtml = transformed.html;
+			unstableTemplate = transformed.template;
 		}
 
 		if (!current()) return;
-		renderedBlocks = nextBlocks;
+		publishSnapshot({ blocks: nextBlocks }, unstableTemplate);
 		previousContent = markdown;
 		const activeSources = new Set(
 			nextBlocks.flatMap((block) => (block.kind === 'chart' ? [block.chart.source] : []))
 		);
 		for (const source of chartCache.keys())
 			if (!activeSources.has(source)) chartCache.delete(source);
-		await tick(); // Force DOM sync before updating unstable HTML block
-		if (!current()) return;
-		unstableBlockHtml = unstableHtml;
 	}
 
 	/**
@@ -1320,7 +1550,6 @@
 				pendingMarkdown = null;
 				processingMarkdown = nextMarkdown;
 				processingRevision = markdownRevision;
-				markdownFallbackText = '';
 
 				await processMarkdown(nextMarkdown, markdownRevision);
 
@@ -1333,9 +1562,7 @@
 		} catch (error) {
 			console.error('Failed to process markdown:', error);
 			if (!destroyed && processingRevision === markdownRevision) {
-				renderedBlocks = [];
-				unstableBlockHtml = '';
-				markdownFallbackText = getMarkdownFallbackText(processingMarkdown);
+				publishSnapshot({ fallback: getMarkdownFallbackText(processingMarkdown) });
 			}
 		} finally {
 			isProcessing = false;
@@ -1361,7 +1588,14 @@
 		void diagramLimit;
 		void disableMath;
 		void isStreaming;
-		updateRenderedBlocks(content);
+		void plainText;
+		void motionIdentity;
+		void motionVisible;
+		void sourceContext;
+		void baselineOnMount;
+		const markdown = content;
+		// Track inputs, not selectLedger()/baseline bookkeeping read before the first await.
+		untrack(() => updateRenderedBlocks(markdown));
 	});
 
 	$effect(() => {
@@ -1401,16 +1635,50 @@
 	onDestroy(() => {
 		destroyed = true;
 		markdownRevision++;
+		highlightThemeRequestId++;
+		streamingHighlightRequestId++;
 		pendingMarkdown = null;
 		chartCache.clear();
 		cleanupEventListeners();
 		cleanupHighlightTheme();
 		streamingAutoScroll.destroy();
+		textLedger.finish();
+		provenanceCache.clear();
 	});
 </script>
 
 <div
 	bind:this={containerRef}
+	use:textReveal={{
+		policy: motionPolicy,
+		ledger: textLedger,
+		active: revealActive,
+		revision: renderCommit.revision,
+		selection: renderCommit.selection,
+		focus: renderCommit.focus
+	}}
+	use:markdownContentEntrance={{
+		policy: motionPolicy,
+		identity: ledgerIdentity,
+		seen: entranceReceipts,
+		historical,
+		visible: motionVisible,
+		revision: renderCommit.revision,
+		streaming: isStreaming
+	}}
+	use:contentEntrance={{
+		policy: motionPolicy,
+		identity: `${ledgerIdentity}:conversation`,
+		ready:
+			historical &&
+			renderCommit.revision > 0 &&
+			renderCommit.revision === conversationEntryRevision,
+		visible: motionVisible,
+		kind: 'conversation',
+		profile: 'conversationEntry',
+		seen: entranceReceipts
+	}}
+	class:whitespace-pre-wrap={plainText}
 	class="llampart-markdown-content {className}{inheritTypography
 		? ' markdown-inherit-typography'
 		: ''}{config()[SETTINGS_KEYS.FULL_HEIGHT_CODE_BLOCKS] ? ' full-height-code-blocks' : ''}"
@@ -1418,8 +1686,8 @@
 	{#each renderedBlocks as block (block.id)}
 		<div
 			class="markdown-block"
+			data-motion-deferred-surface={block.kind !== 'html' ? '' : undefined}
 			data-block-id={block.id}
-			use:fadeInView={{ skipIfVisible: true, disabled: historical }}
 		>
 			{#if block.kind === 'chart'}
 				{#if !chartsActive}
@@ -1430,7 +1698,12 @@
 						disabled
 					/>
 				{:else if block.chart.result}
-					<ChartBlock result={block.chart.result} source={block.chart.source} {historical} />
+					<ChartBlock
+						result={block.chart.result}
+						source={block.chart.source}
+						motionIdentity={`${ledgerIdentity}:${block.id}`}
+						{historical}
+					/>
 				{/if}
 			{:else if block.kind === 'diagram'}
 				{#if !diagramsActive}
@@ -1443,6 +1716,7 @@
 				{:else}
 					<DiagramBlock
 						source={block.source}
+						motionIdentity={`${ledgerIdentity}:${block.id}`}
 						allowed={block.allowed}
 						contextTitle={block.title}
 						{historical}
@@ -1465,22 +1739,6 @@
 	{#if markdownFallbackText}
 		<div class="markdown-block markdown-block--fallback" data-block-id="fallback">
 			{markdownFallbackText}
-		</div>
-	{/if}
-
-	{#if incompleteMathBlock}
-		<div
-			class="markdown-math-pending llampart-inline-processing-status"
-			role="status"
-			aria-label={t('messages.processingEllipsis')}
-		>
-			<span
-				class="markdown-math-pending__symbol llampart-inline-processing-status__symbol"
-				aria-hidden="true">∑</span
-			>
-			<span class="markdown-math-pending__label llampart-inline-processing-status__label"
-				>{t('messages.processingEllipsis')}</span
-			>
 		</div>
 	{/if}
 
@@ -1669,20 +1927,6 @@
 		max-width: 100%;
 		min-width: 0;
 		overflow-wrap: anywhere;
-	}
-
-	.markdown-math-pending {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin: 0.5rem 0;
-		color: hsl(var(--muted-foreground));
-		font-size: 1em;
-		line-height: 1.5;
-	}
-
-	.markdown-math-pending__symbol {
-		font-weight: 600;
 	}
 
 	.llampart-markdown-content :global(.katex-display) {
@@ -2258,7 +2502,6 @@
 	div :global(blockquote:hover) {
 		border-left-width: 6px;
 		background: var(--muted);
-		transform: translateX(2px);
 	}
 
 	div :global(blockquote::before) {
@@ -2279,7 +2522,6 @@
 	}
 
 	div :global(img:hover) {
-		transform: scale(1.02);
 		box-shadow:
 			0 10px 15px -3px rgb(0 0 0 / 0.1),
 			0 4px 6px -4px rgb(0 0 0 / 0.1);

@@ -3,8 +3,8 @@
  *
  * This module contains lightweight detectors for structured content that is not
  * complete yet during token streaming. The final Markdown/KaTeX runtime remains
- * the owner of completed rendering; these helpers only decide whether the UI
- * should show a neutral pending state for the current unstable tail.
+ * the owner of completed rendering; these helpers identify the unstable tail.
+ * Math is withheld silently; visualizations retain their own readiness states.
  */
 import { CODE_BLOCK_REGEXP } from '$lib/constants/latex-protection';
 import type { IncompleteCodeBlock } from '$lib/utils/code';
@@ -70,25 +70,6 @@ function isEscaped(markdown: string, index: number): boolean {
 	return backslashCount % 2 === 1;
 }
 
-function isLinePrefixWhitespace(markdown: string, index: number): boolean {
-	const lineStart = markdown.lastIndexOf('\n', index - 1) + 1;
-	return markdown.slice(lineStart, index).trim() === '';
-}
-
-function isLineSuffixWhitespace(markdown: string, indexAfterDelimiter: number): boolean {
-	const lineEndIndex = markdown.indexOf('\n', indexAfterDelimiter);
-	const lineEnd = lineEndIndex === -1 ? markdown.length : lineEndIndex;
-
-	return markdown.slice(indexAfterDelimiter, lineEnd).trim() === '';
-}
-
-function isStandaloneDelimiter(markdown: string, index: number, delimiterLength: number): boolean {
-	return (
-		isLinePrefixWhitespace(markdown, index) &&
-		isLineSuffixWhitespace(markdown, index + delimiterLength)
-	);
-}
-
 /**
  * Detects an unfinished math expression at the streaming tail.
  *
@@ -123,12 +104,7 @@ export function detectIncompleteMathBlock(markdown: string): IncompleteMathBlock
 		}
 		let delimiter: IncompleteMathDelimiter | null = null;
 		if (maskedMarkdown.startsWith('$$', index)) {
-			if (
-				isStandaloneDelimiter(maskedMarkdown, index, 2) ||
-				/\S/.test(maskedMarkdown[index + 2] ?? '')
-			)
-				delimiter = '$$';
-			else index++;
+			delimiter = '$$';
 		} else if (maskedMarkdown.startsWith('\\[', index)) {
 			delimiter = '\\[';
 		} else if (maskedMarkdown.startsWith('\\(', index)) {
@@ -136,7 +112,7 @@ export function detectIncompleteMathBlock(markdown: string): IncompleteMathBlock
 		} else if (
 			maskedMarkdown[index] === '$' &&
 			!/[A-Za-z0-9_$-]/.test(maskedMarkdown[index - 1] ?? '') &&
-			/[^\s\d$]/.test(maskedMarkdown[index + 1] ?? '')
+			(index + 1 === maskedMarkdown.length || /[^\s\d$]/.test(maskedMarkdown[index + 1] ?? ''))
 		) {
 			delimiter = '$';
 		}

@@ -711,6 +711,8 @@ export const sl: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Pozdravni zaslon z območjem za spuščanje datotek'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Približna meritev odjemalca na podlagi števca žetonov.',
 		regenerate: 'Ustvari znova',
 		forkConversation: 'Razvejaj pogovor',

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
-	import { fly } from 'svelte/transition';
+	import { policyTransitions } from '$lib/motion/transitions';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	const { fly } = policyTransitions(getMotionPolicy());
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 

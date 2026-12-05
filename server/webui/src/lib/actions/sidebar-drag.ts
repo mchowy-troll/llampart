@@ -62,16 +62,26 @@ export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOption
 		let mode = options.getMode();
 		let active = false;
 		let direction = 0;
+		let selectionStyle: HTMLStyleElement | undefined;
 
 		function finish() {
 			cleanup = undefined;
+			active = false;
+			// Remove only this gesture's rule. No inline styles (including styles
+			// changed by another owner while dragging) need to be restored.
+			selectionStyle?.remove();
+			selectionStyle = undefined;
 			view.removeEventListener('pointermove', move);
 			view.removeEventListener('pointerup', end);
 			view.removeEventListener('pointercancel', end);
 			view.removeEventListener('blur', finish);
+			view.removeEventListener('keydown', keyDown);
 			node.removeEventListener('lostpointercapture', end);
-			node.removeEventListener('selectstart', preventSelection);
+			node.ownerDocument.removeEventListener('selectstart', preventSelection, { capture: true });
 			if (node.hasPointerCapture(pointerId)) node.releasePointerCapture(pointerId);
+		}
+		function keyDown(event: KeyboardEvent) {
+			if (event.key === 'Escape') finish();
 		}
 
 		function end(endEvent: PointerEvent) {
@@ -91,6 +101,12 @@ export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOption
 				if (Math.max(dx, dy) < SIDEBAR_DRAG_ACTIVATION) return;
 				if (dx < dy * 1.25) return finish();
 				active = true;
+				selectionStyle = node.ownerDocument.createElement('style');
+				selectionStyle.textContent =
+					'html, html * { user-select: none !important; -webkit-user-select: none !important; }';
+				node.ownerDocument.head.append(selectionStyle);
+				// Clear a native selection created during the pending 10px phase.
+				node.ownerDocument.getSelection()?.removeAllRanges();
 				node.setPointerCapture(pointerId);
 			}
 			moveEvent.preventDefault();
@@ -117,8 +133,9 @@ export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOption
 		view.addEventListener('pointerup', end);
 		view.addEventListener('pointercancel', end);
 		view.addEventListener('blur', finish);
+		view.addEventListener('keydown', keyDown);
 		node.addEventListener('lostpointercapture', end);
-		node.addEventListener('selectstart', preventSelection);
+		node.ownerDocument.addEventListener('selectstart', preventSelection, { capture: true });
 	}
 
 	node.addEventListener('pointerdown', pointerDown);

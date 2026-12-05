@@ -709,6 +709,8 @@ export const da: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Velkomstskærm med slipzone til filer'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Omtrentlig klientmåling baseret på tokentælleren.',
 		regenerate: 'Generér igen',
 		forkConversation: 'Forgren samtale',

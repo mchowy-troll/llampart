@@ -1,252 +1,315 @@
-import { AUTO_SCROLL_AT_BOTTOM_THRESHOLD, AUTO_SCROLL_INTERVAL } from '$lib/constants';
+import { AUTO_SCROLL_AT_BOTTOM_THRESHOLD } from '$lib/constants';
+import { ScrollbarStore } from '$lib/stores/scrollbar.svelte';
+import type { ScrollbarController } from '$lib/types/scrollbar';
+import { scrollOffset, scrollProgress } from '$lib/utils/scrollbar';
 
 export interface AutoScrollOptions {
 	disabled?: boolean;
 	isColumnReverse?: boolean;
 }
+const owners = new WeakMap<HTMLElement, AutoScrollController>();
 
-/**
- * Creates an auto-scroll controller for a scrollable container.
- *
- * Features:
- * - Auto-scrolls to bottom during streaming/loading
- * - Stops auto-scroll when user manually scrolls up
- * - Resumes auto-scroll when user scrolls back to bottom
- * - Supports both normal and column-reverse scroll containers
- */
-export class AutoScrollController {
+/** Presenters request anchor compensation; only the scrollport's owner writes. */
+export function compensateScrollAnchor(element: HTMLElement, delta: number) {
+	for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+		const owner = owners.get(parent);
+		if (owner) {
+			owner.compensate(delta);
+			return;
+		}
+	}
+}
+
+/** One writer and at most one scheduled frame per actual scrollport. No polling,
+ * native smooth restarts, transport dependencies or animated height accounting. */
+export class AutoScrollController implements ScrollbarController {
+	readonly scrollbar = new ScrollbarStore();
 	private _autoScrollEnabled = $state(true);
 	private _userScrolledUp = $state(false);
-	private _lastScrollTop = $state(0);
-	private _scrollInterval: ReturnType<typeof setInterval> | undefined;
-	private _scrollTimeout: ReturnType<typeof setTimeout> | undefined;
 	private _container: HTMLElement | undefined;
 	private _disabled: boolean;
 	private _isColumnReverse: boolean;
-	private _mutationObserver: MutationObserver | null = null;
-	private _rafPending = false;
-	private _observerEnabled = false;
+	private _lastScrollTop = 0;
+	private _raf = 0;
+	private _generation = 0;
+	private _bindingGeneration = 0;
+	private _observing = false;
+	private _streaming = false;
+	private _mutation: MutationObserver | undefined;
+	private _resize: ResizeObserver | undefined;
+	private _cleanup: (() => void) | undefined;
+	private _identity: unknown;
 
 	constructor(options: AutoScrollOptions = {}) {
 		this._disabled = options.disabled ?? false;
 		this._isColumnReverse = options.isColumnReverse ?? false;
 	}
-
-	get autoScrollEnabled(): boolean {
+	get autoScrollEnabled() {
 		return this._autoScrollEnabled;
 	}
-
-	get userScrolledUp(): boolean {
+	get userScrolledUp() {
 		return this._userScrolledUp;
 	}
-
-	/**
-	 * Binds the controller to a scrollable container element.
-	 */
-	setContainer(container: HTMLElement | undefined): void {
-		this._doStopObserving();
+	setContainer(container: HTMLElement | undefined) {
+		if (container === this._container) return;
+		this.unbind();
 		this._container = container;
-
-		if (this._observerEnabled && container && !this._disabled) {
-			this._doStartObserving();
-		}
+		this._lastScrollTop = container?.scrollTop ?? 0;
+		this.refreshScrollbar();
+		if (!container) return;
+		if (owners.has(container)) throw new Error('Scrollport already has an AutoScrollController');
+		owners.set(container, this);
+		const wheel = (event: WheelEvent) => {
+			// Horizontal/Shift gestures and pinch zoom do not express vertical
+			// reading intent. Leave their native behavior untouched.
+			if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX))
+				return;
+			if (this.nested(event, event.deltaY)) return;
+			if (event.deltaY < 0) this.pause();
+		};
+		const key = (event: KeyboardEvent) => {
+			if (
+				this.nested(event) ||
+				(event.target as HTMLElement)?.closest?.('input,textarea,[contenteditable="true"]')
+			)
+				return;
+			if (
+				['ArrowUp', 'PageUp', 'Home'].includes(event.key) ||
+				(event.key === ' ' && event.shiftKey)
+			)
+				this.pause();
+		};
+		const scroll = () => this.handleScroll();
+		container.addEventListener('wheel', wheel, { passive: true });
+		container.addEventListener('keydown', key);
+		container.addEventListener('scroll', scroll, { passive: true });
+		container.addEventListener('load', this.schedule, true);
+		this._cleanup = () => {
+			container.removeEventListener('wheel', wheel);
+			container.removeEventListener('keydown', key);
+			container.removeEventListener('scroll', scroll);
+			container.removeEventListener('load', this.schedule, true);
+			owners.delete(container);
+		};
+		this.bindObservers();
 	}
-
-	/**
-	 * Updates the disabled state.
-	 */
-	setDisabled(disabled: boolean): void {
+	reset(identity: unknown) {
+		if (identity === this._identity) return;
+		this._identity = identity;
+		this.disconnectObservers();
+		this.scrollbar.reset();
+		this.refreshScrollbar();
+		this.enable();
+		this._lastScrollTop = this._container?.scrollTop ?? 0;
+		this.bindObservers();
+	}
+	private nested(event: Event, deltaY?: number) {
+		for (const target of event.composedPath()) {
+			if (target === this._container) return false;
+			if (!(target instanceof HTMLElement)) continue;
+			const style = target.ownerDocument.defaultView?.getComputedStyle(target);
+			if (
+				style &&
+				/(auto|scroll)/.test(style.overflowY) &&
+				target.scrollHeight > target.clientHeight + 1
+			) {
+				if (deltaY === undefined) return true;
+				const range = target.scrollHeight - target.clientHeight;
+				const reverse = style.flexDirection === 'column-reverse';
+				const min = reverse ? -range : 0;
+				const max = reverse ? 0 : range;
+				// Respect native containment, but hand off an auto-chaining
+				// scrollport at its boundary, including negative reverse offsets.
+				if (
+					(deltaY < 0 ? target.scrollTop > min + 0.5 : target.scrollTop < max - 0.5) ||
+					/(contain|none)/.test(style.overscrollBehaviorY)
+				)
+					return true;
+			}
+		}
+		return false;
+	}
+	private pause() {
+		this._userScrolledUp = true;
+		this._autoScrollEnabled = false;
+		this.cancelFrame();
+	}
+	setDisabled(disabled: boolean) {
+		if (disabled === this._disabled) return;
 		this._disabled = disabled;
 		if (disabled) {
-			this._autoScrollEnabled = false;
-			this.stopInterval();
-			this._doStopObserving();
-		} else if (this._observerEnabled && this._container && !this._mutationObserver) {
-			this._doStartObserving();
+			this.pause();
+		} else {
+			this.enable();
+			this.bindObservers();
 		}
 	}
-
-	/**
-	 * Handles scroll events to detect user scroll direction and toggle auto-scroll.
-	 */
-	handleScroll(): void {
-		if (this._disabled || !this._container) return;
-
-		const { scrollTop, scrollHeight, clientHeight } = this._container;
-
-		let distanceFromBottom: number;
-		let isScrollingUp: boolean;
-
-		if (this._isColumnReverse) {
-			// column-reverse: scrollTop=0 at bottom, negative when scrolled up
-			distanceFromBottom = Math.abs(scrollTop);
-			isScrollingUp = scrollTop < this._lastScrollTop;
-		} else {
-			// normal: scrollTop=0 at top, increases when scrolled down
-			distanceFromBottom = scrollHeight - clientHeight - scrollTop;
-			isScrollingUp = scrollTop < this._lastScrollTop;
+	handleScroll() {
+		const node = this._container;
+		if (!node) return;
+		this.refreshScrollbar();
+		this.scrollbar.activate();
+		if (this._disabled) return;
+		const top = node.scrollTop;
+		const distance = this._isColumnReverse
+			? Math.abs(top)
+			: node.scrollHeight - node.clientHeight - top;
+		const up = top < this._lastScrollTop - 0.5;
+		if (up && distance > 1) this.pause();
+		else if (
+			!this.scrollbar.dragging &&
+			(distance <= 1 || (!this._userScrolledUp && distance < AUTO_SCROLL_AT_BOTTOM_THRESHOLD))
+		)
+			this.enable();
+		this._lastScrollTop = top;
+	}
+	private refreshScrollbar() {
+		const node = this._container;
+		if (!node) return;
+		const range = Math.max(0, node.scrollHeight - node.clientHeight);
+		this.scrollbar.update(range, scrollProgress(node.scrollTop, range, this._isColumnReverse));
+	}
+	private writePosition(top: number) {
+		if (!this._container) return;
+		const previousTop = this._container.scrollTop;
+		const previousRange = this.scrollbar.range;
+		this._container.scrollTop = top;
+		this._lastScrollTop = this._container.scrollTop;
+		this.refreshScrollbar();
+		if (previousTop !== this._lastScrollTop || previousRange !== this.scrollbar.range)
+			this.scrollbar.activate();
+	}
+	beginScrollbarDrag() {
+		this.pause();
+		this.scrollbar.dragging = true;
+		this.scrollbar.activate();
+	}
+	endScrollbarDrag() {
+		this.scrollbar.dragging = false;
+		this.handleScroll();
+	}
+	/** Manual controls still work when the automatic-follow preference is disabled. */
+	scrollToProgress(progress: number) {
+		const node = this._container;
+		if (!node) return;
+		const range = Math.max(0, node.scrollHeight - node.clientHeight);
+		this.pause();
+		this.writePosition(scrollOffset(progress, range, this._isColumnReverse));
+		this.handleScroll();
+	}
+	scrollByPixels(delta: number) {
+		const node = this._container;
+		if (!node) return;
+		const range = Math.max(0, node.scrollHeight - node.clientHeight);
+		this.scrollToProgress(scrollProgress(node.scrollTop + delta, range, this._isColumnReverse));
+	}
+	scrollPage(direction: -1 | 1) {
+		if (this._container) this.scrollByPixels(direction * this._container.clientHeight);
+	}
+	/** Explicit user jump. Streaming and follow always use the immediate path. */
+	scrollToBottom() {
+		const node = this._container;
+		if (!node || this._disabled) return;
+		this.writePosition(
+			this._isColumnReverse ? 0 : Math.max(0, node.scrollHeight - node.clientHeight)
+		);
+	}
+	compensate(delta: number) {
+		if (!this._container || this._disabled) return;
+		if (this._autoScrollEnabled) this.scrollToBottom();
+		else {
+			this.writePosition(this._container.scrollTop + delta);
 		}
-
-		const isAtBottom = distanceFromBottom < AUTO_SCROLL_AT_BOTTOM_THRESHOLD;
-
-		if (isScrollingUp && !isAtBottom) {
-			this._userScrolledUp = true;
-			this._autoScrollEnabled = false;
-		} else if (isAtBottom && this._userScrolledUp) {
+	}
+	enable() {
+		if (!this._disabled) {
 			this._userScrolledUp = false;
 			this._autoScrollEnabled = true;
 		}
-
-		if (this._scrollTimeout) {
-			clearTimeout(this._scrollTimeout);
-		}
-
-		this._scrollTimeout = setTimeout(() => {
-			if (isAtBottom) {
-				this._userScrolledUp = false;
-				this._autoScrollEnabled = true;
-			}
-		}, AUTO_SCROLL_INTERVAL);
-
-		this._lastScrollTop = scrollTop;
 	}
-
-	/**
-	 * Scrolls the container to the bottom.
-	 */
-	scrollToBottom(behavior: ScrollBehavior = 'smooth'): void {
-		if (this._disabled || !this._container) return;
-
-		if (this._isColumnReverse) {
-			// column-reverse: scrollTop=0 is the bottom
-			this._container.scrollTo({ top: 0, behavior });
-		} else {
-			this._container.scrollTo({ top: this._container.scrollHeight, behavior });
-		}
+	startInterval() {
+		this.updateInterval(true);
 	}
-
-	/**
-	 * Enables auto-scroll (e.g., when user sends a message).
-	 */
-	enable(): void {
-		if (this._disabled) return;
-		this._userScrolledUp = false;
-		this._autoScrollEnabled = true;
+	stopInterval() {
+		this.updateInterval(false);
 	}
-
-	/**
-	 * Starts the auto-scroll interval for continuous scrolling during streaming.
-	 */
-	startInterval(): void {
-		if (this._disabled || this._scrollInterval) return;
-
-		this._scrollInterval = setInterval(() => {
-			this.scrollToBottom();
-		}, AUTO_SCROLL_INTERVAL);
+	updateInterval(streaming: boolean) {
+		if (streaming === this._streaming) return;
+		this._streaming = streaming;
+		if (streaming) {
+			this.bindObservers();
+			this.schedule();
+		} else if (!this._observing) this.disconnectObservers();
 	}
-
-	/**
-	 * Stops the auto-scroll interval.
-	 */
-	stopInterval(): void {
-		if (this._scrollInterval) {
-			clearInterval(this._scrollInterval);
-			this._scrollInterval = undefined;
-		}
+	startObserving() {
+		this._observing = true;
+		this.bindObservers();
 	}
-
-	/**
-	 * Updates the auto-scroll interval based on streaming state.
-	 * Call this in a $effect to automatically manage the interval.
-	 */
-	updateInterval(isStreaming: boolean): void {
-		if (this._disabled) {
-			this.stopInterval();
-			return;
-		}
-
-		if (isStreaming && this._autoScrollEnabled) {
-			if (!this._scrollInterval) {
-				this.startInterval();
-			}
-		} else {
-			this.stopInterval();
-		}
+	stopObserving() {
+		this._observing = false;
+		if (!this._streaming) this.disconnectObservers();
 	}
-
-	/**
-	 * Cleans up resources. Call this in onDestroy or when the component unmounts.
-	 */
-	destroy(): void {
-		this.stopInterval();
-		this._doStopObserving();
-
-		if (this._scrollTimeout) {
-			clearTimeout(this._scrollTimeout);
-			this._scrollTimeout = undefined;
-		}
-	}
-
-	/**
-	 * Starts a MutationObserver on the container that auto-scrolls to bottom
-	 * on content changes. More responsive than interval-based polling.
-	 */
-	startObserving(): void {
-		this._observerEnabled = true;
-
-		if (this._container && !this._disabled && !this._mutationObserver) {
-			this._doStartObserving();
-		}
-	}
-
-	/**
-	 * Stops the MutationObserver.
-	 */
-	stopObserving(): void {
-		this._observerEnabled = false;
-		this._doStopObserving();
-	}
-
-	private _doStartObserving(): void {
-		if (!this._container || this._mutationObserver) return;
-
-		const isReverse = this._isColumnReverse;
-
-		this._mutationObserver = new MutationObserver(() => {
-			if (!this._autoScrollEnabled || this._rafPending) return;
-			this._rafPending = true;
-			requestAnimationFrame(() => {
-				this._rafPending = false;
-				if (this._autoScrollEnabled && this._container) {
-					if (isReverse) {
-						// column-reverse: scrollTop=0 is the bottom
-						this._container.scrollTop = 0;
-					} else {
-						this._container.scrollTop = this._container.scrollHeight;
-					}
-				}
-			});
+	private schedule = () => {
+		const view = this._container?.ownerDocument.defaultView;
+		if (!view || this._raf || !this._autoScrollEnabled || this._disabled) return;
+		const generation = this._generation;
+		this._raf = view.requestAnimationFrame(() => {
+			this._raf = 0;
+			if (generation === this._generation && this._autoScrollEnabled) this.scrollToBottom();
 		});
-
-		this._mutationObserver.observe(this._container, {
-			childList: true,
-			subtree: true,
-			characterData: true
+	};
+	private observeFlow = () => {
+		const node = this._container;
+		if (!node || !this._resize) return;
+		this._resize.disconnect();
+		this._resize.observe(node);
+		for (const child of node.querySelectorAll<HTMLElement>(
+			':scope > *, .markdown-block, .llampart-markdown-content, pre, img, svg'
+		))
+			this._resize.observe(child);
+	};
+	private bindObservers() {
+		const node = this._container;
+		if (!node || this._mutation || (!this._observing && !this._streaming)) return;
+		const binding = this._bindingGeneration;
+		this._resize = new ResizeObserver(() => {
+			if (binding !== this._bindingGeneration || node !== this._container) return;
+			// ResizeObserver runs before paint, including image/font/SVG layout.
+			if (this._autoScrollEnabled && !this._disabled) this.scrollToBottom();
+			this.refreshScrollbar();
 		});
+		this.observeFlow();
+		this._mutation = new MutationObserver((records) => {
+			if (binding !== this._bindingGeneration || node !== this._container) return;
+			if (records.some((record) => record.type === 'childList')) this.observeFlow();
+			this.schedule();
+		});
+		this._mutation.observe(node, { childList: true, subtree: true, characterData: true });
 	}
-
-	private _doStopObserving(): void {
-		if (this._mutationObserver) {
-			this._mutationObserver.disconnect();
-			this._mutationObserver = null;
-		}
-		this._rafPending = false;
+	private cancelFrame() {
+		this._generation++;
+		if (this._raf) this._container?.ownerDocument.defaultView?.cancelAnimationFrame(this._raf);
+		this._raf = 0;
+	}
+	private disconnectObservers() {
+		this._bindingGeneration++;
+		this.cancelFrame();
+		this._mutation?.disconnect();
+		this._resize?.disconnect();
+		this._mutation = undefined;
+		this._resize = undefined;
+	}
+	private unbind() {
+		this.disconnectObservers();
+		this._cleanup?.();
+		this._cleanup = undefined;
+		this.scrollbar.reset();
+	}
+	destroy() {
+		this.unbind();
+		this._container = undefined;
 	}
 }
-
-/**
- * Creates a new AutoScrollController instance.
- */
-export function createAutoScrollController(options: AutoScrollOptions = {}): AutoScrollController {
+export function createAutoScrollController(options: AutoScrollOptions = {}) {
 	return new AutoScrollController(options);
 }

@@ -64,6 +64,7 @@ export default defineConfig({
 	],
 
 	test: {
+		silent: 'passed-only',
 		onConsoleLog(log, type) {
 			// Suppress only routine MCP progress, never stderr or other diagnostics.
 			if (

@@ -697,6 +697,8 @@ export const et: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Tervituskuva failide lohistamise alaga'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Ligikaudne kliendipoolne mõõtmine tokeniloenduri põhjal.',
 		regenerate: 'Genereeri uuesti',
 		forkConversation: 'Loo vestlusharu',

@@ -16,8 +16,14 @@ import {
 	PREVIEW_CODE_BTN_CLASS,
 	RELATIVE_CLASS
 } from '$lib/constants';
+import { settleMotionClone } from '$lib/motion/serialization';
 
-export type MarkdownCodeNode = { type: 'code'; lang?: string; value?: string };
+export type MarkdownCodeNode = {
+	type: 'code';
+	lang?: string;
+	value?: string;
+	position?: { start: { offset?: number } };
+};
 
 export type MarkdownCodeInfo = {
 	rawCode: string;
@@ -30,6 +36,7 @@ export type MarkdownRenderedCodeBlockOptions = {
 	previewMarkdownLabel: string;
 	rawCode: string;
 	renderedMarkdown: string;
+	motionId?: string;
 };
 
 export const MARKDOWN_CODE_LANGUAGES = new Set(['md', 'markdown', 'mdown', 'mkdn', 'mkd']);
@@ -96,14 +103,18 @@ export function renderMarkdownRenderedCodeBlockShell({
 	language,
 	previewMarkdownLabel,
 	rawCode,
-	renderedMarkdown
+	renderedMarkdown,
+	motionId
 }: MarkdownRenderedCodeBlockOptions): string {
 	const escapedCodeId = escapeMarkdownHtml(codeId);
 	const escapedLanguage = escapeMarkdownHtml(language);
 	const escapedPreviewMarkdownLabel = escapeMarkdownHtml(previewMarkdownLabel);
 	const escapedRawCode = escapeMarkdownHtml(rawCode);
+	const motion = motionId
+		? ` data-motion-content-id="${escapeMarkdownHtml(motionId)}" data-motion-content-kind="rendered-code"`
+		: '';
 
-	return `<div class="${CODE_BLOCK_WRAPPER_CLASS} ${MARKDOWN_RENDERED_CODE_BLOCK_CLASS} ${RELATIVE_CLASS}"><div class="${CODE_BLOCK_HEADER_CLASS}"><span class="${CODE_LANGUAGE_CLASS}">${escapedLanguage}</span><div class="${CODE_BLOCK_ACTIONS_CLASS}"><button class="download-code-btn" type="button">MD</button><button class="${COPY_CODE_BTN_CLASS}" data-code-id="${escapedCodeId}" aria-label="" data-llampart-code-tooltip="" type="button"><span>${COPY_ICON_SVG}</span></button><button class="${PREVIEW_CODE_BTN_CLASS} ${MARKDOWN_RENDERED_CODE_PREVIEW_BUTTON_CLASS}" data-code-id="${escapedCodeId}" aria-label="${escapedPreviewMarkdownLabel}" data-llampart-code-tooltip="${escapedPreviewMarkdownLabel}" type="button"><span>${MARKDOWN_PREVIEW_ICON_SVG}</span></button></div></div><div class="${MARKDOWN_RENDERED_CODE_CONTENT_CLASS} ${MARKDOWN_RENDERED_CODE_SCROLL_CONTAINER_CLASS}"><code data-code-id="${escapedCodeId}" data-raw-code="${escapedRawCode}" hidden></code>${renderedMarkdown}</div></div>`;
+	return `<div class="${CODE_BLOCK_WRAPPER_CLASS} ${MARKDOWN_RENDERED_CODE_BLOCK_CLASS} ${RELATIVE_CLASS}"><div class="${CODE_BLOCK_HEADER_CLASS}"><span class="${CODE_LANGUAGE_CLASS}">${escapedLanguage}</span><div class="${CODE_BLOCK_ACTIONS_CLASS}"><button class="download-code-btn" type="button">MD</button><button class="${COPY_CODE_BTN_CLASS}" data-code-id="${escapedCodeId}" aria-label="" data-llampart-code-tooltip="" type="button"><span>${COPY_ICON_SVG}</span></button><button class="${PREVIEW_CODE_BTN_CLASS} ${MARKDOWN_RENDERED_CODE_PREVIEW_BUTTON_CLASS}" data-code-id="${escapedCodeId}" aria-label="${escapedPreviewMarkdownLabel}" data-llampart-code-tooltip="${escapedPreviewMarkdownLabel}" type="button"><span>${MARKDOWN_PREVIEW_ICON_SVG}</span></button></div></div><div class="${MARKDOWN_RENDERED_CODE_CONTENT_CLASS} ${MARKDOWN_RENDERED_CODE_SCROLL_CONTAINER_CLASS}"${motion}><code data-code-id="${escapedCodeId}" data-raw-code="${escapedRawCode}" hidden></code>${renderedMarkdown}</div></div>`;
 }
 
 const MARKDOWN_RENDERED_PREVIEW_OMITTED_SELECTORS = [
@@ -119,7 +130,7 @@ export function buildMarkdownRenderedPreviewHtml(wrapper: HTMLElement): string |
 
 	if (!content) return null;
 
-	const clone = content.cloneNode(true) as HTMLElement;
+	const clone = settleMotionClone(content.cloneNode(true) as HTMLElement);
 
 	clone.querySelectorAll(MARKDOWN_RENDERED_PREVIEW_OMITTED_SELECTORS).forEach((node) => {
 		node.remove();

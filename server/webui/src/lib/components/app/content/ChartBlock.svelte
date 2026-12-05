@@ -9,8 +9,14 @@
 	let {
 		result,
 		source,
+		motionIdentity = '',
 		historical = false
-	}: { result: ChartResult; source: string; historical?: boolean } = $props();
+	}: {
+		result: ChartResult;
+		source: string;
+		historical?: boolean;
+		motionIdentity?: string;
+	} = $props();
 	let title = $derived(
 		(result.success ? result.spec.title : chartSourceTitle(source)) || t('charts.title')
 	);
@@ -57,7 +63,12 @@
 			{:else if historical}
 				<figure class="llampart-visualization-frame llampart-chart-frame" aria-label={title}>
 					{#if renderer}
-						<renderer.default spec={result.spec} embedded reveal />
+						<renderer.default
+							spec={result.spec}
+							embedded
+							motionIdentity={`${motionIdentity}:${source}`}
+							{historical}
+						/>
 					{:else}
 						<VisualizationHeader
 							{title}
@@ -74,7 +85,11 @@
 					{/if}
 				</figure>
 			{:else if renderer}
-				<renderer.default spec={result.spec} />
+				<renderer.default
+					spec={result.spec}
+					motionIdentity={`${motionIdentity}:${source}`}
+					{historical}
+				/>
 			{:else}
 				<div class="llampart-inline-processing-status" role="status">{t('charts.preparing')}</div>
 			{/if}

@@ -707,6 +707,8 @@ export const ro: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Ecran de bun venit cu zonă pentru plasarea fișierelor'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Măsurătoare aproximativă pe client, bazată pe contorul de tokenuri.',
 		regenerate: 'Regenerează',
 		forkConversation: 'Ramifică conversația',

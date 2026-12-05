@@ -704,6 +704,8 @@ export const lv: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Sākuma ekrāns ar failu nomešanas apgabalu'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Aptuvens klienta puses mērījums, kas balstīts uz tokenu skaitītāju.',
 		regenerate: 'Ģenerēt vēlreiz',
 		forkConversation: 'Izveidot sarunas atzarojumu',

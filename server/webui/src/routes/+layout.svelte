@@ -31,6 +31,7 @@
 	import { setChatSettingsDialogContext } from '$lib/contexts';
 	import { getThemeDefinition } from '$lib/themes/registry';
 	import { applyTheme } from '$lib/themes/runtime';
+	import { createMotionPolicy, setMotionPolicy } from '$lib/motion/policy.svelte';
 	import { applyTypography, normalizeUiScalePreset } from '$lib/utils/typography';
 	import {
 		providerConnectionStatus,
@@ -61,6 +62,25 @@
 	let chatSettingsDialogOpen = $state(false);
 	let chatSettingsDialogInitialSection = $state<SettingsSectionTitle | undefined>(undefined);
 	let activeTheme = $derived(getThemeDefinition(settingsStore.appearanceConfig.theme));
+	const motionPolicy = createMotionPolicy(
+		() => true,
+		() => activeTheme.motion
+	);
+	setMotionPolicy(motionPolicy);
+	$effect(() => {
+		if (!browser) return;
+		return motionPolicy.attach(window);
+	});
+	$effect(() => {
+		if (!browser) return;
+		const root = document.documentElement;
+		const previous = root.dataset.llampartMotion;
+		root.dataset.llampartMotion = motionPolicy.enabled ? 'on' : 'off';
+		return () => {
+			if (previous === undefined) delete root.dataset.llampartMotion;
+			else root.dataset.llampartMotion = previous;
+		};
+	});
 	let themeRuntimeRevision = $state(0);
 	let uiScalePreset = $derived(normalizeUiScalePreset(settingsStore.appearanceConfig.uiScale));
 

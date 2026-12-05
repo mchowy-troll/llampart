@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { browser } from '$app/env';
+	import { onDestroy } from 'svelte';
+	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
 
 	import {
 		escapeCodeHtml,
@@ -13,6 +17,8 @@
 		class?: string;
 		maxHeight?: string;
 		maxWidth?: string;
+		motionIdentity?: string;
+		isStreaming?: boolean;
 	}
 
 	let {
@@ -20,22 +26,31 @@
 		language = 'text',
 		class: className = '',
 		maxHeight = '60vh',
-		maxWidth = ''
+		maxWidth = '',
+		motionIdentity,
+		isStreaming = false
 	}: Props = $props();
 
 	let highlightedHtml = $state('');
 	let highlightRequestId = 0;
+	let ready = $state(false);
+	let destroyed = false;
+	let themeRevision = 0;
+	let themeStyle: HTMLStyleElement | undefined;
+	const motionPolicy = getMotionPolicy();
+	const presentation = getMessagePresentation();
+	const entranceReceipts = presentation?.contentEntrances ?? new Set<string>();
 
 	async function loadHighlightTheme() {
 		if (!browser) return;
 
-		const existingThemes = document.querySelectorAll('style[data-highlight-theme-preview]');
-		existingThemes.forEach((style) => style.remove());
-
+		const revision = ++themeRevision;
 		const style = document.createElement('style');
 		style.setAttribute('data-highlight-theme-preview', 'true');
 		style.textContent = await loadHighlightThemeCss();
-
+		if (destroyed || revision !== themeRevision) return;
+		themeStyle?.remove();
+		themeStyle = style;
 		document.head.appendChild(style);
 	}
 
@@ -44,15 +59,24 @@
 
 		if (!codeToHighlight) {
 			highlightedHtml = '';
+			ready = false;
 			return;
 		}
 
 		highlightedHtml = escapeCodeHtml(codeToHighlight);
+		ready = true; // committed readable code; highlighting is an optional enhancement
 
-		const html = await highlightCodeAsync(codeToHighlight, languageToHighlight);
-
-		if (requestId === highlightRequestId) {
-			highlightedHtml = html;
+		try {
+			const html = await highlightCodeAsync(codeToHighlight, languageToHighlight);
+			if (
+				!destroyed &&
+				requestId === highlightRequestId &&
+				code === codeToHighlight &&
+				language === languageToHighlight
+			)
+				highlightedHtml = html;
+		} catch {
+			/* The already committed escaped code remains readable. */
 		}
 	}
 
@@ -63,6 +87,12 @@
 	$effect(() => {
 		void updateHighlightedHtml(code, language);
 	});
+	onDestroy(() => {
+		destroyed = true;
+		highlightRequestId++;
+		themeRevision++;
+		themeStyle?.remove();
+	});
 </script>
 
 <div
@@ -70,7 +100,16 @@
 	style="max-height: {maxHeight}; max-width: {maxWidth};"
 >
 	<!-- Needs to be formatted as single line for proper rendering -->
-	<pre class="m-0"><code class="hljs text-sm leading-relaxed">{@html highlightedHtml}</code></pre>
+	<pre
+		class="m-0"
+		use:contentEntrance={{
+			policy: motionPolicy,
+			identity: `code:${motionIdentity ?? `${language}:${code}`}`,
+			ready,
+			kind: 'code',
+			seen: entranceReceipts,
+			historical: isStreaming || presentation?.historical
+		}}><code class="hljs text-sm leading-relaxed">{@html highlightedHtml}</code></pre>
 </div>
 
 <style>

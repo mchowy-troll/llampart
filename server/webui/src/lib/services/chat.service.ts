@@ -5,7 +5,7 @@ import {
 	captureChatInstructionSettings,
 	withChatInstructions
 } from '$lib/utils/response-preferences';
-import { VllmLiveStatistics } from '$lib/utils/vllm-live-statistics';
+import { mergeGenerationTimings } from '$lib/utils/provider-statistics';
 import { getApiProvider } from '$lib/services/providers';
 import type { ApiProviderAdapter } from '$lib/services/providers/provider.types';
 import type { OperationModel, ProviderRequestContext, ProviderUsage } from '$lib/types/provider';
@@ -383,7 +383,10 @@ export class ChatService {
 			if (isAbortError(error)) {
 				return;
 			}
-			if (resumableState) ChatService.clearResumableState(resumableState);
+			// A failed durable barrier is retryable from the last acknowledged
+			// cursor (or the message's newer durable cursor after a DB/LS window).
+			if (resumableState && !(error instanceof StreamCheckpointError))
+				ChatService.clearResumableState(resumableState);
 
 			let userFriendlyError: Error;
 
@@ -644,10 +647,11 @@ export class ChatService {
 			prompt_n: usage.promptTokens,
 			predicted_n: usage.completionTokens,
 			predicted_ms: usage.metrics?.find(
-				(metric) => metric.name === 'generationTime' && metric.available
-			)?.value,
-			predicted_per_second: usage.metrics?.find(
-				(metric) => metric.name === 'tokensPerSecond' && metric.available
+				(metric) =>
+					metric.name === 'generationTime' &&
+					metric.unit === 'ms' &&
+					metric.source === 'backend' &&
+					metric.available === true
 			)?.value,
 			predicted_per_token_ms: usage.metrics?.find(
 				(metric) => metric.name === 'interTokenLatency' && metric.available
@@ -901,10 +905,6 @@ export class ChatService {
 		);
 		let lastTimings: ChatMessageTimings | undefined = resumeSeed?.timings;
 		const streamStartedAt = ChatService.getMonotonicNow();
-		const liveStatistics =
-			provider.id === API_PROVIDER_IDS.VLLM && protocol !== 'responses'
-				? new VllmLiveStatistics()
-				: undefined;
 		let streamFinished = false;
 		let modelEmitted = false;
 		let idEmitted = false;
@@ -922,17 +922,22 @@ export class ChatService {
 			hasOpenToolCallBatch = false;
 		};
 
-		const processToolCallDelta = (toolCalls?: ApiChatCompletionToolCallDelta[]) => {
+		const processToolCallDelta = (
+			toolCalls?: ApiChatCompletionToolCallDelta[],
+			validated?: ApiChatCompletionToolCall[]
+		) => {
 			if (!toolCalls || toolCalls.length === 0) {
 				return;
 			}
 
-			aggregatedToolCalls = ChatService.mergeToolCallDeltas(
-				aggregatedToolCalls,
-				toolCalls,
-				toolCallIndexOffset,
-				provider.id !== API_PROVIDER_IDS.LLAMA_SERVER
-			);
+			aggregatedToolCalls =
+				validated ??
+				ChatService.mergeToolCallDeltas(
+					aggregatedToolCalls,
+					toolCalls,
+					toolCallIndexOffset,
+					provider.id !== API_PROVIDER_IDS.LLAMA_SERVER
+				);
 
 			if (aggregatedToolCalls.length === 0) {
 				return;
@@ -959,109 +964,132 @@ export class ChatService {
 			const parser = new SseByteParser(provider.id === API_PROVIDER_IDS.LLAMA_SERVER);
 			const baseOffset = resumableState?.bytesReceived ?? 0;
 			const processRecords = async (records: ReturnType<SseByteParser['push']>) => {
-				for (const record of records) {
-					if (abortSignal?.aborted) return;
+				let acceptedOffset: number | undefined;
+				let recordFailure: { error: unknown } | undefined;
+				try {
+					for (const record of records) {
+						if (abortSignal?.aborted) break;
 
-					if (record.data !== null) {
-						let event;
-						try {
-							if (streamFinished && !(protocol === 'responses' && record.data === '[DONE]'))
-								throw new Error('Event after terminal outcome');
-							event = parseStream(record.data, record.eventType);
-						} catch (error) {
-							if (error instanceof LlamaServerBackendError) throw error;
-							throw new StreamProtocolError('Failed to parse provider stream data', {
-								cause: error
-							});
-						}
+						if (record.data !== null) {
+							let event;
+							try {
+								event = parseStream(record.data, record.eventType);
+								if (
+									streamFinished &&
+									(event?.content || event?.reasoningContent || event?.toolCalls?.length)
+								)
+									throw new Error('Content after terminal outcome');
+							} catch (error) {
+								if (error instanceof LlamaServerBackendError) throw error;
+								throw new StreamProtocolError('Failed to parse provider stream data', {
+									cause: error
+								});
+							}
 
-						if (event) {
-							const observedAt = ChatService.getMonotonicNow();
-							const liveRate = liveStatistics?.observe(event, observedAt);
-							if (event.reasoningItems && continuationSource)
-								providerContinuation = {
-									...continuationSource,
-									protocol: 'responses',
-									reasoningItems: event.reasoningItems
-								};
-							onProviderResult?.(event);
-							if (event.status && event.status !== 'completed') {
-								const error = new Error(
-									`Provider response ${event.status}: ${event.finishReason ?? event.status}`
-								);
-								error.name = 'ProviderOutcomeError';
-								throw error;
-							}
-							if (event.done) streamFinished = true;
-							if (
-								provider.id !== API_PROVIDER_IDS.LLAMA_SERVER &&
-								(event.finishReason || event.refusal || event.status || event.completionId)
-							)
-								lastTimings = {
-									...lastTimings,
-									provider: {
-										...lastTimings?.provider,
-										finishReason: event.finishReason ?? lastTimings?.provider?.finishReason,
-										refusal: (lastTimings?.provider?.refusal ?? '') + (event.refusal ?? ''),
-										status: event.status ?? lastTimings?.provider?.status,
-										completionId: event.completionId ?? lastTimings?.provider?.completionId
-									}
-								};
-							if (event.model && !modelEmitted) {
-								modelEmitted = true;
-								onModel?.(event.model);
-							}
-							if (event.completionId && !idEmitted) {
-								idEmitted = true;
-								onCompletionId?.(event.completionId);
-							}
-							if (event.promptProgress) {
-								ChatService.notifyTimings(undefined, event.promptProgress, onTimings);
-							}
-							if (event.timings) {
-								ChatService.notifyTimings(event.timings, event.promptProgress, onTimings);
-								lastTimings = event.timings;
-							} else if (event.usage) {
-								const usageTimings = ChatService.buildProviderUsageTimings(
-									event.usage,
-									streamStartedAt,
-									observedAt
-								);
-								if (usageTimings) {
-									if (
-										liveRate &&
-										!event.usage.metrics?.some(
-											(metric) =>
-												metric.name === 'tokensPerSecond' &&
-												metric.source === 'backend' &&
-												metric.available
+							if (event) {
+								// Validate the record before publishing any part of it. A bad
+								// tool ID must not leave content/timings beyond acceptedOffset
+								// in the durable prefix that will be replayed on resume.
+								const nextToolOffset =
+									provider.id === API_PROVIDER_IDS.LLAMA_SERVER &&
+									hasOpenToolCallBatch &&
+									(event.content || event.reasoningContent)
+										? aggregatedToolCalls.length
+										: toolCallIndexOffset;
+								const validatedTools = event.toolCalls?.length
+									? ChatService.mergeToolCallDeltas(
+											aggregatedToolCalls,
+											event.toolCalls,
+											nextToolOffset,
+											provider.id !== API_PROVIDER_IDS.LLAMA_SERVER
 										)
-									)
-										usageTimings.provider?.metrics?.push(liveRate);
-									ChatService.notifyTimings(usageTimings, event.promptProgress, onTimings);
-									lastTimings = {
-										...usageTimings,
-										provider: { ...lastTimings?.provider, ...usageTimings.provider }
+									: undefined;
+								const observedAt = ChatService.getMonotonicNow();
+								if (event.reasoningItems && continuationSource)
+									providerContinuation = {
+										...continuationSource,
+										protocol: 'responses',
+										reasoningItems: event.reasoningItems
 									};
+								onProviderResult?.(event);
+								if (event.status && event.status !== 'completed') {
+									const error = new Error(
+										`Provider response ${event.status}: ${event.finishReason ?? event.status}`
+									);
+									error.name = 'ProviderOutcomeError';
+									throw error;
 								}
+								if (event.done) streamFinished = true;
+								if (
+									provider.id !== API_PROVIDER_IDS.LLAMA_SERVER &&
+									(event.finishReason || event.refusal || event.status || event.completionId)
+								)
+									lastTimings = {
+										...lastTimings,
+										provider: {
+											...lastTimings?.provider,
+											finishReason: event.finishReason ?? lastTimings?.provider?.finishReason,
+											refusal: (lastTimings?.provider?.refusal ?? '') + (event.refusal ?? ''),
+											status: event.status ?? lastTimings?.provider?.status,
+											completionId: event.completionId ?? lastTimings?.provider?.completionId
+										}
+									};
+								if (event.model && !modelEmitted) {
+									modelEmitted = true;
+									onModel?.(event.model);
+								}
+								if (event.completionId && !idEmitted) {
+									idEmitted = true;
+									onCompletionId?.(event.completionId);
+								}
+								if (event.promptProgress) {
+									ChatService.notifyTimings(undefined, event.promptProgress, onTimings);
+								}
+								if (event.timings) {
+									ChatService.notifyTimings(event.timings, event.promptProgress, onTimings);
+									lastTimings = mergeGenerationTimings(lastTimings, event.timings);
+								}
+								if (event.usage) {
+									const usageTimings = ChatService.buildProviderUsageTimings(
+										event.usage,
+										streamStartedAt,
+										observedAt
+									);
+									if (usageTimings) {
+										// Preserve explicit native timing/count fields when the
+										// same event also carries standard provider usage.
+										const reported = mergeGenerationTimings(usageTimings, event.timings);
+										ChatService.notifyTimings(reported, event.promptProgress, onTimings);
+										lastTimings = mergeGenerationTimings(lastTimings, reported);
+									}
+								}
+								if (event.content) {
+									finalizeOpenToolCallBatch();
+									aggregatedContent += event.content;
+									onChunk?.(event.content);
+								}
+								if (event.reasoningContent) {
+									finalizeOpenToolCallBatch();
+									fullReasoningContent += event.reasoningContent;
+									onReasoningChunk?.(event.reasoningContent);
+								}
+								processToolCallDelta(event.toolCalls, validatedTools);
 							}
-							if (event.content) {
-								finalizeOpenToolCallBatch();
-								aggregatedContent += event.content;
-								onChunk?.(event.content);
-							}
-							if (event.reasoningContent) {
-								finalizeOpenToolCallBatch();
-								fullReasoningContent += event.reasoningContent;
-								onReasoningChunk?.(event.reasoningContent);
-							}
-							processToolCallDelta(event.toolCalls);
 						}
-					}
 
-					const bytesReceived = baseOffset + record.bytesParsed;
+						acceptedOffset = baseOffset + record.bytesParsed;
+					}
+				} catch (error) {
+					recordFailure = { error };
+				}
+				// One durable barrier for this read, including the accepted prefix
+				// when a later provider record throws. Never acknowledge the bad record.
+				// Checkpoint failure and Stop retain precedence over a record failure.
+				if (acceptedOffset !== undefined) {
+					const bytesReceived = acceptedOffset;
 					try {
 						await onStreamCheckpoint?.({
+							streamIdentity: resumableState?.streamIdentity,
 							providerContinuation,
 							content: aggregatedContent,
 							reasoningContent: fullReasoningContent,
@@ -1070,6 +1098,8 @@ export class ChatService {
 							bytesReceived
 						});
 					} catch (error) {
+						if (abortSignal?.aborted || (error instanceof Error && error.name === 'AbortError'))
+							throw error;
 						throw new StreamCheckpointError('Failed to persist stream checkpoint', {
 							cause: error
 						});
@@ -1084,6 +1114,7 @@ export class ChatService {
 						saveResumableStreamState(resumableState);
 					}
 				}
+				if (recordFailure) throw recordFailure.error;
 			};
 
 			let transportError: unknown;
@@ -1115,20 +1146,24 @@ export class ChatService {
 				console.warn('[ChatService] Stream disconnected; attempting resume:', transportError);
 			}
 			if (streamFinished) {
-				if (provider.id !== API_PROVIDER_IDS.LLAMA_SERVER) {
-					for (const call of aggregatedToolCalls) {
+				for (const call of aggregatedToolCalls) {
+					if (
+						(provider.id !== API_PROVIDER_IDS.LLAMA_SERVER &&
+							(!call?.id || call.type !== 'function')) ||
+						!call.function?.name ||
+						typeof call.function.arguments !== 'string'
+					)
+						throw new StreamProtocolError('Incomplete terminal function call');
+					try {
+						const argumentsValue: unknown = JSON.parse(call.function.arguments);
 						if (
-							!call?.id ||
-							call.type !== 'function' ||
-							!call.function?.name ||
-							typeof call.function.arguments !== 'string'
+							!argumentsValue ||
+							typeof argumentsValue !== 'object' ||
+							Array.isArray(argumentsValue)
 						)
-							throw new StreamProtocolError('Incomplete terminal function call');
-						try {
-							JSON.parse(call.function.arguments);
-						} catch {
-							throw new StreamProtocolError('Invalid terminal function arguments');
-						}
+							throw new Error('Function arguments must be an object');
+					} catch {
+						throw new StreamProtocolError('Invalid terminal function arguments');
 					}
 				}
 				finalizeOpenToolCallBatch();

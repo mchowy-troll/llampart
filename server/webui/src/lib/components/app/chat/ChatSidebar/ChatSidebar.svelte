@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	const motionPolicy = getMotionPolicy();
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -429,7 +431,7 @@
 <div
 	class="flex h-[100vh] flex-col"
 	bind:this={sidebarContent}
-	use:sidebarColumns={{ compact: isCompactSidebar, open: sidebar.open }}
+	use:sidebarColumns={{ compact: isCompactSidebar, open: sidebar.open, policy: motionPolicy }}
 	use:sidebarDrag={{
 		enabled: sidebar.open && !isSelectionModeActive,
 		getMode: getSidebarDragMode,

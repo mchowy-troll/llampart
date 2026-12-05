@@ -1,74 +1,50 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { PROCESSING_INFO_TIMEOUT, STATS_UNITS } from '$lib/constants';
+	import { Layers, Cpu, Gauge } from '@lucide/svelte';
+	import { PROCESSING_INFO_TIMEOUT } from '$lib/constants';
 	import { t } from '$lib/i18n';
 	import { useProcessingState } from '$lib/hooks/use-processing-state.svelte';
-	import { getApiProviderCapabilities } from '$lib/services/providers';
 	import { chatStore, isLoading, isChatStreaming } from '$lib/stores/chat.svelte';
 	import { activeMessages, activeConversation } from '$lib/stores/conversations.svelte';
 	import { config } from '$lib/stores/settings.svelte';
 
 	const processingState = useProcessingState();
-	const PROCESSING_INFO_TRANSITION_MS = 300;
-
-	type DisplayedProcessingStats = {
-		readonly contextValue: string;
-		readonly speedValue: string;
-	};
 
 	let isCurrentConversationLoading = $derived(isLoading());
 	let isStreaming = $derived(isChatStreaming());
 	let showComposerProcessingStats = $derived(config().showComposerStats !== false);
-	let supportsComposerProcessingStats = $derived(
-		showComposerProcessingStats &&
-			getApiProviderCapabilities(String(config().apiProvider ?? '')).supportsPromptProgress
-	);
+	let supportsComposerProcessingStats = $derived(showComposerProcessingStats);
 	let composerProcessingStats = $derived(
 		supportsComposerProcessingStats ? processingState.getComposerProcessingStats() : null
 	);
 	let hasProcessingData = $derived(
 		supportsComposerProcessingStats && composerProcessingStats !== null
 	);
-	let contextValue = $derived(
-		composerProcessingStats
+	const contextValue = $derived(
+		composerProcessingStats?.context
 			? `${composerProcessingStats.context.used} ${t('messages.composerStatsContextOf')} ${composerProcessingStats.context.total} (${composerProcessingStats.context.percent}%)`
-			: ''
+			: '—'
 	);
-	let speedValue = $derived(
-		composerProcessingStats?.speed.tokensPerSecond
-			? `${composerProcessingStats.speed.tokensPerSecond.toFixed(1)} ${STATS_UNITS.TOKENS_PER_SECOND}`
-			: `— ${STATS_UNITS.TOKENS_PER_SECOND}`
-	);
-	let displayedProcessingStats = $state<DisplayedProcessingStats | null>(null);
+	const rateValue = (rate: number | null | undefined) =>
+		rate == null ? '— t/s' : `${rate.toFixed(1)} t/s`;
+	let linger = $state(false);
 
 	let showProcessingInfo = $derived(
 		supportsComposerProcessingStats &&
-			displayedProcessingStats !== null &&
-			(isCurrentConversationLoading ||
-				isStreaming ||
-				config().keepStatsVisible ||
-				hasProcessingData)
+			hasProcessingData &&
+			(isCurrentConversationLoading || isStreaming || config().keepStatsVisible || linger)
 	);
 
 	$effect(() => {
-		if (!composerProcessingStats) {
+		const owner = activeConversation()?.id;
+		void owner;
+		if (isCurrentConversationLoading || isStreaming || config().keepStatsVisible) {
+			linger = true;
 			return;
 		}
-
-		displayedProcessingStats = { contextValue, speedValue };
-	});
-
-	$effect(() => {
-		if (showProcessingInfo || displayedProcessingStats === null) {
-			return;
-		}
-
 		const timeout = setTimeout(() => {
-			if (!showProcessingInfo) {
-				displayedProcessingStats = null;
-			}
-		}, PROCESSING_INFO_TRANSITION_MS);
-
+			linger = false;
+		}, PROCESSING_INFO_TIMEOUT);
 		return () => clearTimeout(timeout);
 	});
 
@@ -129,25 +105,46 @@
 </script>
 
 <div class="chat-processing-info-container pointer-events-none" class:visible={showProcessingInfo}>
-	{#if displayedProcessingStats}
+	{#if showProcessingInfo && composerProcessingStats}
 		<div class="chat-processing-info-slot">
 			<dl
 				class="llampart-chat-composer-width chat-processing-info-frame pointer-events-auto"
 				aria-label={t('messages.composerStatsLabel')}
 			>
 				<div class="chat-processing-info-item chat-processing-info-item-context">
-					<dt class="chat-processing-info-label">{t('messages.composerStatsContext')}</dt>
+					<dt class="chat-processing-info-label">
+						<Layers class="size-3.5" aria-hidden="true" />{t('messages.composerStatsContext')}
+					</dt>
 					<span class="chat-processing-info-separator" aria-hidden="true">|</span>
 					<dd class="chat-processing-info-value chat-processing-info-context-value">
-						{displayedProcessingStats.contextValue}
+						{contextValue}
 					</dd>
 				</div>
 
-				<div class="chat-processing-info-item chat-processing-info-item-speed">
-					<dt class="chat-processing-info-label">{t('messages.composerStatsSpeed')}</dt>
+				<div
+					class="chat-processing-info-item chat-processing-info-item-speed"
+					title={composerProcessingStats.prompt.current ? 'backend current' : 'last reported'}
+				>
+					<dt class="chat-processing-info-label">
+						<Cpu class="size-3.5" aria-hidden="true" />{t('messages.composerStatsPromptProcessing')}
+					</dt>
 					<span class="chat-processing-info-separator" aria-hidden="true">|</span>
 					<dd class="chat-processing-info-value chat-processing-info-speed-value">
-						{displayedProcessingStats.speedValue}
+						{rateValue(composerProcessingStats.prompt.tokensPerSecond)}
+					</dd>
+				</div>
+				<div
+					class="chat-processing-info-item chat-processing-info-item-speed"
+					title={composerProcessingStats.generation.current ? 'backend current' : 'last reported'}
+				>
+					<dt class="chat-processing-info-label">
+						<Gauge class="size-3.5" aria-hidden="true" />{t(
+							'messages.composerStatsTokenGeneration'
+						)}
+					</dt>
+					<span class="chat-processing-info-separator" aria-hidden="true">|</span>
+					<dd class="chat-processing-info-value chat-processing-info-speed-value">
+						{rateValue(composerProcessingStats.generation.tokensPerSecond)}
 					</dd>
 				</div>
 			</dl>
@@ -165,12 +162,7 @@
 		z-index: 10;
 		padding: 0 1rem 0;
 		opacity: 0;
-		transform: translateY(var(--llampart-composer-processing-stats-enter-offset));
-		transition:
-			opacity 300ms ease-out,
-			transform 300ms ease-out,
-			grid-template-rows 300ms ease-out,
-			padding-bottom 300ms ease-out;
+		/* This is a glass ancestor: layout/material changes are immediate. */
 	}
 
 	.chat-processing-info-container.visible {
@@ -178,7 +170,6 @@
 		overflow: visible;
 		padding-bottom: var(--llampart-composer-processing-stats-bottom-gap);
 		opacity: 1;
-		transform: translateY(0);
 	}
 
 	.chat-processing-info-slot {
@@ -187,15 +178,18 @@
 	}
 
 	.chat-processing-info-frame {
-		display: flex;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		align-items: center;
-		justify-content: space-between;
 		box-sizing: border-box;
 		width: 100%;
 		min-height: var(--llampart-composer-processing-stats-min-height);
 		margin: 0 auto;
 		padding-inline: var(--llampart-composer-processing-stats-padding-inline);
-		gap: var(--llampart-composer-processing-stats-frame-gap);
+		/* Exact thirds of the available inner width. A gap between tracks would
+		   shift the second/third anchors away from 1/3 and 2/3. Metric gaps
+		   remain owned by the original token below. */
+		gap: 0;
 		border: 1px solid var(--llampart-composer-processing-stats-border);
 		border-radius: var(--llampart-composer-processing-stats-radius);
 		background: var(--llampart-composer-processing-stats-background);
@@ -213,31 +207,36 @@
 	}
 
 	.chat-processing-info-item {
-		display: inline-grid;
-		grid-template-columns: auto auto minmax(
-				var(--llampart-composer-processing-stats-value-min-width),
-				max-content
-			);
+		display: inline-flex;
 		align-items: center;
 		min-width: 0;
 		column-gap: var(--llampart-composer-processing-stats-item-gap);
 		white-space: nowrap;
 	}
-
-	.chat-processing-info-item-speed {
-		grid-template-columns: auto auto minmax(
-				var(--llampart-composer-processing-stats-speed-value-min-width),
-				max-content
-			);
+	.chat-processing-info-item:nth-child(2) {
+		justify-self: center;
+	}
+	.chat-processing-info-item:nth-child(3) {
+		justify-self: end;
 	}
 
 	.chat-processing-info-label,
 	.chat-processing-info-value {
+		flex: 0 0 auto;
 		min-width: 0;
 		margin: 0;
 	}
+	.chat-processing-info-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	.chat-processing-info-label :global(svg) {
+		flex-shrink: 0;
+	}
 
 	.chat-processing-info-separator {
+		flex: 0 0 auto;
 		color: var(--llampart-composer-processing-stats-separator);
 	}
 
@@ -248,38 +247,16 @@
 	}
 
 	.chat-processing-info-context-value {
-		min-inline-size: var(--llampart-composer-processing-stats-context-value-width);
 		text-align: left;
 	}
 
 	.chat-processing-info-speed-value {
-		min-inline-size: var(--llampart-composer-processing-stats-speed-value-width);
 		text-align: left;
 	}
 
 	@media (max-width: 768px) {
 		.chat-processing-info-frame {
 			font-size: var(--llampart-composer-processing-stats-font-size-sm);
-		}
-	}
-
-	@media (max-width: 480px) {
-		.chat-processing-info-frame {
-			align-items: stretch;
-			flex-direction: column;
-			padding-block: 0.375rem;
-			gap: 0.25rem;
-		}
-
-		.chat-processing-info-item,
-		.chat-processing-info-item-speed {
-			grid-template-columns: auto auto minmax(0, 1fr);
-			white-space: normal;
-		}
-
-		.chat-processing-info-context-value,
-		.chat-processing-info-speed-value {
-			min-inline-size: 0;
 		}
 	}
 </style>

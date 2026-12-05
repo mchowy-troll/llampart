@@ -699,6 +699,8 @@ export const csb: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Ekran przëwitaniô z placã do ùpùszczaniô lopków'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Òbarchòwóné mierzenié klienta na spòdlim rechòwnika tokenów.',
 		regenerate: 'Generëjë jesz rôz',
 		forkConversation: 'Òdgałãzë rozmòwã',

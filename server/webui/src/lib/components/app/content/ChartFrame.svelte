@@ -28,24 +28,30 @@
 	} from '$lib/charts/chart-points';
 	import { applyChartPalette } from '$lib/themes/frosted-glass/chart-surface';
 	import { curveMonotoneX, curveLinear } from 'd3-shape';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade } from 'svelte/transition';
+	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
 	import { VISUALIZATION_LABEL_SIZE } from '$lib/utils/visualization-typography';
 
 	let {
 		spec,
-		reveal = false,
+		motionIdentity = '',
+		historical = false,
 		embedded = false,
 		previewMode = false,
 		initialHidden = []
 	}: {
 		spec: ChartSpec;
-		reveal?: boolean;
+		motionIdentity?: string;
+		historical?: boolean;
 		/** Historical loading already owns the outer frame; keep its DOM/material in place. */
 		embedded?: boolean;
 		previewMode?: boolean;
 		initialHidden?: string[];
 	} = $props();
+	const motionPolicy = getMotionPolicy();
+	const entranceReceipts = getMessagePresentation()?.contentEntrances ?? new Set<string>();
+	let contentReady = $state(false);
 	let frame: HTMLElement;
 	let plot: HTMLDivElement;
 	let plotWidth = $state(0);
@@ -55,7 +61,20 @@
 	let categoryRows = $state(1);
 
 	function observePlot(node: HTMLDivElement) {
-		const observer = new ResizeObserver(([entry]) => (plotWidth = entry.contentRect.width));
+		let disposed = false;
+		let fontsReady = false;
+		const ready = () => {
+			if (!disposed && fontsReady && node.clientWidth > 0 && node.querySelector('svg'))
+				contentReady = true;
+		};
+		void document.fonts.ready.then(() => {
+			fontsReady = true;
+			ready();
+		});
+		const observer = new ResizeObserver(([entry]) => {
+			plotWidth = entry.contentRect.width;
+			ready();
+		});
 		observer.observe(node);
 		const labels = new MutationObserver(() => {
 			const values = [...node.querySelectorAll('.chart-value-tick')].map(
@@ -68,10 +87,12 @@
 					(n) => n.querySelectorAll('tspan').length
 				)
 			);
+			ready();
 		});
 		labels.observe(node, { childList: true, characterData: true, subtree: true });
 		return {
 			destroy: () => {
+				disposed = true;
 				observer.disconnect();
 				labels.disconnect();
 			}
@@ -319,7 +340,7 @@
 			}
 		}}
 		motion="none"
-		fadeDuration={prefersReducedMotion.current || exporting ? 0 : 90}
+		fadeDuration={!motionPolicy.allows('navigation') || exporting ? 0 : 90}
 	>
 		{#snippet children({ data })}
 			{#if data}
@@ -392,17 +413,23 @@
 			onexport={(format) => download(format as 'png' | 'svg' | 'csv')}
 			onpreview={() => (previewOpen = true)}
 		/>{/if}
-	{#if spec.description}<div
-			class="chart-description"
-			in:fade={{ duration: reveal && !prefersReducedMotion.current ? 150 : 0 }}
-		>
+	{#if spec.description}<div class="chart-description">
 			{spec.description}
 		</div>{/if}
 	<div
 		bind:this={plot}
 		use:observePlot
 		class="chart-plot"
-		in:fade={{ duration: reveal && !prefersReducedMotion.current ? 150 : 0 }}
+		use:contentEntrance={{
+			policy: motionPolicy,
+			identity: `chart:${motionIdentity}`,
+			ready: contentReady,
+			visible: !previewMode,
+			kind: 'chart',
+			seen: entranceReceipts,
+			historical,
+			insetSafe: true
+		}}
 	>
 		{#if 'series' in spec}
 			{#if spec.type === 'bar'}
@@ -512,11 +539,7 @@
 			</DonutChart>
 		{/if}
 	</div>
-	<div
-		class="chart-legend"
-		aria-label={t('charts.legend')}
-		in:fade={{ duration: reveal && !prefersReducedMotion.current ? 150 : 0 }}
-	>
+	<div class="chart-legend" aria-label={t('charts.legend')}>
 		{#each entries as entry (entry.key)}
 			<button
 				type="button"
@@ -559,7 +582,10 @@
 	.chart-plot {
 		height: var(--llampart-chart-plot-height, 20rem);
 		min-width: 0;
-		margin: var(--llampart-visualization-body-space);
+		/* Static visualization frame reserves >=4px around the whole plot.
+		   Translate only this ready, non-glass body, never the material/header.
+		   Tight tables/code/ShadowRoot diagrams retain their fade-only contract. */
+		margin: max(4px, var(--llampart-visualization-body-space));
 		font-size: var(--llampart-visualization-label-size);
 	}
 	.chart-plot :global(text) {

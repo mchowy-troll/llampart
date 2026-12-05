@@ -5,11 +5,12 @@
 	import { ChatMessageStatsView } from '$lib/enums';
 	import type { ChatMessageAgenticTimings } from '$lib/types/chat';
 	import { formatPerformanceTime } from '$lib/utils';
-	import { getProviderStatistics } from '$lib/utils/provider-statistics';
+	import { getMessageStatistics } from '$lib/utils/provider-statistics';
 	import { MS_PER_SECOND, DEFAULT_PERFORMANCE_TIME } from '$lib/constants';
 	import { t } from '$lib/i18n';
 
 	interface Props {
+		timings?: import('$lib/types/chat').ChatMessageTimings;
 		provider?: import('$lib/types/chat').ChatMessageTimings['provider'];
 		predictedTokens?: number;
 		predictedMs?: number;
@@ -24,6 +25,7 @@
 	}
 
 	let {
+		timings,
 		provider,
 		predictedTokens,
 		predictedMs,
@@ -40,12 +42,16 @@
 	let activeView: ChatMessageStatsView = $derived(initialView);
 	let hasAutoSwitchedToGeneration = $state(false);
 	let providerStats = $derived(
-		provider
-			? getProviderStatistics(
-					provider,
-					activeView === ChatMessageStatsView.READING ? 'reading' : 'generation'
-				)
-			: undefined
+		getMessageStatistics(
+			timings ?? {
+				provider,
+				predicted_n: predictedTokens,
+				predicted_ms: predictedMs,
+				prompt_n: promptTokens,
+				prompt_ms: promptMs
+			},
+			activeView === ChatMessageStatsView.READING ? 'reading' : 'generation'
+		)
 	);
 
 	$effect(() => {
@@ -71,35 +77,25 @@
 	});
 
 	let hasGenerationStats = $derived(
-		predictedTokens !== undefined &&
-			predictedTokens > 0 &&
-			predictedMs !== undefined &&
-			predictedMs > 0
+		getMessageStatistics(timings, 'generation').tokensPerSecond !== undefined ||
+			(predictedTokens !== undefined &&
+				predictedTokens > 0 &&
+				predictedMs !== undefined &&
+				predictedMs > 0)
 	);
 
-	let tokensPerSecond = $derived(
-		hasGenerationStats ? (predictedTokens! / predictedMs!) * MS_PER_SECOND : 0
-	);
+	let tokensPerSecond = $derived(getMessageStatistics(timings, 'generation').tokensPerSecond);
 	let formattedTime = $derived(
 		predictedMs !== undefined ? formatPerformanceTime(predictedMs) : DEFAULT_PERFORMANCE_TIME
 	);
 
-	let promptTokensPerSecond = $derived(
-		promptTokens !== undefined && promptMs !== undefined && promptMs > 0
-			? (promptTokens / promptMs) * MS_PER_SECOND
-			: undefined
-	);
+	let promptTokensPerSecond = $derived(getMessageStatistics(timings, 'reading').tokensPerSecond);
 
 	let formattedPromptTime = $derived(
 		promptMs !== undefined ? formatPerformanceTime(promptMs) : undefined
 	);
 
-	let hasPromptStats = $derived(
-		promptTokens !== undefined &&
-			promptMs !== undefined &&
-			promptTokensPerSecond !== undefined &&
-			formattedPromptTime !== undefined
-	);
+	let hasPromptStats = $derived(promptTokensPerSecond !== undefined || promptTokens !== undefined);
 
 	// In live mode, generation tab is disabled until we have generation stats
 	let isGenerationDisabled = $derived(isLive && !hasGenerationStats);
@@ -134,12 +130,11 @@
 				<p>
 					{t(
 						activeView === ChatMessageStatsView.READING
-							? 'messages.statsPromptProcessingSpeed'
-							: 'messages.statsGenerationSpeed'
+							? 'messages.composerStatsPromptProcessing'
+							: 'messages.composerStatsTokenGeneration'
 					)}
 				</p>
-				{#if providerStats?.approximate}<p>{t('messages.statsClientApproximate')}</p>
-				{:else}<p>{t('settings.sourceBackend')}</p>{/if}
+				<p>{isLive ? 'backend current' : 'last reported'}</p>
 				{#each [['input', provider.usage?.promptTokens], ['output', provider.usage?.completionTokens], ['total', provider.usage?.totalTokens], ['cached', provider.usage?.cachedTokens], ['reasoning', provider.usage?.reasoningTokens]] as [name, value] (name)}
 					<p>{name}: {value ?? '—'} tokens</p>
 				{/each}
@@ -221,12 +216,12 @@
 				icon={Gauge}
 				tooltipContent={activeView === ChatMessageStatsView.READING ? providerDetails : undefined}
 				value={providerStats?.tokensPerSecond !== undefined
-					? `${providerStats.approximate ? '≈ ' : ''}${providerStats.tokensPerSecond.toFixed(2)} ${activeView === ChatMessageStatsView.READING ? 'tokens/s' : 't/s'}`
+					? `${providerStats.tokensPerSecond.toFixed(2)} t/s`
 					: '—'}
 				tooltipLabel={t(
 					activeView === ChatMessageStatsView.READING
-						? 'messages.statsPromptProcessingSpeed'
-						: 'messages.statsGenerationSpeed'
+						? 'messages.composerStatsPromptProcessing'
+						: 'messages.composerStatsTokenGeneration'
 				)}
 			/>
 		</div>
@@ -346,8 +341,8 @@
 				<BadgeChatStatistic
 					class="bg-transparent"
 					icon={Gauge}
-					value="{tokensPerSecond.toFixed(2)} t/s"
-					tooltipLabel={t('messages.statsGenerationSpeed')}
+					value={tokensPerSecond !== undefined ? `${tokensPerSecond.toFixed(2)} t/s` : '— t/s'}
+					tooltipLabel={t('messages.composerStatsTokenGeneration')}
 				/>
 			{:else if activeView === ChatMessageStatsView.TOOLS && hasAgenticStats}
 				<BadgeChatStatistic
@@ -409,8 +404,10 @@
 				<BadgeChatStatistic
 					class="bg-transparent"
 					icon={Gauge}
-					value="{promptTokensPerSecond!.toFixed(2)} tokens/s"
-					tooltipLabel={t('messages.statsPromptProcessingSpeed')}
+					value={promptTokensPerSecond !== undefined
+						? `${promptTokensPerSecond.toFixed(2)} t/s`
+						: '— t/s'}
+					tooltipLabel={t('messages.composerStatsPromptProcessing')}
 				/>
 			{/if}
 		</div>

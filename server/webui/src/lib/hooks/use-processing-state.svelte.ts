@@ -1,8 +1,10 @@
 import { activeProcessingState } from '$lib/stores/chat.svelte';
 import { liveInferenceStore } from '$lib/stores/live-inference.svelte';
-import { activeConversation } from '$lib/stores/conversations.svelte';
+import { activeConversation, activeMessages } from '$lib/stores/conversations.svelte';
+import { projectComposerRates } from '$lib/utils/provider-statistics';
+import { projectMessageContext } from '$lib/utils/context-statistics';
+import { modelsStore } from '$lib/stores/models.svelte';
 import { config } from '$lib/stores/settings.svelte';
-import { STATS_UNITS } from '$lib/constants';
 import type { ApiProcessingState, LiveProcessingStats, LiveGenerationStats } from '$lib/types';
 
 export interface ComposerProcessingStats {
@@ -10,10 +12,12 @@ export interface ComposerProcessingStats {
 		readonly used: number;
 		readonly total: number;
 		readonly percent: number;
-	};
+	} | null;
 	readonly speed: {
 		readonly tokensPerSecond: number | null;
 	};
+	readonly prompt: { readonly tokensPerSecond: number | null; readonly current: boolean };
+	readonly generation: { readonly tokensPerSecond: number | null; readonly current: boolean };
 }
 
 export interface UseProcessingStateReturn {
@@ -50,11 +54,12 @@ export function useProcessingState(): UseProcessingStateReturn {
 	let isMonitoring = $state(false);
 	let lastKnownState = $state<ApiProcessingState | null>(null);
 	let lastKnownProcessingStats = $state<LiveProcessingStats | null>(null);
+	let lastKnownConversationId = $state<string | undefined>();
 
 	// Derive processing state reactively from chatStore's direct state
 	const processingState = $derived.by(() => {
 		if (!isMonitoring) {
-			return lastKnownState;
+			return lastKnownConversationId === activeConversation()?.id ? lastKnownState : null;
 		}
 		// Read directly from the reactive state export
 		return activeProcessingState();
@@ -64,6 +69,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 	$effect(() => {
 		if (processingState && isMonitoring) {
 			lastKnownState = processingState;
+			lastKnownConversationId = activeConversation()?.id;
 		}
 	});
 
@@ -74,8 +80,8 @@ export function useProcessingState(): UseProcessingStateReturn {
 			const actualProcessed = processed - cache;
 			const actualTotal = total - cache;
 
-			if (actualProcessed > 0 && time_ms > 0) {
-				const tokensPerSecond = actualProcessed / (time_ms / 1000);
+			const tokensPerSecond = liveInferenceStore.getRate(activeConversation()?.id)?.promptPerSecond;
+			if (actualProcessed > 0 && time_ms > 0 && tokensPerSecond != null) {
 				lastKnownProcessingStats = {
 					tokensProcessed: actualProcessed,
 					totalTokens: actualTotal,
@@ -133,38 +139,37 @@ export function useProcessingState(): UseProcessingStateReturn {
 	}
 
 	function getComposerProcessingStats(): ComposerProcessingStats | null {
-		const stateToUse = processingState || lastKnownState;
-		if (!stateToUse) {
-			return null;
-		}
-
-		if (
-			typeof stateToUse.contextTotal !== 'number' ||
-			stateToUse.contextUsed < 0 ||
-			stateToUse.contextTotal <= 0
-		) {
-			return null;
-		}
-
-		const contextPercent = Math.round((stateToUse.contextUsed / stateToUse.contextTotal) * 100);
-		const activeRequest = liveInferenceStore.getRate(activeConversation()?.id);
-		const tokensPerSecond = activeRequest
-			? activeRequest.tokensPerSecond
-			: stateToUse.status === 'generating' &&
-				  stateToUse.tokensPerSecond &&
-				  stateToUse.tokensPerSecond > 0
-				? stateToUse.tokensPerSecond
+		const messages = activeMessages();
+		const request = liveInferenceStore.getRate(activeConversation()?.id);
+		const activeRequest =
+			request &&
+			(!request.messageId || messages.some((message) => message.id === request.messageId))
+				? request
 				: null;
-
+		const rates = projectComposerRates(messages, activeRequest);
+		const prompt = rates.prompt.tokensPerSecond;
+		const generation = rates.generation.tokensPerSecond;
+		const model =
+			modelsStore.selectedModelName ??
+			modelsStore.singleModelName ??
+			messages.findLast((message) => message.role === 'assistant' && message.model)?.model ??
+			null;
+		const context = projectMessageContext(messages, model, (name) =>
+			modelsStore.getModelContextSize(name)
+		);
+		if (
+			!context &&
+			prompt === null &&
+			generation === null &&
+			!activeRequest &&
+			!activeConversation()
+		)
+			return null;
 		return {
-			context: {
-				used: stateToUse.contextUsed,
-				total: stateToUse.contextTotal,
-				percent: contextPercent
-			},
-			speed: {
-				tokensPerSecond
-			}
+			context,
+			speed: { tokensPerSecond: generation },
+			prompt: rates.prompt,
+			generation: rates.generation
 		};
 	}
 
@@ -224,9 +229,9 @@ export function useProcessingState(): UseProcessingStateReturn {
 			}
 		}
 
-		if (stateToUse.tokensPerSecond && stateToUse.tokensPerSecond > 0) {
-			details.push(`${stateToUse.tokensPerSecond.toFixed(1)} ${STATS_UNITS.TOKENS_PER_SECOND}`);
-		}
+		const rate = getComposerProcessingStats()?.generation;
+		if (rate?.tokensPerSecond != null)
+			details.push(`Token Generation: ${rate.tokensPerSecond.toFixed(1)} t/s`);
 
 		if (stateToUse.speculative) {
 			details.push('Speculative decoding enabled');
@@ -274,9 +279,9 @@ export function useProcessingState(): UseProcessingStateReturn {
 			}
 		}
 
-		if (stateToUse.tokensPerSecond && stateToUse.tokensPerSecond > 0) {
-			details.push(`${stateToUse.tokensPerSecond.toFixed(1)} ${STATS_UNITS.TOKENS_PER_SECOND}`);
-		}
+		const rate = getComposerProcessingStats()?.generation;
+		if (rate?.tokensPerSecond != null)
+			details.push(`Token Generation: ${rate.tokensPerSecond.toFixed(1)} t/s`);
 
 		if (stateToUse.speculative) {
 			details.push('Speculative decoding enabled');
@@ -321,9 +326,8 @@ export function useProcessingState(): UseProcessingStateReturn {
 			const actualProcessed = processed - cache;
 			const actualTotal = total - cache;
 
-			if (actualProcessed > 0 && time_ms > 0) {
-				const tokensPerSecond = actualProcessed / (time_ms / 1000);
-
+			const tokensPerSecond = liveInferenceStore.getRate(activeConversation()?.id)?.promptPerSecond;
+			if (actualProcessed > 0 && time_ms > 0 && tokensPerSecond != null) {
 				return {
 					tokensProcessed: actualProcessed,
 					totalTokens: actualTotal,
@@ -334,7 +338,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 		}
 
 		// Return last known stats if promptProgress is no longer available
-		return lastKnownProcessingStats;
+		return lastKnownConversationId === activeConversation()?.id ? lastKnownProcessingStats : null;
 	}
 
 	/**
@@ -343,13 +347,14 @@ export function useProcessingState(): UseProcessingStateReturn {
 	function getLiveGenerationStats(): LiveGenerationStats | null {
 		if (!processingState || processingState.status !== 'generating') return null;
 
-		const { tokensDecoded, tokensPerSecond } = processingState;
+		const { tokensDecoded } = processingState;
+		const tokensPerSecond = liveInferenceStore.getRate(activeConversation()?.id)?.tokensPerSecond;
+		if (tokensPerSecond == null) return null;
 
 		if (tokensDecoded <= 0) return null;
 
 		// Calculate time from tokens and speed
-		const timeMs =
-			tokensPerSecond && tokensPerSecond > 0 ? (tokensDecoded / tokensPerSecond) * 1000 : 0;
+		const timeMs = 0; // No duration was reported by this context/status API.
 
 		return {
 			tokensGenerated: tokensDecoded,

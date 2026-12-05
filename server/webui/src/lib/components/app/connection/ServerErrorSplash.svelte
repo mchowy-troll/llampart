@@ -10,7 +10,9 @@
 	import { serverStore, serverLoading } from '$lib/stores/backend.svelte';
 	import { config, settingsStore } from '$lib/stores/settings.svelte';
 	import { validateConnectionSettings, normalizeServerBaseUrl } from '$lib/utils';
-	import { fade, fly, scale } from 'svelte/transition';
+	import { policyTransitions } from '$lib/motion/transitions';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	const { fade, fly, scale } = policyTransitions(getMotionPolicy());
 	import { KeyboardKey } from '$lib/enums';
 
 	interface Props {

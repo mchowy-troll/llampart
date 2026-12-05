@@ -19,6 +19,7 @@ import type { ResponsePreferenceKey } from '$lib/utils/response-preferences';
 import type { FontFamilySetting } from '$lib/constants/typography';
 
 export interface ChatStreamCheckpoint {
+	streamIdentity?: string;
 	providerContinuation?: import('./provider').ProviderContinuation;
 	content: string;
 	reasoningContent: string;

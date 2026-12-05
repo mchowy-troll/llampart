@@ -12,6 +12,7 @@
 	import { chatStore } from '$lib/stores/chat.svelte';
 	import { autoResizeTextarea, copyToClipboard, isIMEComposing } from '$lib/utils';
 	import { tick } from 'svelte';
+	import { compensateScrollAnchor } from '$lib/hooks/use-auto-scroll.svelte';
 	import { Check, X, Info } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -134,7 +135,7 @@
 
 		const delta = el.getBoundingClientRect().top - yBefore;
 		if (delta !== 0) {
-			scrollParent.scrollTop += delta;
+			compensateScrollAnchor(el, delta);
 		}
 
 		// Correct any drift after browser paint
@@ -142,7 +143,7 @@
 			const drift = el.getBoundingClientRect().top - yBefore;
 
 			if (Math.abs(drift) > 1) {
-				scrollParent.scrollTop += drift;
+				if (el.isConnected) compensateScrollAnchor(el, drift);
 			}
 		});
 	}
@@ -299,6 +300,7 @@
 								{#if currentConfig.showMessageStats && message.timings && (message.timings.provider || (message.timings.predicted_n && message.timings.predicted_ms))}
 									{@const agentic = message.timings.agentic}
 									<ChatMessageStatistics
+										timings={message.timings}
 										provider={message.timings.provider}
 										promptTokens={agentic ? agentic.llm.prompt_n : message.timings.prompt_n}
 										promptMs={agentic ? agentic.llm.prompt_ms : message.timings.prompt_ms}

@@ -11,6 +11,10 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme {
 		var(--background)
 	);
 	--llampart-control-selected-foreground: var(--foreground);
+	--llampart-scrollbar-background: var(--llampart-glass-white-480, rgb(255 255 255 / 0.48));
+	--llampart-scrollbar-border: var(--llampart-control-border);
+	--llampart-scrollbar-shadow: var(--llampart-frosted-surface-shadow);
+	--llampart-scrollbar-filter: var(--llampart-glass-filter-18-116, blur(18px) saturate(116%));
 	--llampart-selection-border: rgb(60 60 60 / 0.48);
 	--llampart-selection-border-hover: rgb(60 60 60 / 0.62);
 	--llampart-selection-background: rgb(255 255 255 / 0.12);
@@ -25,6 +29,13 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme {
 	--llampart-input-backdrop-filter: blur(0.5rem);
 	--llampart-frosted-surface-border: rgba(255, 255, 255, 0.19);
 	--llampart-frosted-surface-bg: var(--llampart-glass-white-140, rgba(255, 255, 255, 0.14));
+	/* Composer alone adds milk to the runtime-resolved glass, retaining its
+	   wallpaper tint and user material preferences. Message glass is unchanged. */
+	--llampart-frosted-composer-background: color-mix(
+		in srgb,
+		var(--llampart-glass-white-340, rgb(255 255 255 / 0.34)) 70%,
+		white
+	);
 	--llampart-frosted-surface-shadow:
 		0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.055), 0 4px 8px rgba(0, 0, 0, 0.05),
 		0 8px 16px rgba(0, 0, 0, 0.045), 0 16px 32px rgba(0, 0, 0, 0.04),

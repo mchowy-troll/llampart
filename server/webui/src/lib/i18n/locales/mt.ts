@@ -721,6 +721,8 @@ export const mt: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Skrin ta’ merħba b’żona fejn twaqqa’ l-fajls'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate:
 			'Kejl approssimattiv min-naħa tal-klijent ibbażat fuq l-għadd tat-tokens.',
 		regenerate: 'Erġa’ ġġenera',

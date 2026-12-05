@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { Arc } from 'layerchart/svg';
 	import type { ArcProps } from 'layerchart';
-	import { Tween, prefersReducedMotion } from 'svelte/motion';
+	import { Tween } from 'svelte/motion';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	const motionPolicy = getMotionPolicy();
 	let {
 		arcProps,
 		radius,
@@ -13,9 +15,11 @@
 		active: boolean;
 		exporting: boolean;
 	} = $props();
-	const expansion = new Tween(0, { duration: () => (prefersReducedMotion.current ? 0 : 140) });
+	const expansion = new Tween(0, { duration: () => (motionPolicy.allows('navigation') ? 140 : 0) });
 	$effect(() => {
-		expansion.target = active && !exporting ? 4 : 0;
+		void expansion.set(active && !exporting ? 4 : 0, {
+			duration: motionPolicy.allows('navigation') ? 140 : 0
+		});
 	});
 </script>
 

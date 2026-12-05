@@ -6,6 +6,7 @@
 	import { createAutoScrollController } from '$lib/hooks/use-auto-scroll.svelte';
 	import type { Snippet } from 'svelte';
 	import type { Component } from 'svelte';
+	import { onDestroy } from 'svelte';
 
 	interface Props {
 		open?: boolean;
@@ -33,6 +34,7 @@
 
 	let contentContainer: HTMLDivElement | undefined = $state();
 	const autoScroll = createAutoScrollController();
+	onDestroy(() => autoScroll.destroy());
 
 	$effect(() => {
 		autoScroll.setContainer(contentContainer);
@@ -88,7 +90,7 @@
 		<Collapsible.Content>
 			<div
 				bind:this={contentContainer}
-				class="overflow-y-auto border-t border-border/70 px-4 pb-4"
+				class="llampart-message-panel-scrollport overflow-y-auto overscroll-contain border-t border-border/70"
 				onscroll={handleScroll}
 				style="min-height: var(--min-message-height); max-height: var(--max-message-height);"
 			>
@@ -100,36 +102,16 @@
 
 <style>
 	:global(.llampart-agentic-panel) {
-		border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
-		border-radius: 1.5rem;
-		overflow: hidden;
+		border: var(--llampart-message-panel-border-width) solid var(--llampart-message-panel-border);
+		border-radius: var(--llampart-message-panel-radius);
+		overflow: clip;
 		box-shadow: none;
 	}
 
-	/* llampart-tools-reasoning-radius-all-themes-targeted */
-	:global(.llampart-agentic-panel) {
-		border-radius: 0.75rem !important;
-		overflow: hidden !important;
-	}
-
-	:global(.llampart-agentic-panel [data-slot='card']),
-	:global(.llampart-agentic-panel [data-slot='card-header']),
-	:global(.llampart-agentic-panel [data-slot='card-content']),
-	:global(.llampart-agentic-panel [data-slot='card-footer']) {
-		border-radius: inherit !important;
-	}
-
-	:global(.llampart-agentic-panel button),
-	:global(.llampart-agentic-panel [role='button']) {
-		border-radius: 0.75rem !important;
-	}
-
-	:global(.llampart-agentic-panel .h-6.w-6) {
-		border-radius: 0.75rem !important;
-	}
-
-	:global(.llampart-agentic-panel .overflow-y-auto) {
-		border-bottom-right-radius: 0.75rem !important;
-		border-bottom-left-radius: 0.75rem !important;
+	.llampart-message-panel-scrollport {
+		padding-inline: var(--llampart-message-panel-inset);
+		padding-bottom: var(--llampart-message-panel-inset);
+		border-end-start-radius: var(--llampart-message-panel-radius);
+		border-end-end-radius: var(--llampart-message-panel-radius);
 	}
 </style>

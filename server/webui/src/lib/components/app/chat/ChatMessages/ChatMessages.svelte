@@ -5,6 +5,8 @@
 	import { setFormPresentation } from '$lib/contexts/message-presentation.context';
 	import { hiddenFormResultIds } from '$lib/utils/form-result-presentation';
 	import { fadeInView } from '$lib/actions/fade-in-view.svelte';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	const motionPolicy = getMotionPolicy();
 	import ChatMessage from '$lib/components/app/chat/ChatMessages/ChatMessage.svelte';
 	import { setChatActionsContext } from '$lib/contexts';
 	import { MessageRole, MimeTypeText } from '$lib/enums';
@@ -258,6 +260,7 @@
 	{#each displayMessages as { message, toolMessages, isLastAssistantMessage, siblingInfo } (message.id)}
 		<div
 			use:fadeInView={{
+				policy: motionPolicy,
 				disabled: historicalIds.has(message.id) || !activeTheme.motion.messageEntry
 			}}
 		>

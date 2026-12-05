@@ -26,6 +26,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import SheetOverlay from './sheet-overlay.svelte';
+	import { bindPortalMotion } from '$lib/motion/portal.svelte';
 	import { cn, type WithoutChildrenOrChild } from '$lib/components/ui/utils.js';
 	import { PANEL_CLASSES } from '$lib/constants';
 
@@ -41,6 +42,7 @@
 		side?: Side;
 		children: Snippet;
 	} = $props();
+	bindPortalMotion(() => ref, 'dialog');
 </script>
 
 <SheetPrimitive.Portal {...portalProps}>

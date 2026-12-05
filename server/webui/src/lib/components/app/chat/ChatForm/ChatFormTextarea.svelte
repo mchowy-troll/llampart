@@ -23,11 +23,14 @@
 		value = $bindable('')
 	}: Props = $props();
 
-	let textareaElement: HTMLTextAreaElement | undefined;
+	let textareaElement = $state<HTMLTextAreaElement>();
+	$effect(() => {
+		void value;
+		if (textareaElement) autoResizeTextarea(textareaElement);
+	});
 
 	onMount(() => {
 		if (textareaElement) {
-			autoResizeTextarea(textareaElement);
 			textareaElement.focus();
 		}
 	});
@@ -40,12 +43,6 @@
 	export function focus() {
 		textareaElement?.focus();
 	}
-
-	export function resetHeight() {
-		if (textareaElement) {
-			textareaElement.style.height = '1rem';
-		}
-	}
 </script>
 
 <div class="flex-1 {className}">
@@ -57,8 +54,7 @@
 		style="max-height: var(--max-message-height);"
 		{disabled}
 		onkeydown={onKeydown}
-		oninput={(event) => {
-			autoResizeTextarea(event.currentTarget);
+		oninput={() => {
 			onInput?.();
 		}}
 		onpaste={onPaste}

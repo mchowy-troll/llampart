@@ -4,6 +4,7 @@
 	import { copyToClipboard } from '$lib/utils';
 	import type { Component, Snippet } from 'svelte';
 	import { mergeProps } from 'bits-ui';
+	import { cn } from '$lib/components/ui/utils';
 
 	interface Props {
 		class?: string;
@@ -26,7 +27,7 @@
 			{#snippet child({ props })}
 				<BadgeInfo
 					{...mergeProps(props, { onclick: handleClick })}
-					class={className}
+					class={cn('tabular-nums', className)}
 					aria-label={tooltipLabel ? `${tooltipLabel}: ${value}` : undefined}
 				>
 					{#snippet icon()}
@@ -46,7 +47,7 @@
 		</Tooltip.Content>
 	</Tooltip.Root>
 {:else}
-	<BadgeInfo class={className} onclick={handleClick}>
+	<BadgeInfo class={cn('tabular-nums', className)} onclick={handleClick}>
 		{#snippet icon()}
 			<Icon class="h-3 w-3" />
 		{/snippet}

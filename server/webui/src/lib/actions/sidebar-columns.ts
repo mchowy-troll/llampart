@@ -1,8 +1,10 @@
 import { tick } from 'svelte';
+import type { MotionPolicy } from '$lib/motion/types';
 
 interface SidebarColumnsOptions {
 	compact: boolean;
 	open: boolean;
+	policy?: MotionPolicy;
 }
 
 /** Column-only geometry animation. The contents use their final tokenized width
@@ -12,7 +14,9 @@ export function sidebarColumns(node: HTMLElement, initialOptions: SidebarColumns
 	let options = initialOptions;
 	const frame = node.querySelector<HTMLElement>('.llampart-sidebar-conversations-frame')!;
 	const view = node.ownerDocument.defaultView!;
-	const reducedMotion = view.matchMedia('(prefers-reduced-motion: reduce)');
+	const reducedMotion = options.policy
+		? undefined
+		: view.matchMedia('(prefers-reduced-motion: reduce)');
 	let previous = new Map<string, DOMRect>();
 	let previousFrameWidth = frame.getBoundingClientRect().width;
 	let animations: Animation[] = [];
@@ -61,7 +65,11 @@ export function sidebarColumns(node: HTMLElement, initialOptions: SidebarColumns
 		pending = true;
 		await tick();
 		if (currentRevision !== revision) return;
-		if (!options.open || reducedMotion.matches) {
+		if (
+			!options.open ||
+			reducedMotion?.matches ||
+			(options.policy && !options.policy.allows('navigation'))
+		) {
 			pending = false;
 			capture();
 			return;
@@ -111,12 +119,18 @@ export function sidebarColumns(node: HTMLElement, initialOptions: SidebarColumns
 	mutation.observe(node, { childList: true, subtree: true });
 	node.addEventListener('scroll', scheduleCapture, true);
 	function motionChanged() {
-		if (reducedMotion.matches) {
+		if (reducedMotion?.matches) {
 			cancel();
 			scheduleCapture();
 		}
 	}
-	reducedMotion.addEventListener('change', motionChanged);
+	reducedMotion?.addEventListener('change', motionChanged);
+	const unsubscribe = options.policy?.subscribe(() => {
+		if (!options.policy?.allows('navigation')) {
+			cancel();
+			scheduleCapture();
+		}
+	});
 	scheduleCapture();
 
 	return {
@@ -137,7 +151,8 @@ export function sidebarColumns(node: HTMLElement, initialOptions: SidebarColumns
 			resize.disconnect();
 			mutation.disconnect();
 			node.removeEventListener('scroll', scheduleCapture, true);
-			reducedMotion.removeEventListener('change', motionChanged);
+			reducedMotion?.removeEventListener('change', motionChanged);
+			unsubscribe?.();
 		}
 	};
 }

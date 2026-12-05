@@ -106,6 +106,7 @@ export function mapVllmRequest(
 }
 
 const metricFields = {
+	prompt_tokens_per_second: ['promptTokensPerSecond', 'tokens/s'],
 	time_to_first_token_ms: ['timeToFirstToken', 'ms'],
 	generation_time_ms: ['generationTime', 'ms'],
 	queue_time_ms: ['queueTime', 'ms'],

@@ -70,6 +70,18 @@ afterEach(() => {
 });
 
 describe('real ChatService llama-server terminal semantics (AUD-004)', () => {
+	it.each(['{"unfinished":', 'null', '[]', '1'])(
+		'never completes native tool arguments %s as executable calls',
+		async (argumentsText) => {
+			const raw = `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'native-call', type: 'function', function: { name: 'must-not-execute', arguments: argumentsText } }] }, finish_reason: 'tool_calls' }] })}\n\n${done}`;
+			vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(raw)));
+			const complete = vi.fn();
+			await expect(send({ onComplete: complete })).rejects.toMatchObject({
+				name: 'StreamProtocolError'
+			});
+			expect(complete).not.toHaveBeenCalled();
+		}
+	);
 	it.each([
 		['error then DONE', errorRecord + done, [], 'LlamaServerBackendError'],
 		[
@@ -166,7 +178,13 @@ describe('real ChatService llama-server terminal semantics (AUD-004)', () => {
 		expect(onComplete.mock.calls[0].slice(0, 3)).toEqual([
 			'zażółć🙂',
 			'plan',
-			{ prompt_n: 20, predicted_n: 4 }
+			expect.objectContaining({
+				prompt_n: 20,
+				predicted_n: 4,
+				provider: expect.objectContaining({
+					usage: expect.objectContaining({ promptTokens: 20, completionTokens: 4, totalTokens: 24 })
+				})
+			})
 		]);
 		expect(JSON.parse(onComplete.mock.calls[0][3])).toEqual([
 			{ id: 'call-1', type: 'function', function: { name: 'look', arguments: '{"q":1}' } }

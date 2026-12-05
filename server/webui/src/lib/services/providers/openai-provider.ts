@@ -23,6 +23,38 @@ const modelsSchema = z
 	})
 	.passthrough();
 
+/** Optional backend extension, not a reconstruction from standard OpenAI usage. */
+function reportedMetrics(data: unknown, usage?: ProviderUsage): ProviderUsage | undefined {
+	if (!data || typeof data !== 'object') return usage;
+	const outer = data as Record<string, unknown>;
+	const root =
+		outer.response && typeof outer.response === 'object'
+			? (outer.response as Record<string, unknown>)
+			: outer;
+	const rawUsage =
+		root.usage && typeof root.usage === 'object'
+			? (root.usage as Record<string, unknown>)
+			: undefined;
+	const candidates = Array.isArray(root.metrics)
+		? root.metrics
+		: Array.isArray(rawUsage?.metrics)
+			? rawUsage.metrics
+			: [];
+	const metrics = candidates.filter(
+		(metric): metric is NonNullable<ProviderUsage['metrics']>[number] =>
+			metric &&
+			typeof metric === 'object' &&
+			['promptTokensPerSecond', 'tokensPerSecond'].includes(metric.name) &&
+			metric.unit === 'tokens/s' &&
+			metric.source === 'backend' &&
+			metric.available === true &&
+			typeof metric.value === 'number' &&
+			Number.isFinite(metric.value) &&
+			metric.value >= 0
+	);
+	return metrics.length ? { ...usage, metrics: [...(usage?.metrics ?? []), ...metrics] } : usage;
+}
+
 export function createOpenAiProvider(
 	id: 'openai-compatible' | 'vllm',
 	capabilities: ProviderCapabilities,
@@ -35,9 +67,22 @@ export function createOpenAiProvider(
 	}
 ): ApiProviderAdapter {
 	const parseStream = (data: string): ProviderChatCompletionStreamEvent => {
-		const parsed = parseChatStream(data);
-		if (extension && data !== '[DONE]')
-			parsed.usage = extension.mapUsage(JSON.parse(data), parsed.usage);
+		const raw = data === '[DONE]' ? undefined : JSON.parse(data);
+		const rateUsage = reportedMetrics(raw, extension?.mapUsage(raw));
+		const hasBackendRate =
+			rateUsage?.metrics?.some(
+				(metric) =>
+					(metric.name === 'promptTokensPerSecond' || metric.name === 'tokensPerSecond') &&
+					metric.source === 'backend' &&
+					metric.unit === 'tokens/s' &&
+					metric.available === true &&
+					typeof metric.value === 'number' &&
+					Number.isFinite(metric.value) &&
+					metric.value >= 0
+			) ?? false;
+		const parsed = parseChatStream(data, hasBackendRate);
+		if (extension && raw) parsed.usage = extension.mapUsage(raw, parsed.usage);
+		if (raw) parsed.usage = reportedMetrics(raw, parsed.usage);
 		return parsed;
 	};
 	const parseResponse = (
@@ -47,6 +92,7 @@ export function createOpenAiProvider(
 		const parsed =
 			protocol === 'responses' ? parseResponsesResponse(data) : parseChatResponse(data);
 		if (extension) parsed.usage = extension.mapUsage(data, parsed.usage);
+		parsed.usage = reportedMetrics(data, parsed.usage);
 		return parsed;
 	};
 	const listModels: ApiProviderAdapter['listModels'] = async (input, fetchImpl) => {
@@ -111,6 +157,8 @@ export function createOpenAiProvider(
 			return (data, eventType) => {
 				const event = parser(data, eventType);
 				if (event && extension) event.usage = extension.mapUsage(JSON.parse(data), event.usage);
+				if (event && data !== '[DONE]')
+					event.usage = reportedMetrics(JSON.parse(data), event.usage);
 				return event;
 			};
 		},

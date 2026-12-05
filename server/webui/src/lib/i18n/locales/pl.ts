@@ -718,6 +718,8 @@ export const pl: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Ekran powitalny z obszarem upuszczania plików'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Przybliżony pomiar klienta na podstawie licznika tokenów.',
 		regenerate: 'Wygeneruj ponownie',
 		forkConversation: 'Rozwidl rozmowę',

@@ -15,7 +15,12 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { t } from '$lib/i18n';
 import { DatabaseService } from '$lib/services/database.service';
 import { ChatService } from '$lib/services/chat.service';
-import { backendGenerationRate, mergeGenerationTimings } from '$lib/stores/live-inference.svelte';
+import {
+	backendGenerationRate,
+	mergeGenerationTimings,
+	liveInferenceStore
+} from '$lib/stores/live-inference.svelte';
+import { preserveInitialPromptTimings } from '$lib/utils/provider-statistics';
 import { hasFormProposal, readFormDeclaration, formVisibleText } from '$lib/forms/form-protocol';
 import { compileFormDeclaration } from '$lib/forms/form-compiler';
 import { formDefaults, validateInteractiveForm } from '$lib/services/interactive-forms';
@@ -127,20 +132,11 @@ export interface GenerationModel {
 	readonly apiOptions: Readonly<Record<string, unknown>>;
 }
 
-export function resolveHistoricalContextTotal(
-	message: Pick<DatabaseMessage, 'model' | 'timings'>,
-	getModelContextSize: (model: string) => number | null
-): number | null {
-	const storedContextTotal = message.timings?.context_total;
-	if (typeof storedContextTotal === 'number' && storedContextTotal > 0) {
-		return storedContextTotal;
-	}
-
-	if (!message.model) return null;
-	const modelContextTotal = getModelContextSize(message.model);
-
-	return typeof modelContextTotal === 'number' && modelContextTotal > 0 ? modelContextTotal : null;
-}
+import {
+	projectMessageContext,
+	resolveHistoricalContextTotal
+} from '$lib/utils/context-statistics';
+export { resolveHistoricalContextTotal } from '$lib/utils/context-statistics';
 
 class ChatStore {
 	activeProcessingState = $state<ApiProcessingState | null>(null);
@@ -1555,13 +1551,26 @@ class ChatStore {
 			getApiProvider(providerRequestContext.providerId).capabilities.supportsPreEncode &&
 			Boolean(config().preEncodeConversation);
 		const excludeReasoningFromPreEncode = Boolean(config().excludeReasoningFromContext);
-		const resolvedContextTotal = this.getContextTotal(frozenModel);
+		const resolvedContextTotal =
+			resolveHistoricalContextTotal(
+				{ model: frozenModel ?? undefined, modelInfo: verifiedModelInfo ?? undefined },
+				() => this.getContextTotal(frozenModel)
+			) ??
+			projectMessageContext(allMessages, frozenModel)?.total ??
+			null;
 		const withContextTotal = (
 			timings: ChatMessageTimings | undefined
 		): ChatMessageTimings | undefined => {
 			if (!timings || resolvedContextTotal === null) return timings;
 
-			return { ...timings, context_total: resolvedContextTotal };
+			return {
+				...timings,
+				context_total:
+					resolveHistoricalContextTotal(
+						{ model: frozenModel ?? undefined, timings },
+						() => resolvedContextTotal
+					) ?? undefined
+			};
 		};
 
 		// Mutable state for the current message being streamed
@@ -1600,6 +1609,10 @@ class ChatStore {
 		let streamedReasoningContent = '';
 		let streamedToolCalls = '';
 		let lastGenerationTimings: ChatMessageTimings | undefined;
+		let firstTurnTimings: ChatMessageTimings | undefined;
+		let acceptedCheckpoint: { messageId: string; snapshot: ChatStreamCheckpoint } | undefined;
+		const withFirstPrompt = (timings?: ChatMessageTimings) =>
+			preserveInitialPromptTimings(firstTurnTimings, timings);
 		let formDecisionCompleted = false;
 		let formDecisionRefused = false;
 		let resolvedModel: string | null = null;
@@ -1755,6 +1768,12 @@ class ChatStore {
 			});
 		};
 
+		const liveRequest = liveInferenceStore.beginRequest(
+			convId,
+			abortController.signal,
+			acceptsCallbacks,
+			() => currentAssistantMessageId
+		);
 		try {
 			if (verifiedModelInfo) {
 				await DatabaseService.updateMessage(
@@ -1826,10 +1845,15 @@ class ChatStore {
 					updateActiveMessage(currentAssistantMessageId, { toolCalls: streamedToolCalls });
 				},
 				onStreamCheckpoint: async (checkpoint: ChatStreamCheckpoint) => {
-					if (!acceptsCallbacks()) return;
+					// Capture accepted transport provenance even when Stop has just
+					// invalidated callbacks. The operation's awaited partial drain may
+					// still commit this exact prefix+cursor, never a later owner.
+					acceptedCheckpoint = { messageId: currentAssistantMessageId, snapshot: checkpoint };
+					if (!acceptsCallbacks()) throw new DOMException('Stale checkpoint owner', 'AbortError');
 					const messageId = currentAssistantMessageId;
 					await modelWrites;
-					if (!acceptsCallbacks() || messageId !== currentAssistantMessageId) return;
+					if (!acceptsCallbacks() || messageId !== currentAssistantMessageId)
+						throw new DOMException('Stale checkpoint owner', 'AbortError');
 					streamedContent = checkpoint.content;
 					recognizeForm();
 					streamedReasoningContent = checkpoint.reasoningContent;
@@ -1838,6 +1862,14 @@ class ChatStore {
 						checkpoint.toolCalls.length > 0 ? JSON.stringify(checkpoint.toolCalls) : '';
 					streamedToolCalls = toolCalls;
 					const update: Partial<DatabaseMessage> = {
+						...(checkpoint.streamIdentity
+							? {
+									streamCheckpoint: {
+										streamIdentity: checkpoint.streamIdentity,
+										bytesReceived: checkpoint.bytesReceived
+									}
+								}
+							: {}),
 						providerContinuation: checkpoint.providerContinuation,
 						content: checkpoint.content,
 						reasoningContent: checkpoint.reasoningContent || undefined,
@@ -1849,7 +1881,7 @@ class ChatStore {
 
 					const isCurrent = () => acceptsCallbacks() && messageId === currentAssistantMessageId;
 					await DatabaseService.updateMessage(messageId, update, isCurrent);
-					if (!isCurrent()) return;
+					if (!isCurrent()) throw new DOMException('Stale checkpoint owner', 'AbortError');
 					updateActiveMessage(messageId, update);
 					this.setChatStreaming(convId, checkpoint.content, messageId);
 				},
@@ -1857,13 +1889,20 @@ class ChatStore {
 				onCompletionId: (id: string) => recordCompletionId(id),
 				onTurnComplete: (intermediateTimings: ChatMessageTimings) => {
 					if (!acceptsCallbacks()) return;
-					const persistedTimings = withContextTotal(intermediateTimings);
+					const persistedTimings = withContextTotal(withFirstPrompt(intermediateTimings));
 					// Update the first assistant message with cumulative agentic timings
 					updateActiveMessage(assistantMessage.id, { timings: persistedTimings });
 				},
 				onTimings: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => {
 					if (!acceptsCallbacks()) return;
 					lastGenerationTimings = mergeGenerationTimings(lastGenerationTimings, timings);
+					if (currentAssistantMessageId === assistantMessage.id)
+						firstTurnTimings = lastGenerationTimings;
+					liveRequest.onTimings(timings);
+					if (lastGenerationTimings)
+						updateActiveMessage(currentAssistantMessageId, {
+							timings: withContextTotal(lastGenerationTimings)
+						});
 					const tokensPerSecond = backendGenerationRate(timings);
 					this.updateProcessingStateFromTimings(
 						{
@@ -1893,7 +1932,10 @@ class ChatStore {
 						identity.assistantMessageId !== currentAssistantMessageId
 					)
 						return;
-					const persistedTimings = withContextTotal(timings);
+					const completedTimings = mergeGenerationTimings(lastGenerationTimings, timings);
+					if (identity.assistantMessageId === assistantMessage.id)
+						firstTurnTimings = mergeGenerationTimings(firstTurnTimings, completedTimings);
+					const persistedTimings = withContextTotal(completedTimings);
 					const updateData: Partial<DatabaseMessage> & Pick<DatabaseMessage, 'content'> = {
 						providerContinuation,
 						content,
@@ -1978,6 +2020,8 @@ class ChatStore {
 					streamedContent = '';
 					streamedReasoningContent = '';
 					streamedToolCalls = '';
+					lastGenerationTimings = undefined;
+					acceptedCheckpoint = undefined;
 					const branchSelection = conversationsStore.captureBranchSelection(convId, branchTailId);
 					const selection = {
 						...branchSelection,
@@ -2050,7 +2094,7 @@ class ChatStore {
 						}
 					}
 					updateActiveMessage(terminal.id, { agentic: terminal.agentic });
-					const persistedTimings = withContextTotal(timings);
+					const persistedTimings = withContextTotal(withFirstPrompt(timings));
 					if (persistedTimings) {
 						updateActiveMessage(assistantMessage.id, { timings: persistedTimings });
 						await DatabaseService.updateMessage(
@@ -2267,17 +2311,41 @@ class ChatStore {
 			if (!completionSucceeded && ownsOperation() && !abortController.signal.aborted)
 				throw new Error(t('server.connectionErrorTryAgain'));
 		} finally {
+			liveRequest.dispose();
 			completionStarted = true;
 			clearFormPreparation();
 			abortController.signal.removeEventListener('abort', clearFormPreparation);
 			// Abort/Stop can clear loading before queued metadata writes settle.
 			await Promise.all([modelWrites.catch(() => undefined), completionWrite]);
 			if (!completionSucceeded && ownsPersistence()) {
+				const checkpoint =
+					acceptedCheckpoint?.messageId === currentAssistantMessageId
+						? acceptedCheckpoint.snapshot
+						: undefined;
 				const partial: Partial<DatabaseMessage> = {
+					...(lastGenerationTimings ? { timings: withContextTotal(lastGenerationTimings) } : {}),
 					...(streamedContent ? { content: streamedContent } : {}),
 					...(streamedReasoningContent ? { reasoningContent: streamedReasoningContent } : {}),
 					...(streamedToolCalls ? { toolCalls: streamedToolCalls } : {})
 				};
+				if (checkpoint)
+					Object.assign(partial, {
+						providerContinuation: checkpoint.providerContinuation,
+						timings: withContextTotal(
+							mergeGenerationTimings(lastGenerationTimings, checkpoint.timings)
+						),
+						content: checkpoint.content,
+						reasoningContent: checkpoint.reasoningContent || undefined,
+						toolCalls: checkpoint.toolCalls.length ? JSON.stringify(checkpoint.toolCalls) : '',
+						...(checkpoint.streamIdentity
+							? {
+									streamCheckpoint: {
+										streamIdentity: checkpoint.streamIdentity,
+										bytesReceived: checkpoint.bytesReceived
+									}
+								}
+							: {})
+					});
 				if (Object.keys(partial).length) {
 					try {
 						await DatabaseService.updateMessage(
@@ -2450,8 +2518,9 @@ class ChatStore {
 
 	private async resumeStreamForChatImpl(convId: string): Promise<void> {
 		if (this.resumingStreams.has(convId) || this.isChatLoadingInternal(convId)) return;
-		const state = ChatService.getResumableState(convId);
-		if (!state) return;
+		const savedState = ChatService.getResumableState(convId);
+		if (!savedState) return;
+		let state = savedState;
 		const formMessages = conversationsStore.activeMessages;
 		const formSelection = conversationsStore.selectionRevision;
 		const formNode = conversationsStore.activeConversation?.currNode;
@@ -2485,6 +2554,13 @@ class ChatStore {
 				ChatService.discardResumableStream(convId);
 				return;
 			}
+			const durable = assistantMessage.streamCheckpoint;
+			if (
+				durable?.streamIdentity === state.streamIdentity &&
+				Number.isSafeInteger(durable.bytesReceived) &&
+				durable.bytesReceived >= 0
+			)
+				state = { ...state, bytesReceived: durable.bytesReceived };
 
 			let toolCalls: import('$lib/types/api').ApiChatCompletionToolCall[];
 			try {
@@ -2528,11 +2604,22 @@ class ChatStore {
 			let formCompleted = false;
 			let formRefused = toolCalls.length > 0;
 			let resumeTimings = assistantMessage.timings;
+			let acceptedCheckpoint: ChatStreamCheckpoint | undefined;
 			queuedGenerationReady(convId);
-			const resolvedContextTotal = this.getContextTotal(state.model);
+			const resumeModel = state.model;
+			const resolvedContextTotal = resolveHistoricalContextTotal(assistantMessage, () =>
+				this.getContextTotal(resumeModel)
+			);
 			const withContextTotal = (timings?: ChatMessageTimings): ChatMessageTimings | undefined =>
 				timings && resolvedContextTotal !== null
-					? { ...timings, context_total: resolvedContextTotal }
+					? {
+							...timings,
+							context_total:
+								resolveHistoricalContextTotal(
+									{ ...assistantMessage, timings },
+									() => resolvedContextTotal
+								) ?? undefined
+						}
 					: timings;
 			const cleanup = () => {
 				if (finished) return;
@@ -2569,6 +2656,12 @@ class ChatStore {
 				);
 			};
 
+			const liveRequest = liveInferenceStore.beginRequest(
+				convId,
+				abortController.signal,
+				acceptsCallbacks,
+				() => assistantMessage.id
+			);
 			try {
 				const resumed = await ChatService.resumeStream(
 					state,
@@ -2623,6 +2716,7 @@ class ChatStore {
 						onTimings: (timings, promptProgress) => {
 							if (!acceptsCallbacks()) return;
 							resumeTimings = mergeGenerationTimings(resumeTimings, timings);
+							liveRequest.onTimings(timings);
 							const tokensPerSecond = backendGenerationRate(timings);
 							this.updateProcessingStateFromTimings(
 								{
@@ -2638,8 +2732,18 @@ class ChatStore {
 							);
 						},
 						onStreamCheckpoint: async (checkpoint) => {
-							if (!acceptsCallbacks()) return;
+							acceptedCheckpoint = checkpoint;
+							if (!acceptsCallbacks())
+								throw new DOMException('Stale checkpoint owner', 'AbortError');
 							const update: Partial<DatabaseMessage> = {
+								...(checkpoint.streamIdentity
+									? {
+											streamCheckpoint: {
+												streamIdentity: checkpoint.streamIdentity,
+												bytesReceived: checkpoint.bytesReceived
+											}
+										}
+									: {}),
 								content: checkpoint.content,
 								reasoningContent: checkpoint.reasoningContent || undefined,
 								toolCalls:
@@ -2651,7 +2755,8 @@ class ChatStore {
 							update.providerContinuation = checkpoint.providerContinuation;
 							if (timings) update.timings = timings;
 							await DatabaseService.updateMessage(assistantMessage.id, update, acceptsCallbacks);
-							if (!acceptsCallbacks()) return;
+							if (!acceptsCallbacks())
+								throw new DOMException('Stale checkpoint owner', 'AbortError');
 							Object.assign(assistantMessage, update);
 							publishUpdate(update);
 							this.setChatStreaming(convId, checkpoint.content, assistantMessage.id);
@@ -2705,12 +2810,35 @@ class ChatStore {
 			} catch (error) {
 				reportError(error);
 			} finally {
+				liveRequest.dispose();
 				try {
 					if (ownsPersistence() && (!completionStarted || resumeError)) {
 						const partial = {
 							content: assistantMessage.content,
 							reasoningContent: assistantMessage.reasoningContent,
-							toolCalls: assistantMessage.toolCalls
+							toolCalls: assistantMessage.toolCalls,
+							timings: withContextTotal(resumeTimings),
+							...(acceptedCheckpoint
+								? {
+										content: acceptedCheckpoint.content,
+										reasoningContent: acceptedCheckpoint.reasoningContent || undefined,
+										toolCalls: acceptedCheckpoint.toolCalls.length
+											? JSON.stringify(acceptedCheckpoint.toolCalls)
+											: '',
+										providerContinuation: acceptedCheckpoint.providerContinuation,
+										timings: withContextTotal(
+											mergeGenerationTimings(resumeTimings, acceptedCheckpoint.timings)
+										),
+										...(acceptedCheckpoint.streamIdentity
+											? {
+													streamCheckpoint: {
+														streamIdentity: acceptedCheckpoint.streamIdentity,
+														bytesReceived: acceptedCheckpoint.bytesReceived
+													}
+												}
+											: {})
+									}
+								: {})
 						};
 						await DatabaseService.updateMessage(assistantMessage.id, partial, ownsPersistence, {
 							preserveInteractiveForm: true
@@ -2756,23 +2884,7 @@ class ChatStore {
 						? { reasoningContent: streamingMessage.reasoningContent }
 						: {})
 				};
-				const lastKnownState = this.getProcessingState(conversationId);
-				if (lastKnownState) {
-					updateData.timings = {
-						prompt_n: lastKnownState.promptTokens || 0,
-						prompt_ms: lastKnownState.promptMs,
-						predicted_n: lastKnownState.tokensDecoded || 0,
-						cache_n: lastKnownState.cacheTokens || 0,
-						predicted_ms:
-							lastKnownState.tokensPerSecond && lastKnownState.tokensDecoded
-								? (lastKnownState.tokensDecoded / lastKnownState.tokensPerSecond) * 1000
-								: undefined,
-						context_total:
-							typeof lastKnownState.contextTotal === 'number' && lastKnownState.contextTotal > 0
-								? lastKnownState.contextTotal
-								: undefined
-					};
-				}
+				if (streamingMessage.timings) updateData.timings = streamingMessage.timings;
 				await DatabaseService.updateMessage(streamingMessage.id, updateData, isCurrent, {
 					preserveInteractiveForm: true
 				});
@@ -3439,7 +3551,7 @@ class ChatStore {
 						? timingData.predicted_per_second
 						: previous?.tokensPerSecond
 			},
-			contextTotal
+			contextTotal ?? previous?.contextTotal ?? null
 		);
 
 		if (processingState === null) {

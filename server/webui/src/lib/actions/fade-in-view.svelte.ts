@@ -6,13 +6,22 @@
  * when the action attaches (e.g. a markdown block promoted from unstable
  * during streaming), the fade is skipped entirely to avoid a flash.
  */
+import { contentEntrance } from '$lib/motion/content-entrance';
+import type { MotionPolicy } from '$lib/motion/types';
+
 export function fadeInView(
 	node: HTMLElement,
-	options: { duration?: number; y?: number; skipIfVisible?: boolean; disabled?: boolean } = {}
+	options: {
+		duration?: number;
+		y?: number;
+		skipIfVisible?: boolean;
+		disabled?: boolean;
+		policy?: MotionPolicy;
+	} = {}
 ) {
-	const { duration = 300, y = 0, skipIfVisible = false, disabled = false } = options;
+	const { skipIfVisible = false, disabled = false } = options;
 
-	if (disabled) {
+	if (disabled || !options.policy?.allows('messageEntry')) {
 		return;
 	}
 
@@ -29,30 +38,37 @@ export function fadeInView(
 		}
 	}
 
-	node.style.opacity = '0';
-	node.style.transform = `translateY(${y}px)`;
-	node.style.transition = `opacity ${duration}ms ease-out, transform ${duration}ms ease-out`;
-
-	$effect(() => {
-		const observer = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) {
-					if (entry.isIntersecting) {
-						requestAnimationFrame(() => {
-							node.style.opacity = '1';
-							node.style.transform = 'translateY(0)';
-						});
-						observer.disconnect();
-					}
-				}
-			},
-			{ threshold: 0.05 }
-		);
-
-		observer.observe(node);
-
-		return () => {
-			observer.disconnect();
-		};
+	const entrance = contentEntrance(node, {
+		policy: options.policy,
+		identity: 'message',
+		ready: false,
+		kind: 'message',
+		profile: 'messageEntry'
 	});
+	const observer = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				if (entry.isIntersecting) {
+					entrance.update({
+						policy: options.policy!,
+						identity: 'message',
+						ready: true,
+						kind: 'message',
+						profile: 'messageEntry'
+					});
+					observer.disconnect();
+				}
+			}
+		},
+		{ threshold: 0.05 }
+	);
+
+	observer.observe(node);
+
+	return {
+		destroy() {
+			observer.disconnect();
+			entrance.destroy();
+		}
+	};
 }

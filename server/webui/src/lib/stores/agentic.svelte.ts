@@ -21,6 +21,7 @@
  */
 
 import { ChatService } from '$lib/services/chat.service';
+import { mergeGenerationTimings } from '$lib/utils/provider-statistics';
 import { t } from '$lib/i18n';
 import { getApiProviderCapabilities } from '$lib/services/providers';
 import { config } from '$lib/stores/settings.svelte';
@@ -611,18 +612,21 @@ class AgenticStore {
 								if (!acceptsCallbacks()) return;
 								onTimings?.(timings, progress);
 								if (timings) {
-									capturedTimings = timings;
-									turnTimings = timings;
+									capturedTimings = mergeGenerationTimings(capturedTimings, timings);
+									turnTimings = mergeGenerationTimings(turnTimings, timings);
 								}
 							},
 							onStreamCheckpoint: async (checkpoint) => {
-								if (!acceptsCallbacks()) return;
 								turnContinuation = checkpoint.providerContinuation;
 								await onStreamCheckpoint?.(checkpoint);
+								if (!acceptsCallbacks())
+									throw new DOMException('Stale checkpoint owner', 'AbortError');
 							},
 							onComplete: (_content, _reasoning, _timings, _tools, continuation) => {
 								if (!acceptsCallbacks() || turnCompleted) return;
 								turnCompleted = true;
+								turnTimings = mergeGenerationTimings(turnTimings, _timings);
+								capturedTimings = mergeGenerationTimings(capturedTimings, _timings);
 								turnContinuation = continuation;
 							},
 							onError: (error: Error) => {

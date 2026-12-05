@@ -14,6 +14,7 @@
 	import { parseFilesToMessageExtras } from '$lib/utils/browser-only';
 	import type { DatabaseMessageExtraMcpPrompt } from '$lib/types';
 	import { setMessagePresentation } from '$lib/contexts/message-presentation.context';
+	import { untrack } from 'svelte';
 
 	interface Props {
 		class?: string;
@@ -35,6 +36,17 @@
 
 	const chatActions = getChatActionsContext();
 	setMessagePresentation({
+		motionLedgers: new Map(),
+		contentEntrances: new Set(),
+		initialSources: untrack(
+			() =>
+				new Map(
+					[message, ...toolMessages].map((item) => [
+						item.id,
+						{ content: item.content, reasoningContent: item.reasoningContent }
+					])
+				)
+		),
 		get historical() {
 			return historical;
 		}

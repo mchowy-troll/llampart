@@ -177,7 +177,7 @@ describe('realistic vLLM SSE fixture through ChatService', () => {
 				).not.toBe(true);
 		}
 	);
-	it('updates existing timings before completion, then uses final backend metrics', async () => {
+	it('updates usage without estimating a browser speed, then uses final backend metrics', async () => {
 		settingsStore.updateMultipleConfig({
 			apiProvider: 'vllm',
 			serverBaseUrl: 'http://localhost:8000',
@@ -225,9 +225,11 @@ describe('realistic vLLM SSE fixture through ChatService', () => {
 		const live: ChatMessageTimings = timings.mock.calls.at(-1)![0];
 		expect(getProviderStatistics(live.provider!, 'generation')).toMatchObject({
 			tokens: 31,
-			tokensPerSecond: 15,
-			approximate: true
+			tokensPerSecond: undefined
 		});
+		expect(
+			live.provider?.metrics?.some((metric) => metric.name === 'liveTokensPerSecond')
+		).not.toBe(true);
 		await emit(31, 12100, { tokens_per_second: 17.5, generation_time_ms: 1800 });
 		controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n'));
 		controller.close();

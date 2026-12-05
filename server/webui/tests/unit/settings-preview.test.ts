@@ -16,6 +16,7 @@ import {
 	importApplicationSettings
 } from '$lib/utils/settings-import-export';
 import { parseSettingsStorage } from '$lib/utils/settings-schema';
+import { t } from '$lib/i18n';
 import { FONT_CATALOG, RETIRED_FONT_IDS, type FontFamilyId } from '$lib/constants/typography';
 import {
 	CUSTOM_FROSTED_GLASS_WALLPAPER_LOCALSTORAGE_KEY,
@@ -72,6 +73,40 @@ function importFontPatch(settings: Record<string, unknown>) {
 	settingsStore.initialize();
 }
 describe('settings preview with mock storage', () => {
+	it('updates composer localization after saving the language, not an unapplied draft', () => {
+		const session = settingsStore.beginPreview();
+		settingsStore.updatePreview(session, { interfaceLanguage: 'pl' });
+		expect(t('messages.composerStatsContext')).toBe('Context');
+		expect(settingsStore.commitPreview(session, { interfaceLanguage: 'pl' })).toEqual({ ok: true });
+		for (const [language, context, contextOf] of [
+			['pl', 'Kontekst', 'z'],
+			['de', 'Kontext', 'von'],
+			['en', 'Context', 'of']
+		]) {
+			settingsStore.updateConfig('interfaceLanguage', language);
+			expect(t('messages.composerStatsContext')).toBe(context);
+			expect(t('messages.composerStatsContextOf')).toBe(contextOf);
+			expect(t('messages.composerStatsPromptProcessing')).toBe('Prompt Processing');
+			expect(t('messages.composerStatsTokenGeneration')).toBe('Token Generation');
+		}
+	});
+
+	it('discards the retired motion toggle from storage, imports and previews', () => {
+		storage.set(CONFIG_LOCALSTORAGE_KEY, JSON.stringify({ animationsEnabled: false }));
+		settingsStore.initialize();
+		expect(config()).not.toHaveProperty('animationsEnabled');
+		importFontPatch({ animationsEnabled: false });
+		expect(config()).not.toHaveProperty('animationsEnabled');
+		const session = settingsStore.beginPreview();
+		settingsStore.updatePreview(session, { animationsEnabled: false });
+		expect(settingsStore.appearanceConfig).not.toHaveProperty('animationsEnabled');
+		expect(settingsStore.commitPreview(session, { animationsEnabled: false })).toEqual({
+			ok: true
+		});
+		expect(JSON.parse(storage.get(CONFIG_LOCALSTORAGE_KEY)!)).not.toHaveProperty(
+			'animationsEnabled'
+		);
+	});
 	it.each([
 		['chartsEnabled', 'responsePrefCharts'],
 		['diagramsEnabled', 'responsePrefDiagrams'],

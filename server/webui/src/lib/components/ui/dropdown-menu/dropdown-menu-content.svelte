@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { cn } from '$lib/components/ui/utils.js';
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
+	import { bindPortalMotion } from '$lib/motion/portal.svelte';
 
 	let {
 		ref = $bindable(null),
@@ -11,6 +12,7 @@
 	}: DropdownMenuPrimitive.ContentProps & {
 		portalProps?: DropdownMenuPrimitive.PortalProps;
 	} = $props();
+	bindPortalMotion(() => ref);
 </script>
 
 <DropdownMenuPrimitive.Portal {...portalProps}>

@@ -1,0 +1,59 @@
+/* Shared overlay primitive. Native overflow, wheel and touch stay on the same
+ * scrollport; only its browser-painted bar is replaced. Nested bars are untouched. */
+.llampart-scrollport {
+	position: relative;
+	height: 100%;
+	min-height: 0;
+}
+
+[data-scrollbar='overlay'] {
+	scrollbar-width: none;
+	scrollbar-gutter: auto;
+}
+
+[data-scrollbar='overlay']::-webkit-scrollbar {
+	display: none;
+}
+
+[data-slot='scrollport-scrollbar'] {
+	position: absolute;
+	inset-block: var(--llampart-scrollbar-inset);
+	inset-inline-end: 0;
+	z-index: 30;
+	width: var(--llampart-scrollbar-hit-area);
+	touch-action: none;
+	user-select: none;
+	outline: none;
+}
+
+[data-slot='scrollport-thumb'] {
+	position: absolute;
+	top: calc((100% - var(--llampart-scrollbar-thumb-height)) * var(--llampart-scrollbar-progress));
+	inset-inline-end: var(--llampart-scrollbar-inset);
+	box-sizing: border-box;
+	height: var(--llampart-scrollbar-thumb-height);
+	width: var(--llampart-scrollbar-thumb-width);
+	border: 1px solid var(--llampart-scrollbar-border);
+	border-radius: var(--llampart-scrollbar-thumb-radius);
+	background: var(--llampart-scrollbar-background);
+	box-shadow: var(--llampart-scrollbar-shadow);
+	-webkit-backdrop-filter: var(--llampart-scrollbar-filter);
+	backdrop-filter: var(--llampart-scrollbar-filter);
+	opacity: 0;
+	transition: opacity var(--llampart-scrollbar-transition);
+	cursor: grab;
+}
+
+[data-slot='scrollport-scrollbar']:is([data-active='true'], :hover, :focus-visible)
+	> [data-slot='scrollport-thumb'] {
+	opacity: 1;
+}
+
+[data-slot='scrollport-scrollbar']:focus-visible > [data-slot='scrollport-thumb'] {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+[data-slot='scrollport-scrollbar']:active > [data-slot='scrollport-thumb'] {
+	cursor: grabbing;
+}

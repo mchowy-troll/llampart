@@ -19,9 +19,31 @@ describe('markdown-streaming-policy', () => {
 
 	it.each([
 		['Wynik $E=mc', '$', 6],
-		['Suma \\[\\sum_', '\\[', 5]
+		['Suma \\[\\sum_', '\\[', 5],
+		['Wynik \\(E=mc', '\\(', 6],
+		['Wynik $$E=mc', '$$', 6],
+		['Wynik $$ E=mc', '$$', 6],
+		['Wynik $', '$', 6],
+		['Wynik $$', '$$', 6]
 	])('detects compact streaming math: %s', (markdown, delimiter, openingIndex) => {
 		expect(detectIncompleteMathBlock(markdown)).toMatchObject({ delimiter, openingIndex });
+	});
+
+	it.each([
+		['$', '$'],
+		['$$', '$$'],
+		['\\(', '\\)'],
+		['\\[', '\\]']
+	])('withholds the %s tail through every token until its delimiter closes', (open, close) => {
+		const prefix = 'Already visible\n\nResult: ';
+		const body = '\\frac{a}{b} + c';
+		for (let length = 0; length <= body.length; length++) {
+			const markdown = prefix + open + body.slice(0, length);
+			const pending = detectIncompleteMathBlock(markdown);
+			expect(pending?.openingIndex).toBe(prefix.length);
+			expect(markdown.slice(0, pending?.openingIndex)).toBe(prefix);
+		}
+		expect(detectIncompleteMathBlock(prefix + open + body + close)).toBeNull();
 	});
 
 	it('ignores currency, literal delimiters and protected code', () => {

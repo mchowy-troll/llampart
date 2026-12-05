@@ -12,8 +12,23 @@
 	import { t } from '$lib/i18n';
 	import '../content/visualization-frame.css';
 	import './forms.css';
+	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
 
 	let { record, enabled }: { record: InteractiveForm; enabled: boolean } = $props();
+	const motionPolicy = getMotionPolicy();
+	const presentation = getMessagePresentation();
+	let ready = $state(false);
+	$effect(() => {
+		let disposed = false;
+		void tick().then(() => {
+			if (!disposed) ready = true;
+		});
+		return () => {
+			disposed = true;
+		};
+	});
 	// Controlled store, initialized once per keyed identity, never from model state.
 	// svelte-ignore state_referenced_locally
 	const store = createStateStore({ values: structuredClone(record.values), errors: {} });
@@ -127,9 +142,21 @@
 	novalidate
 	onsubmit={(event) => event.preventDefault()}
 >
-	<StateProvider {store}>
-		<ActionProvider {handlers}>
-			<Renderer spec={record.spec} {registry} />
-		</ActionProvider>
-	</StateProvider>
+	<!-- Form controls may carry glass/focus rings: safe leaves fade, never translate. -->
+	<div
+		use:contentEntrance={{
+			policy: motionPolicy,
+			identity: `${record.messageId}:${record.id}`,
+			ready,
+			kind: 'form',
+			seen: presentation?.contentEntrances,
+			historical: presentation?.historical
+		}}
+	>
+		<StateProvider {store}>
+			<ActionProvider {handlers}>
+				<Renderer spec={record.spec} {registry} />
+			</ActionProvider>
+		</StateProvider>
+	</div>
 </form>

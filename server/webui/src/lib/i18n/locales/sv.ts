@@ -705,6 +705,8 @@ export const sv: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Välkomstskärm med släppyta för filer'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Ungefärlig klientmätning baserad på tokenräknaren.',
 		regenerate: 'Generera om',
 		forkConversation: 'Förgrena samtal',

@@ -722,6 +722,8 @@ export const hu: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Üdvözlőképernyő fájlbehúzási területtel'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'A kliens hozzávetőleges mérése a tokenszámláló alapján.',
 		regenerate: 'Újragenerálás',
 		forkConversation: 'Beszélgetés elágaztatása',

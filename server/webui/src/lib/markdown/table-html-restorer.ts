@@ -70,26 +70,46 @@ import { visit } from 'unist-util-visit';
 import { visitParents } from 'unist-util-visit-parents';
 import { BR_PATTERN, LIST_PATTERN, LI_PATTERN } from '$lib/constants';
 
+function sliceText(value: string, original?: Text, start = 0): Text {
+	const ranges = original?.data?.llampartRanges;
+	if (!ranges)
+		return {
+			type: 'text',
+			value,
+			...(original?.position && start === 0 && value === original.value
+				? { position: original.position }
+				: {})
+		};
+	let offset = 0;
+	const selected = ranges.filter((range) => {
+		const begin = offset;
+		offset += range.text.length;
+		return begin >= start && offset <= start + value.length;
+	});
+	return { type: 'text', value, data: { llampartRanges: selected } };
+}
+
 /**
  * Expands text containing `<br>` tags into an array of text nodes and br elements.
  */
-function expandBrTags(value: string): ElementContent[] {
+function expandBrTags(value: string, original?: Text, offset = 0): ElementContent[] {
 	const matches = [...value.matchAll(BR_PATTERN)];
-	if (!matches.length) return [{ type: 'text', value } as Text];
+	if (!matches.length)
+		return [original && value === original.value ? original : sliceText(value, original, offset)];
 
 	const result: ElementContent[] = [];
 	let cursor = 0;
 
 	for (const m of matches) {
 		if (m.index! > cursor) {
-			result.push({ type: 'text', value: value.slice(cursor, m.index) } as Text);
+			result.push(sliceText(value.slice(cursor, m.index), original, offset + cursor));
 		}
 		result.push({ type: 'element', tagName: 'br', properties: {}, children: [] } as Element);
 		cursor = m.index! + m[0].length;
 	}
 
 	if (cursor < value.length) {
-		result.push({ type: 'text', value: value.slice(cursor) } as Text);
+		result.push(sliceText(value.slice(cursor), original, offset + cursor));
 	}
 
 	return result;
@@ -99,7 +119,7 @@ function expandBrTags(value: string): ElementContent[] {
  * Parses a `<ul><li>...</li></ul>` string into a HAST element.
  * Returns null if the markup is malformed or contains unexpected content.
  */
-function parseList(value: string): Element | null {
+function parseList(value: string, original?: Text): Element | null {
 	const match = value.trim().match(LIST_PATTERN);
 	if (!match) return null;
 
@@ -115,7 +135,11 @@ function parseList(value: string): Element | null {
 			type: 'element',
 			tagName: 'li',
 			properties: {},
-			children: expandBrTags(liMatch[1] ?? '')
+			children: expandBrTags(
+				liMatch[1] ?? '',
+				original,
+				value.indexOf(body) + liMatch.index! + liMatch[0].indexOf('>') + 1
+			)
 		} as Element);
 
 		cursor = liMatch.index! + liMatch[0].length;
@@ -158,14 +182,22 @@ function processCell(cell: Element) {
 		}
 
 		// Try parsing as list first (replaces entire combined range)
-		const list = parseList(combined);
+		const combinedRanges = siblings
+			.slice(startIndex, endIndex + 1)
+			.flatMap((sibling) => (sibling.type === 'text' ? (sibling.data?.llampartRanges ?? []) : []));
+		const combinedNode: Text = {
+			type: 'text',
+			value: combined,
+			data: { llampartRanges: combinedRanges }
+		};
+		const list = parseList(combined, combinedRanges.length ? combinedNode : undefined);
 		if (list) {
 			siblings.splice(startIndex, endIndex - startIndex + 1, list);
 			return;
 		}
 
 		// Otherwise, just expand <br> tags in this text node
-		const expanded = expandBrTags(textNode.value);
+		const expanded = expandBrTags(textNode.value, textNode);
 		if (expanded.length !== 1 || expanded[0] !== textNode) {
 			siblings.splice(startIndex, 1, ...expanded);
 		}

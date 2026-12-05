@@ -717,6 +717,8 @@ export const nl: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Welkomstscherm met een gebied om bestanden neer te zetten'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Benadering op basis van de tokenteller aan de clientzijde.',
 		regenerate: 'Opnieuw genereren',
 		forkConversation: 'Gesprek afsplitsen',

@@ -705,6 +705,8 @@ export const lt: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Pradinis ekranas su failų nutempimo sritimi'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Apytikslis kliento matavimas pagal žetonų skaitiklį.',
 		regenerate: 'Generuoti iš naujo',
 		forkConversation: 'Sukurti pokalbio atšaką',

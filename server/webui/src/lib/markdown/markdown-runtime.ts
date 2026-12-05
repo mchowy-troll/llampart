@@ -14,6 +14,20 @@ import { rehypeRtlSupport } from '$lib/markdown/rehype-rtl-support';
 import { rehypeWrapTables } from '$lib/markdown/wrap-tables';
 import { remarkLiteralHtml } from '$lib/markdown/literal-html';
 import type { DatabaseMessageExtra } from '$lib/types/database';
+import { textTemplate, type TextSourceCache } from './text-provenance';
+import type { Root } from 'hast';
+import type { Options as RehypeOptions } from 'remark-rehype';
+import { remarkSourceBreaks } from './source-breaks';
+
+const sourceTextHandler: NonNullable<RehypeOptions['handlers']>['text'] = (state, node) => {
+	const result = {
+		type: 'text' as const,
+		value: String(node.value),
+		data: node.data?.llampartRanges ? { llampartRanges: node.data.llampartRanges } : undefined
+	};
+	state.patch(node, result);
+	return state.applyData(node, result);
+};
 
 export type MarkdownProcessor = {
 	parse(markdown: string): unknown;
@@ -24,6 +38,8 @@ export type MarkdownProcessor = {
 export type MarkdownProcessorOptions = {
 	attachments?: DatabaseMessageExtra[];
 	disableMath?: boolean;
+	source?: string;
+	provenanceCache?: TextSourceCache;
 };
 
 let mathPluginsPromise: Promise<{
@@ -44,7 +60,9 @@ function loadMathPlugins() {
 
 export async function createMarkdownProcessor({
 	attachments,
-	disableMath = false
+	disableMath = false,
+	source,
+	provenanceCache
 }: MarkdownProcessorOptions): Promise<MarkdownProcessor> {
 	const mathPlugins = disableMath ? null : await loadMathPlugins();
 
@@ -55,10 +73,13 @@ export async function createMarkdownProcessor({
 		proc = proc.use(mathPlugins.remarkMath); // Parse $inline$ and $$block$$ math
 	}
 
+	proc =
+		source !== undefined
+			? proc.use(remarkSourceBreaks, { source, cache: provenanceCache })
+			: proc.use(remarkBreaks);
 	proc = proc
-		.use(remarkBreaks) // Convert line breaks to <br>
 		.use(remarkLiteralHtml) // Treat raw HTML as literal text with preserved indentation
-		.use(remarkRehype); // Convert Markdown AST to rehype
+		.use(remarkRehype, source !== undefined ? { handlers: { text: sourceTextHandler } } : {}); // Convert Markdown AST to rehype
 
 	if (mathPlugins) {
 		proc = proc.use(mathPlugins.rehypeKatex); // Render math using KaTeX
@@ -69,6 +90,9 @@ export async function createMarkdownProcessor({
 			languages: lowlightAll,
 			aliases: { [FileTypeText.XML]: [FileTypeText.SVELTE, FileTypeText.VUE] }
 		}) // Add syntax highlighting
+		.use(() => (tree: Root) => {
+			if (source !== undefined) textTemplate(tree, source, () => '', true, provenanceCache);
+		})
 		.use(rehypeRestoreTableHtml) // Restore limited HTML (e.g., <br>, <ul>) inside Markdown tables
 		.use(rehypeWrapTables) // Wrap tables in a scroll container without changing table markup
 		.use(rehypeEnhanceLinks) // Validate href and add safe target/rel attributes to links

@@ -107,6 +107,9 @@ export type DatabaseMessageExtra =
 	| DatabaseMessageExtraLegacyContext;
 
 export interface DatabaseMessage {
+	/** Durable cursor committed atomically with the accepted response prefix.
+	 * Optional unindexed metadata; no schema migration. */
+	streamCheckpoint?: { streamIdentity: string; bytesReceived: number };
 	interactiveForm?: import('./interactive-forms').InteractiveForm;
 	agentic?: AgenticTurnState;
 	providerContinuation?: import('./provider').ProviderContinuation;

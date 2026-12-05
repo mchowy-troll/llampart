@@ -34,7 +34,7 @@
 <div class="space-y-3">
 	<div class="flex items-start justify-between gap-3">
 		<div class="grid min-w-0 gap-3">
-			<div class="flex items-center gap-2 overflow-hidden">
+			<div class="flex min-w-0 items-center gap-2">
 				{#if faviconUrl}
 					<img
 						src={faviconUrl}
@@ -50,7 +50,9 @@
 					</div>
 				{/if}
 
-				<p class="min-w-0 shrink-0 truncate leading-none font-medium">{displayName}</p>
+				<p class="min-w-0 truncate overflow-x-clip overflow-y-visible leading-none font-medium">
+					{displayName}
+				</p>
 
 				{#if serverInfo?.version}
 					<Badge variant="secondary" class="h-4 min-w-0 truncate px-1 text-[10px]">

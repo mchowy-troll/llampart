@@ -725,6 +725,8 @@ export const el: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Οθόνη υποδοχής με περιοχή απόθεσης αρχείων'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Κατά προσέγγιση μέτρηση στον πελάτη βάσει του μετρητή token.',
 		regenerate: 'Εκ νέου παραγωγή',
 		forkConversation: 'Διακλάδωση συνομιλίας',

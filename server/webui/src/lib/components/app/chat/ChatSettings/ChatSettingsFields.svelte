@@ -3,6 +3,7 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
 	import Label from '$lib/components/ui/label/label.svelte';
+	import Range from '$lib/components/ui/range/range.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { SETTING_CONFIG_INFO, SETTINGS_KEYS } from '$lib/constants';
@@ -393,10 +394,8 @@
 					>{localConfig[field.key]}{field.unit}</output
 				>
 			</div>
-			<input
+			<Range
 				id={field.key}
-				type="range"
-				class="h-8 w-full cursor-pointer accent-foreground"
 				min={field.min}
 				max={field.max}
 				step={field.step}

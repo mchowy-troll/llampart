@@ -2,6 +2,14 @@
 	import ChatMessageStatistics from '$lib/components/app/chat/ChatMessages/ChatMessageStatistics.svelte';
 	import CollapsibleContentBlock from '$lib/components/app/content/CollapsibleContentBlock.svelte';
 	import MarkdownContent from '$lib/components/app/content/MarkdownContent.svelte';
+	import ReasoningContent from '$lib/components/app/content/ReasoningContent.svelte';
+	import { reserveFooter } from '$lib/motion/footer-reservation';
+	import { contentEntrance, imageEntrance } from '$lib/motion/content-entrance';
+	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
+	const motionPolicy = getMotionPolicy();
+	const presentation = getMessagePresentation();
+	const entranceReceipts = presentation?.contentEntrances ?? new Set<string>();
 	import InteractiveFormBlock from '$lib/components/app/forms/InteractiveFormBlock.svelte';
 	import { formVisibleText } from '$lib/forms/form-protocol';
 	import { chatStore } from '$lib/stores/chat.svelte';
@@ -52,7 +60,13 @@
 		footer
 	}: Props = $props();
 
-	let expandedStates: Record<number, boolean> = $state({});
+	let expandedStates: Record<string, boolean> = $state({});
+	$effect(() => {
+		for (const section of sections) {
+			if (expandedStates[section.id] === undefined)
+				expandedStates[section.id] = getDefaultExpanded(section);
+		}
+	});
 
 	const showToolCallInProgress = $derived(config().showToolCallInProgress as boolean);
 	const showThoughtInProgress = $derived(config().showThoughtInProgress as boolean);
@@ -219,9 +233,9 @@
 		return false;
 	}
 
-	function isExpanded(index: number, section: AgenticSection): boolean {
-		if (expandedStates[index] !== undefined) {
-			return expandedStates[index];
+	function isExpanded(_index: number, section: AgenticSection): boolean {
+		if (expandedStates[section.id] !== undefined) {
+			return expandedStates[section.id];
 		}
 
 		return getDefaultExpanded(section);
@@ -230,7 +244,7 @@
 	function toggleExpanded(index: number, section: AgenticSection) {
 		const currentState = isExpanded(index, section);
 
-		expandedStates[index] = !currentState;
+		expandedStates[section.id] = !currentState;
 	}
 
 	function buildTurnAgenticTimings(stats: ChatMessageAgenticTurnStats): ChatMessageAgenticTimings {
@@ -281,6 +295,7 @@
 				)}
 				content={section.content}
 				sourceContext={section.sourceContext}
+				motionIdentity={section.motionIdentity}
 				diagramLimit={Math.max(
 					0,
 					MAX_MESSAGE_DIAGRAMS -
@@ -317,6 +332,8 @@
 				{#if section.toolArgs}
 					<SyntaxHighlightedCode
 						code={formatJsonPretty(section.toolArgs)}
+						motionIdentity={`${section.id}:arguments`}
+						{isStreaming}
 						language={FileTypeText.JSON}
 						maxHeight="20rem"
 						class="text-xs"
@@ -354,6 +371,8 @@
 
 					<SyntaxHighlightedCode
 						code={formatJsonPretty(section.toolArgs)}
+						motionIdentity={`${section.id}:arguments`}
+						isStreaming={isActivePending}
 						language={FileTypeText.JSON}
 						maxHeight="20rem"
 						class="text-xs"
@@ -370,7 +389,17 @@
 					{/if}
 				</div>
 				{#if section.toolResult}
-					<div class="overflow-auto rounded-lg border border-border bg-muted p-4">
+					<div
+						class="overflow-auto rounded-lg border border-border bg-muted p-4"
+						use:contentEntrance={{
+							policy: motionPolicy,
+							identity: `${message.convId}:${section.id}:result`,
+							ready: true,
+							kind: 'tool-result',
+							seen: entranceReceipts,
+							historical: presentation?.historical
+						}}
+					>
 						{#each section.parsedLines as line, i (i)}
 							<div class="font-mono text-xs leading-relaxed whitespace-pre-wrap">{line.text}</div>
 							{#if line.image}
@@ -379,6 +408,14 @@
 									alt={line.image.name}
 									class="mt-2 mb-2 h-auto max-w-full rounded-lg"
 									loading="lazy"
+									use:imageEntrance={{
+										policy: motionPolicy,
+										identity: `${message.convId}:${section.id}:${line.image.name}:${i}`,
+										ready: false,
+										kind: 'image',
+										seen: entranceReceipts,
+										historical: presentation?.historical
+									}}
 								/>
 							{/if}
 						{/each}
@@ -390,35 +427,15 @@
 				{/if}
 			</div>
 		</CollapsibleContentBlock>
-	{:else if section.type === AgenticSectionType.REASONING}
-		<CollapsibleContentBlock
-			open={isExpanded(index, section)}
-			class="my-2"
-			icon={Brain}
-			title={t('messages.agenticReasoning')}
-			onToggle={() => toggleExpanded(index, section)}
-		>
-			<div class="pt-3">
-				<div class="llampart-reasoning-content text-xs leading-relaxed break-words">
-					{#if renderReasoningContentAsMarkdown}
-						<div class="llampart-reasoning-markdown">
-							<MarkdownContent
-								content={section.content}
-								attachments={message?.extra}
-								inheritTypography
-							/>
-						</div>
-					{:else}
-						<div class="whitespace-pre-wrap">{section.content}</div>
-					{/if}
-				</div>
-			</div>
-		</CollapsibleContentBlock>
-	{:else if section.type === AgenticSectionType.REASONING_PENDING}
-		{@const reasoningTitle = isStreaming
+	{:else if section.type === AgenticSectionType.REASONING || section.type === AgenticSectionType.REASONING_PENDING}
+		{@const pendingReasoning = section.type === AgenticSectionType.REASONING_PENDING && isStreaming}
+		{@const reasoningTitle = pendingReasoning
 			? t('messages.agenticReasoningStreaming')
 			: t('messages.agenticReasoning')}
-		{@const reasoningSubtitle = isStreaming ? '' : t('messages.agenticIncomplete')}
+		{@const reasoningSubtitle =
+			section.type === AgenticSectionType.REASONING_PENDING && !isStreaming
+				? t('messages.agenticIncomplete')
+				: ''}
 
 		<CollapsibleContentBlock
 			open={isExpanded(index, section)}
@@ -430,26 +447,21 @@
 			onToggle={() => toggleExpanded(index, section)}
 		>
 			<div class="pt-3">
-				<div class="llampart-reasoning-content text-xs leading-relaxed break-words">
-					{#if renderReasoningContentAsMarkdown}
-						<div class="llampart-reasoning-markdown">
-							<MarkdownContent
-								content={section.content}
-								attachments={message?.extra}
-								{isStreaming}
-								inheritTypography
-							/>
-						</div>
-					{:else}
-						<div class="whitespace-pre-wrap">{section.content}</div>
-					{/if}
-				</div>
+				<ReasoningContent
+					content={section.content}
+					identity={section.motionIdentity}
+					visible={isExpanded(index, section)}
+					isStreaming={pendingReasoning}
+					markdown={renderReasoningContentAsMarkdown}
+					attachments={message?.extra}
+				/>
 			</div>
 		</CollapsibleContentBlock>
 	{/if}
 {/snippet}
 
 <div
+	use:reserveFooter
 	class="agentic-content llampart-assistant-message"
 	class:minimal-agentic-mode={minimalAgenticIndicators}
 >
@@ -471,9 +483,9 @@
 	{#if !minimalAgenticIndicators && highlightTurns && turnGroups.length > 1}
 		{#each turnGroups as turn, turnIndex (turnIndex)}
 			{@const turnStats = message?.timings?.agentic?.perTurn?.[turnIndex]}
-			<div class="agentic-turn my-2 hover:bg-muted/80">
+			<div class="agentic-turn my-2 hover:bg-muted/80" use:reserveFooter={'.turn-stats'}>
 				<span class="agentic-turn-label">{t('messages.agenticTurn')} {turnIndex + 1}</span>
-				{#each turn.sections as section, sIdx (turn.flatIndices[sIdx])}
+				{#each turn.sections as section, sIdx (section.id)}
 					{@render renderSection(section, turn.flatIndices[sIdx])}
 				{/each}
 				{#if turnStats}
@@ -494,7 +506,7 @@
 			</div>
 		{/each}
 	{:else}
-		{#each sectionsParsed as section, index (index)}
+		{#each sectionsParsed as section, index (section.id)}
 			{@render renderSection(section, index)}
 		{/each}
 	{/if}
@@ -538,7 +550,7 @@
 		min-width: 0;
 		max-width: var(--llampart-chat-message-max-width);
 		border: 1px solid var(--llampart-assistant-message-border-color);
-		border-radius: 0.75rem;
+		border-radius: var(--llampart-message-shell-radius);
 		padding: 1rem;
 	}
 
@@ -559,18 +571,6 @@
 	.agentic-text {
 		width: 100%;
 		min-width: 0;
-	}
-
-	.llampart-reasoning-content {
-		font-family: inherit;
-		font-size: calc(var(--llampart-text-unit, 1rem) * 0.75);
-		line-height: 1.625;
-	}
-
-	.llampart-reasoning-markdown {
-		font-family: inherit;
-		font-size: inherit;
-		line-height: inherit;
 	}
 
 	/* llampart-assistant-markdown-top-edge-alignment */

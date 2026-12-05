@@ -44,6 +44,11 @@ export const frostedGlassTheme = {
 	],
 	beginSettingsPreview: beginWallpaperSettingsPreview,
 	motion: {
+		textReveal: true,
+		contentEntrance: true,
+		conversationEntry: true,
+		dialogEntry: true,
+		navigation: true,
 		messageEntry: false,
 		screenTransitions: false
 	},

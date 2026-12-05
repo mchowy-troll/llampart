@@ -701,6 +701,8 @@ export const sk: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Úvodná obrazovka s oblasťou na presúvanie súborov'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Približné meranie na strane klienta založené na počítadle tokenov.',
 		regenerate: 'Vygenerovať znova',
 		forkConversation: 'Odvetviť konverzáciu',

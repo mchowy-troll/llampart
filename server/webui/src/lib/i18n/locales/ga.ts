@@ -724,6 +724,8 @@ export const ga: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Scáileán fáilte le limistéar chun comhaid a ligean anuas'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Tomhas measta ón gcliant bunaithe ar an áiritheoir comharthaí.',
 		regenerate: 'Athghin',
 		forkConversation: 'Craobhaigh an comhrá',

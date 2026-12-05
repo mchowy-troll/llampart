@@ -14,6 +14,8 @@ import type { MessageContentSource } from '$lib/types/visualization-source';
  * Represents a parsed section of agentic content for display
  */
 export interface AgenticSection {
+	id: string;
+	motionIdentity?: import('$lib/motion/types').MotionIdentity;
 	type: AgenticSectionType;
 	content: string;
 	sourceContext?: MessageContentSource;
@@ -53,7 +55,13 @@ function deriveSingleTurnSections(
 			!!message.content?.trim() || toolCalls.length > 0 || streamingToolCalls.length > 0;
 		const isPending = isStreaming && !hasContentAfterReasoning;
 		sections.push({
+			id: `${message.id}:reasoning`,
 			type: isPending ? AgenticSectionType.REASONING_PENDING : AgenticSectionType.REASONING,
+			motionIdentity: {
+				conversationId: message.convId,
+				messageId: message.id,
+				sectionId: 'reasoningContent'
+			},
 			content: message.reasoningContent
 		});
 	}
@@ -61,7 +69,13 @@ function deriveSingleTurnSections(
 	// 2. Text content
 	if (message.content?.trim()) {
 		sections.push({
+			id: `${message.id}:content`,
 			type: AgenticSectionType.TEXT,
+			motionIdentity: {
+				conversationId: message.convId,
+				messageId: message.id,
+				sectionId: 'content'
+			},
 			content: message.content,
 			sourceContext:
 				message.role === MessageRole.ASSISTANT &&
@@ -80,7 +94,7 @@ function deriveSingleTurnSections(
 
 	// 3. Persisted tool calls (from message.toolCalls field)
 	const toolCalls = parseToolCalls(message.toolCalls);
-	for (const tc of toolCalls) {
+	for (const [slot, tc] of toolCalls.entries()) {
 		const resultMsg = toolMessages.find((m) => m.toolCallId === tc.id);
 		const execution = message.agentic?.calls.find((call) => call.toolCallId === tc.id);
 		const pending =
@@ -93,6 +107,7 @@ function deriveSingleTurnSections(
 				? undefined
 				: toolExecutionDescription(execution);
 		sections.push({
+			id: `${message.id}:tool:${tc.id ?? slot}`,
 			type:
 				resultMsg || !pending ? AgenticSectionType.TOOL_CALL : AgenticSectionType.TOOL_CALL_PENDING,
 			content: resultText || '',
@@ -103,14 +118,19 @@ function deriveSingleTurnSections(
 		});
 	}
 	if (message.agentic?.terminalReason === 'limit') {
-		sections.push({ type: AgenticSectionType.TEXT, content: TURN_LIMIT_MESSAGE });
+		sections.push({
+			id: `${message.id}:limit`,
+			type: AgenticSectionType.TEXT,
+			content: TURN_LIMIT_MESSAGE
+		});
 	}
 
 	// 4. Streaming tool calls (not yet persisted - currently being received)
-	for (const tc of streamingToolCalls) {
+	for (const [slot, tc] of streamingToolCalls.entries()) {
 		// Skip if already in persisted tool calls
 		if (tc.id && toolCalls.find((t) => t.id === tc.id)) continue;
 		sections.push({
+			id: `${message.id}:tool:${tc.id ?? slot}`,
 			type: AgenticSectionType.TOOL_CALL_STREAMING,
 			content: '',
 			toolName: tc.function?.name,

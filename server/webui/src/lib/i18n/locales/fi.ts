@@ -707,6 +707,8 @@ export const fi: TranslationDictionary = {
 		welcomeScreenWithFileDropZone: 'Aloitusnäkymä ja tiedostojen pudotusalue'
 	},
 	messages: {
+		composerStatsPromptProcessing: 'Prompt Processing',
+		composerStatsTokenGeneration: 'Token Generation',
 		statsClientApproximate: 'Tokenilaskuriin perustuva asiakkaan likimääräinen mittaus.',
 		regenerate: 'Luo uudelleen',
 		forkConversation: 'Haarauta keskustelu',
