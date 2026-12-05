@@ -13,20 +13,23 @@
 		controls: string;
 		label: string;
 	} = $props();
-	let track: HTMLDivElement;
-	let thumb: HTMLDivElement;
+	let track = $state<HTMLDivElement | undefined>();
+	let thumb = $state<HTMLDivElement | undefined>();
 	// Pointer capture metadata only; presentation/scroll state lives in the owner.
 	let pointerId: number | null = null;
 	let grabOffset = 0;
 
 	function move(clientY: number) {
-		const rail = track.getBoundingClientRect();
+		const trackElement = track;
+		const thumbElement = thumb;
+		if (!trackElement?.isConnected || !thumbElement?.isConnected) return;
+		const rail = trackElement.getBoundingClientRect();
 		controller.scrollToProgress(
 			pointerScrollProgress(
 				clientY,
 				rail.top,
 				rail.height,
-				thumb.getBoundingClientRect().height,
+				thumbElement.getBoundingClientRect().height,
 				grabOffset
 			)
 		);
@@ -34,12 +37,15 @@
 
 	function start(event: PointerEvent) {
 		if (event.button !== 0 || !event.isPrimary) return;
+		const trackElement = track;
+		const thumbElement = thumb;
+		if (!trackElement?.isConnected || !thumbElement?.isConnected) return;
 		event.preventDefault();
-		track.focus({ preventScroll: true });
-		const box = thumb.getBoundingClientRect();
-		grabOffset = event.target === thumb ? event.clientY - box.top : box.height / 2;
+		trackElement.focus({ preventScroll: true });
+		const box = thumbElement.getBoundingClientRect();
+		grabOffset = event.target === thumbElement ? event.clientY - box.top : box.height / 2;
 		pointerId = event.pointerId;
-		track.setPointerCapture(event.pointerId);
+		trackElement.setPointerCapture(event.pointerId);
 		controller.beginScrollbarDrag();
 		move(event.clientY);
 	}
@@ -47,8 +53,9 @@
 	function finish(event?: PointerEvent) {
 		if (pointerId === null || (event && event.pointerId !== pointerId)) return;
 		const captured = pointerId;
+		const trackElement = track;
 		pointerId = null;
-		if (track?.hasPointerCapture(captured)) track.releasePointerCapture(captured);
+		if (trackElement?.hasPointerCapture(captured)) trackElement.releasePointerCapture(captured);
 		controller.endScrollbarDrag();
 	}
 
