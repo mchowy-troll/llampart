@@ -325,7 +325,8 @@
 											promptTokens={liveStats?.tokensProcessed}
 											promptMs={liveStats?.timeMs}
 											predictedTokens={genStats?.tokensGenerated}
-											predictedMs={genStats?.timeMs}
+											livePromptPerSecond={liveStats?.tokensPerSecond}
+											liveTokensPerSecond={genStats?.tokensPerSecond}
 										/>
 									{/if}
 								{/if}

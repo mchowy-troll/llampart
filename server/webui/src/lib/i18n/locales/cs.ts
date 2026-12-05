@@ -697,7 +697,12 @@ export const cs: TranslationDictionary = {
 		startRecording: 'Spustit nahrávání',
 		currentModelDoesNotSupportAudio: 'Aktuální model nepodporuje zvuk',
 		chatInterfaceWithFileDropZone: 'Rozhraní chatu s oblastí pro přetažení souborů',
-		welcomeScreenWithFileDropZone: 'Úvodní obrazovka s oblastí pro přetažení souborů'
+		welcomeScreenWithFileDropZone: 'Úvodní obrazovka s oblastí pro přetažení souborů',
+		sendRejectedBusy: 'Počkejte, až se dokončí aktuální odpověď, a pak zprávu odešlete znovu.',
+		sendRejectedContextChanged:
+			'Konverzace se před odesláním změnila. Zpráva nebyla odeslána; odešlete ji znovu.',
+		sendRejectedEmpty: 'Není co odeslat. Přidejte zprávu nebo podporovanou přílohu.',
+		sendFailed: 'Zprávu se nepodařilo odeslat. Koncept zůstal zachován.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

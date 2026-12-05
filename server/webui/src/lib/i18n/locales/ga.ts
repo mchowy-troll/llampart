@@ -721,7 +721,12 @@ export const ga: TranslationDictionary = {
 		startRecording: 'Tosaigh an taifeadadh',
 		currentModelDoesNotSupportAudio: 'Ní thacaíonn an tsamhail reatha le fuaim',
 		chatInterfaceWithFileDropZone: 'Comhéadan comhrá le limistéar chun comhaid a ligean anuas',
-		welcomeScreenWithFileDropZone: 'Scáileán fáilte le limistéar chun comhaid a ligean anuas'
+		welcomeScreenWithFileDropZone: 'Scáileán fáilte le limistéar chun comhaid a ligean anuas',
+		sendRejectedBusy: 'Fan go gcríochnóidh an freagra reatha, ansin seol an teachtaireacht arís.',
+		sendRejectedContextChanged:
+			'Athraíodh an comhrá roimh sheoladh. Níor seoladh an teachtaireacht; seol arís í.',
+		sendRejectedEmpty: 'Níl aon rud le seoladh. Cuir teachtaireacht nó ceangaltán tacaithe leis.',
+		sendFailed: 'Níorbh fhéidir an teachtaireacht a sheoladh. Coinníodh do dhréacht.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

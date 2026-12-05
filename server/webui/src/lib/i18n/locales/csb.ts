@@ -696,7 +696,13 @@ export const csb: TranslationDictionary = {
 		startRecording: 'Zacznij nagriwanié',
 		currentModelDoesNotSupportAudio: 'Terôczasny mòdel nie wspierô zwãkù',
 		chatInterfaceWithFileDropZone: 'Interfejs gôdczi z placã do ùpùszczaniô lopków',
-		welcomeScreenWithFileDropZone: 'Ekran przëwitaniô z placã do ùpùszczaniô lopków'
+		welcomeScreenWithFileDropZone: 'Ekran przëwitaniô z placã do ùpùszczaniô lopków',
+		sendRejectedBusy:
+			'Żdżë, jaż terczasnô òdpòwiédzô sã skùńczi, a pòtemù wëslë wiadłosc jesz rôz.',
+		sendRejectedContextChanged:
+			'Rozmòwa sã zmieniła przed wësłanim. Wiadłosc nie òsta wësłónô; wëslë jã jesz rôz.',
+		sendRejectedEmpty: 'Nie je nic do wësłaniô. Dodôj wiadłosc abò òbsłużiwóny załączk.',
+		sendFailed: 'Nie szło wësłac wiadłoscë. Szkic òstôł zachòwóny.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

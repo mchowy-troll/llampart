@@ -704,7 +704,12 @@ export const fi: TranslationDictionary = {
 		startRecording: 'Aloita tallennus',
 		currentModelDoesNotSupportAudio: 'Nykyinen malli ei tue ääntä',
 		chatInterfaceWithFileDropZone: 'Keskustelunäkymä ja tiedostojen pudotusalue',
-		welcomeScreenWithFileDropZone: 'Aloitusnäkymä ja tiedostojen pudotusalue'
+		welcomeScreenWithFileDropZone: 'Aloitusnäkymä ja tiedostojen pudotusalue',
+		sendRejectedBusy: 'Odota, että nykyinen vastaus valmistuu, ja lähetä viesti sitten uudelleen.',
+		sendRejectedContextChanged:
+			'Keskustelu muuttui ennen lähettämistä. Viestiä ei lähetetty; lähetä se uudelleen.',
+		sendRejectedEmpty: 'Ei mitään lähetettävää. Lisää viesti tai tuettu liite.',
+		sendFailed: 'Viestin lähettäminen epäonnistui. Luonnos on säilytetty.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

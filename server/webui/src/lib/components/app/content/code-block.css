@@ -103,7 +103,7 @@ html .llampart-markdown-content .code-block-wrapper .code-block-header svg {
 .markdown-rendered-code-content {
 	background: var(--llampart-code-background);
 	color: var(--llampart-code-foreground);
-	border-radius: 0 0 0.75rem 0.75rem;
+	border-radius: 0 0 var(--llampart-content-frame-radius) var(--llampart-content-frame-radius);
 }
 
 .markdown-rendered-code-content a {

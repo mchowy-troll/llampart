@@ -13,14 +13,11 @@
 	} from '$lib/stores/conversations.svelte';
 	import { modelsStore, modelOptions, selectedModelId } from '$lib/stores/models.svelte';
 	import { runChatRouteTask } from '$lib/utils/chat-route-task';
+	import { readUrlIntent, stripUrlIntent, type UrlIntent } from '$lib/utils/url-intent';
 
 	let chatId = $derived(page.params.id);
 	let currentChatId: string | undefined = undefined;
 	let navigationGeneration = 0;
-
-	// URL parameters for prompt and model selection
-	let qParam = $derived(page.url.searchParams.get('q'));
-	let modelParam = $derived(page.url.searchParams.get('model'));
 
 	// Dialog state for model not available error
 	let showModelNotAvailable = $state(false);
@@ -31,16 +28,19 @@
 	let urlParamsProcessed = $state(false);
 
 	/**
-	 * Clear URL params after message is sent to prevent re-sending on refresh
+	 * Clear URL params after message is sent to prevent re-sending on refresh.
+	 * Strips both `/?q=…#/chat/<id>` and `#/chat/<id>?q=…`.
 	 */
 	function clearUrlParams() {
-		const url = new URL(page.url.href);
-		url.searchParams.delete('q');
-		url.searchParams.delete('model');
-		void goto(url, { shallow: true, replace: true, state: {} });
+		const strippedHref = stripUrlIntent(location.href);
+		if (strippedHref === location.href) return;
+		void goto(strippedHref, { shallow: true, replace: true, state: {} });
 	}
 
-	async function handleUrlParams(isCurrent: () => boolean) {
+	async function handleUrlParams(
+		{ q: qParam, model: modelParam }: UrlIntent,
+		isCurrent: () => boolean
+	) {
 		// Ensure models are loaded first
 		await modelsStore.fetch();
 		if (!isCurrent()) return;
@@ -70,7 +70,9 @@
 		// Handle ?q= parameter - send message in current conversation
 		if (qParam !== null) {
 			if (!isCurrent()) return;
-			const admission = await chatStore.sendMessage(qParam);
+			// Await durable admission, not completion: the URL intent is consumed
+			// once the user message is persisted, so a reload mid-stream cannot resend it.
+			const admission = await chatStore.beginSendMessage(qParam).admission;
 			if (!isCurrent()) return;
 			// Rejection must not consume the URL-owned intent; no automatic retry.
 			if (admission.status !== 'accepted') {
@@ -137,6 +139,8 @@
 			const generation = ++navigationGeneration;
 			const isCurrent = () => generation === navigationGeneration && currentChatId === chatId;
 			urlParamsProcessed = false; // Reset for new chat
+			// Read the raw address: `page.url` sees only `location.search`, not a hash query.
+			const intent = readUrlIntent(location.href);
 
 			void runChatRouteTask({
 				isCurrent,
@@ -145,8 +149,8 @@
 				syncLoadingState: () => chatStore.syncLoadingStateForChat(chatId),
 				resumeStream: () => chatStore.resumeStreamForChat(chatId),
 				handleUrlParams: () =>
-					qParam !== null || (modelParam !== null && !urlParamsProcessed)
-						? handleUrlParams(isCurrent)
+					intent.q !== null || (intent.model !== null && !urlParamsProcessed)
+						? handleUrlParams(intent, isCurrent)
 						: Promise.resolve(),
 				gotoFallback: () => goto('#/')
 			}).catch((error) => {

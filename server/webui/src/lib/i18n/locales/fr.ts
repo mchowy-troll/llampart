@@ -716,7 +716,13 @@ export const fr: TranslationDictionary = {
 		startRecording: 'Démarrer l’enregistrement',
 		currentModelDoesNotSupportAudio: 'Le modèle actuel ne prend pas en charge l’audio',
 		chatInterfaceWithFileDropZone: 'Interface de chat avec zone de dépôt de fichiers',
-		welcomeScreenWithFileDropZone: 'Écran d’accueil avec zone de dépôt de fichiers'
+		welcomeScreenWithFileDropZone: 'Écran d’accueil avec zone de dépôt de fichiers',
+		sendRejectedBusy: 'Attendez la fin de la réponse en cours, puis renvoyez le message.',
+		sendRejectedContextChanged:
+			'La conversation a changé avant l’envoi. Le message n’a pas été envoyé ; renvoyez-le.',
+		sendRejectedEmpty:
+			'Il n’y a rien à envoyer. Ajoutez un message ou une pièce jointe prise en charge.',
+		sendFailed: 'Le message n’a pas pu être envoyé. Votre brouillon a été conservé.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

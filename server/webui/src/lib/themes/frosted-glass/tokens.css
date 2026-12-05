@@ -28,6 +28,8 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme {
 	--llampart-theme-wallpaper: none;
 	--llampart-input-backdrop-filter: blur(0.5rem);
 	--llampart-frosted-surface-border: rgba(255, 255, 255, 0.19);
+	--llampart-content-frame-border-color: rgba(255, 255, 255, 0.12);
+	--llampart-frosted-image-frame-inset: 0.35rem;
 	--llampart-frosted-surface-bg: var(--llampart-glass-white-140, rgba(255, 255, 255, 0.14));
 	/* Composer alone adds milk to the runtime-resolved glass, retaining its
 	   wallpaper tint and user material preferences. Message glass is unchanged. */

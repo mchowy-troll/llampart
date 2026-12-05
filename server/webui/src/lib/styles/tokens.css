@@ -45,14 +45,17 @@
 
 	/* Base UI primitives shared by Tailwind's theme bridge and app layers. */
 	--radius: 0.625rem;
-	/* Message shell owns the nested reasoning/tool geometry across themes. */
+	/* One frame geometry for content inside a message: code blocks, tables, charts,
+	   Mermaid diagrams, interactive forms, math blocks, visualization fallbacks,
+	   images and the reasoning/tool panels. Themes own only the border color. */
+	--llampart-content-frame-radius: 0.75rem;
+	--llampart-content-frame-border-width: 1px;
+	--llampart-content-frame-border-color: color-mix(in oklch, var(--border) 30%, transparent);
+	/* Agentic message shell (outer bubble); reasoning/tool panels use the content frame. */
 	--llampart-message-shell-radius: 0.75rem;
-	--llampart-message-panel-radius: max(
-		0.375rem,
-		calc(var(--llampart-message-shell-radius) - 0.25rem)
-	);
-	--llampart-message-panel-border: color-mix(in oklch, var(--border) 70%, transparent);
-	--llampart-message-panel-border-width: 1px;
+	--llampart-message-panel-radius: var(--llampart-content-frame-radius);
+	--llampart-message-panel-border: var(--llampart-content-frame-border-color);
+	--llampart-message-panel-border-width: var(--llampart-content-frame-border-width);
 	--llampart-message-panel-inset: 1rem;
 	--layer-popover: 1000000;
 

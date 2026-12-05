@@ -708,7 +708,13 @@ export const it: TranslationDictionary = {
 		startRecording: 'Avvia registrazione',
 		currentModelDoesNotSupportAudio: 'Il modello attuale non supporta l’audio',
 		chatInterfaceWithFileDropZone: 'Interfaccia chat con area di rilascio file',
-		welcomeScreenWithFileDropZone: 'Schermata iniziale con area di rilascio file'
+		welcomeScreenWithFileDropZone: 'Schermata iniziale con area di rilascio file',
+		sendRejectedBusy:
+			'Attendi il termine della risposta corrente, quindi invia di nuovo il messaggio.',
+		sendRejectedContextChanged:
+			'La conversazione è cambiata prima dell’invio. Il messaggio non è stato inviato; invialo di nuovo.',
+		sendRejectedEmpty: 'Non c’è nulla da inviare. Aggiungi un messaggio o un allegato supportato.',
+		sendFailed: 'Impossibile inviare il messaggio. La bozza è stata conservata.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

@@ -5,32 +5,17 @@
 	import { modelsStore, modelOptions } from '$lib/stores/models.svelte';
 	import { isRouterMode } from '$lib/stores/backend.svelte';
 	import { onMount } from 'svelte';
-	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { readUrlIntent, stripUrlIntent, type UrlIntent } from '$lib/utils/url-intent';
 
-	let qParam = $derived(page.url.searchParams.get('q'));
-	let modelParam = $derived(page.url.searchParams.get('model'));
-	let newChatParam = $derived(page.url.searchParams.get('new_chat'));
+	let mounted = false;
 
 	// Dialog state for model not available error
 	let showModelNotAvailable = $state(false);
 	let requestedModelName = $state('');
 	let availableModelNames = $derived(modelOptions().map((m) => m.model));
 
-	/**
-	 * Clear URL params after message is sent to prevent re-sending on refresh
-	 */
-	function clearUrlParams() {
-		const url = new URL(page.url.href);
-
-		url.searchParams.delete('q');
-		url.searchParams.delete('model');
-		url.searchParams.delete('new_chat');
-
-		void goto(url, { shallow: true, replace: true, state: {} });
-	}
-
-	async function handleUrlParams() {
+	async function handleUrlIntent({ q, model: modelParam }: UrlIntent) {
 		await modelsStore.fetch();
 
 		if (modelParam) {
@@ -54,16 +39,26 @@
 			}
 		}
 
-		// Handle ?q= parameter - create new conversation and send message
-		if (qParam !== null) {
-			await conversationsStore.createConversation();
-			clearUrlParams();
-		} else if (modelParam || newChatParam === 'true') {
-			clearUrlParams();
+		// Handle ?q= parameter - a send without an active conversation creates it
+		// and navigates to it, so no separate createConversation() here.
+		if (q !== null) {
+			if (!mounted || conversationsStore.activeConversation) return;
+			// The address is already clean; rejection leaves nothing to retry.
+			await chatStore.beginSendMessage(q).admission;
 		}
 	}
 
 	async function initializeHomeRoute(): Promise<void> {
+		// Consume the URL intent before any navigation: hash navigations resolve against the
+		// full address, so a `?q=`/`?model=` left in `location.search` would reach the chat
+		// route (second send attempt, repeated model dialog). Deliberate cost: a reload in the
+		// moment before the user message is persisted loses the `?q=` text.
+		const intent = readUrlIntent(location.href);
+		const strippedHref = stripUrlIntent(location.href);
+		if (strippedHref !== location.href) {
+			await goto(strippedHref, { shallow: true, replace: true, state: {} });
+		}
+
 		if (!isConversationsInitialized()) {
 			await conversationsStore.initialize();
 		}
@@ -85,16 +80,21 @@
 			}
 		}
 
-		// Handle URL params only if we have ?q= or ?model= or ?new_chat=true
-		if (qParam !== null || modelParam !== null || newChatParam === 'true') {
-			await handleUrlParams();
+		// Handle the URL intent only if we had ?q= or ?model= or ?new_chat=true
+		if (intent.q !== null || intent.model !== null || intent.newChat === 'true') {
+			await handleUrlIntent(intent);
 		}
 	}
 
 	onMount(() => {
+		mounted = true;
 		void initializeHomeRoute().catch((error) => {
 			console.error('Failed to initialize home route:', error);
 		});
+
+		return () => {
+			mounted = false;
+		};
 	});
 </script>
 

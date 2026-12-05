@@ -7,6 +7,31 @@ import {
 import { MOTION_WORK_BUDGET, RevealTiming, revealOpacity } from './timing';
 import type { RevealRecord } from './types';
 
+/** Same source template ⇒ the committed block HTML may be reused verbatim. Value
+ * equality, because a render-policy change (stream end) re-transforms every block. */
+export function sameTextTemplate(prior: TextTemplate | undefined, next: TextTemplate): boolean {
+	if (prior === next) return true;
+	if (!prior || prior.html !== next.html || prior.leaves.length !== next.leaves.length)
+		return false;
+	return prior.leaves.every((leaf, index) => {
+		const other = next.leaves[index];
+		return (
+			leaf.semanticId === other.semanticId &&
+			leaf.sourceStart === other.sourceStart &&
+			leaf.sourceEnd === other.sourceEnd &&
+			leaf.kind === other.kind &&
+			leaf.displayedText === other.displayedText &&
+			leaf.ranges.length === other.ranges.length &&
+			leaf.ranges.every(
+				(range, at) =>
+					range.start === other.ranges[at].start &&
+					range.end === other.ranges[at].end &&
+					range.text === other.ranges[at].text
+			)
+		);
+	});
+}
+
 interface Accepted {
 	start: number;
 	end: number;

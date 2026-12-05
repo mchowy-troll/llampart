@@ -35,8 +35,8 @@ export class TextSourceCache {
 		string,
 		{ raw: string; displayed: string; ranges: TextLeaf['ranges'] }
 	>();
-	map(raw: string, displayed: string, start: number, code: boolean) {
-		const key = `${start}:${code}`;
+	map(raw: string, displayed: string, start: number, code: boolean, table = false) {
+		const key = `${start}:${code}:${table}`;
 		const previous = this.leaves.get(key);
 		let ranges: TextLeaf['ranges'];
 		if (
@@ -50,16 +50,20 @@ export class TextSourceCache {
 			const last = previous.ranges.at(-1)!;
 			const prefix = previous.ranges.slice(0, -1);
 			const displayedOffset = previous.displayed.length - last.text.length;
-			ranges = [
-				...prefix,
-				...mapText(
-					raw.slice(last.start - start),
-					displayed.slice(displayedOffset),
-					last.start,
-					code
-				)
-			];
-		} else ranges = mapText(raw, displayed, start, code);
+			const suffix = mapText(
+				raw.slice(last.start - start),
+				displayed.slice(displayedOffset),
+				last.start,
+				code,
+				table
+			);
+			ranges = suffix.length ? [...prefix, ...suffix] : mapText(raw, displayed, start, code, table);
+		} else ranges = mapText(raw, displayed, start, code, table);
+		if (!ranges.length) {
+			// Unmapped leaf: never reuse it as a prefix for the next revision.
+			this.leaves.delete(key);
+			return ranges;
+		}
 		const consumed = (ranges.at(-1)?.end ?? start) - start;
 		this.leaves.set(key, { raw: raw.slice(0, consumed), displayed, ranges });
 		return ranges;
@@ -93,12 +97,15 @@ function decodeReference(reference: string): string {
 
 /** Build a source/decoded tape using the SAME CommonMark parser, then group it
  * by displayed graphemes. A grapheme can span several entities; one entity can
- * produce several graphemes. Neither situation can be mapped by JS char counts. */
+ * produce several graphemes. Neither situation can be mapped by JS char counts.
+ * Returns no ranges when the displayed text cannot be matched to its source:
+ * the caller renders that leaf statically, never failing the whole render. */
 export function mapText(
 	raw: string,
 	displayed: string,
 	start: number,
-	code = false
+	code = false,
+	table = false
 ): TextLeaf['ranges'] {
 	let cursor = 0,
 		offset = 0;
@@ -107,7 +114,11 @@ export function mapText(
 		const begin = cursor;
 		let token = String.fromCodePoint(raw.codePointAt(cursor)!);
 		let consumed = token.length;
-		if (
+		if (table && code && token === '\\' && /[\\|]/.test(raw[cursor + 1] ?? '')) {
+			// mdast-util-gfm-table (exitCodeText): `\|` → `|`, `\\` stays two characters.
+			token = raw[cursor + 1] === '|' ? '|' : '\\\\';
+			consumed = 2;
+		} else if (
 			!code &&
 			token === '\\' &&
 			/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.test(raw[cursor + 1] ?? '')
@@ -128,7 +139,7 @@ export function mapText(
 		} else if (token === '\r') {
 			token = '\n';
 			consumed = raw[cursor + 1] === '\n' ? 2 : 1;
-		} else if (token === '\0') token = '\uFFFD';
+		} else if (token === '\0' && !displayed.startsWith(token, offset)) token = '\uFFFD';
 		if (code && token === '\n' && displayed[offset] === ' ') token = ' ';
 		if (!displayed.startsWith(token, offset)) {
 			// Mapped mdast ranges can cross quote/list indentation stripped by
@@ -137,7 +148,7 @@ export function mapText(
 				cursor += consumed;
 				continue;
 			}
-			throw new Error(`Unmapped renderer text at UTF-16 source offset ${start + cursor}`);
+			return [];
 		}
 		tape.push({
 			start: start + begin,
@@ -150,8 +161,7 @@ export function mapText(
 	}
 	// rehype appends a presentation newline to <code> at EOF.
 	if (offset < displayed.length) {
-		if (!code || !/^\n+$/.test(displayed.slice(offset)))
-			throw new Error('Unmapped renderer suffix');
+		if (!code || !/^\n+$/.test(displayed.slice(offset))) return [];
 		tape.push({ start: start + cursor, end: start + cursor, from: offset, to: displayed.length });
 	}
 	const units: { start: number; end: number; text: string }[] = [];
@@ -169,6 +179,16 @@ export function mapText(
 		} else units.push(range);
 	}
 	return units;
+}
+
+/** The ledger renders a leaf from its ranges, so they must spell its exact text. */
+function coversText(ranges: TextLeaf['ranges'], text: string) {
+	let offset = 0;
+	for (const range of ranges) {
+		if (!text.startsWith(range.text, offset)) return false;
+		offset += range.text.length;
+	}
+	return offset === text.length;
 }
 
 /** Called on the owner's HAST before stringify. No TreeWalker, KaTeX/SVG/controls
@@ -213,8 +233,13 @@ export function textTemplate(
 		for (const child of node.children) if (child.type === 'element') focusScopes(child);
 	}
 	if (!annotateOnly) focusScopes(tree);
-	function walk(parent: Root | Element, code?: { raw: string; start: number; offset: number }) {
+	function walk(
+		parent: Root | Element,
+		code?: { raw: string; start: number; offset: number; table: boolean },
+		table = false
+	) {
 		if (parent.type === 'element') {
+			table ||= parent.tagName === 'td' || parent.tagName === 'th';
 			const classes = parent.properties.className;
 			if (['table', 'pre'].includes(parent.tagName) && parent.position) {
 				parent.properties['data-motion-content-id'] =
@@ -254,7 +279,7 @@ export function textTemplate(
 						contentStart++;
 					}
 				}
-				code = { raw, start: contentStart, offset: 0 };
+				code = { raw, start: contentStart, offset: 0, table };
 			}
 		}
 		for (let i = 0; i < parent.children.length; i++) {
@@ -271,7 +296,7 @@ export function textTemplate(
 				continue;
 			}
 			if (child.type === 'element') {
-				walk(child, code);
+				walk(child, code, table);
 				continue;
 			}
 			if (child.type !== 'text' || (!child.position && !code && !child.data?.llampartRanges))
@@ -289,8 +314,15 @@ export function textTemplate(
 			const ranges =
 				mapped ??
 				(cache
-					? cache.map(raw, child.value, start, !!code)
-					: mapText(raw, child.value, start, !!code));
+					? cache.map(raw, child.value, start, !!code, code?.table)
+					: mapText(raw, child.value, start, !!code, code?.table));
+			if (!coversText(ranges, child.value)) {
+				// Unmapped leaf: keep the renderer's own text node. It renders exactly
+				// as without provenance, only without a reveal; the rest of the code
+				// element after it is left static too.
+				if (code) code.offset = code.raw.length;
+				continue;
+			}
 			if (code) code.offset = (ranges.at(-1)?.end ?? start) - code.start;
 			if (annotateOnly) {
 				child.data = { ...child.data, llampartRanges: ranges };

@@ -706,7 +706,12 @@ export const da: TranslationDictionary = {
 		startRecording: 'Start optagelse',
 		currentModelDoesNotSupportAudio: 'Den aktuelle model understøtter ikke lyd',
 		chatInterfaceWithFileDropZone: 'Chatgrænseflade med slipzone til filer',
-		welcomeScreenWithFileDropZone: 'Velkomstskærm med slipzone til filer'
+		welcomeScreenWithFileDropZone: 'Velkomstskærm med slipzone til filer',
+		sendRejectedBusy: 'Vent, til det aktuelle svar er færdigt, og send derefter beskeden igen.',
+		sendRejectedContextChanged:
+			'Samtalen ændrede sig før afsendelse. Beskeden blev ikke sendt; send den igen.',
+		sendRejectedEmpty: 'Der er intet at sende. Tilføj en besked eller en understøttet vedhæftning.',
+		sendFailed: 'Beskeden kunne ikke sendes. Din kladde er bevaret.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

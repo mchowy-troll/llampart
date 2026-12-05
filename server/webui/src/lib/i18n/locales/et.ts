@@ -694,7 +694,12 @@ export const et: TranslationDictionary = {
 		startRecording: 'Alusta salvestamist',
 		currentModelDoesNotSupportAudio: 'Praegune mudel ei toeta heli',
 		chatInterfaceWithFileDropZone: 'Vestlusliides failide lohistamise alaga',
-		welcomeScreenWithFileDropZone: 'Tervituskuva failide lohistamise alaga'
+		welcomeScreenWithFileDropZone: 'Tervituskuva failide lohistamise alaga',
+		sendRejectedBusy: 'Oota, kuni praegune vastus valmib, ja saada sõnum siis uuesti.',
+		sendRejectedContextChanged:
+			'Vestlus muutus enne saatmist. Sõnumit ei saadetud; saada see uuesti.',
+		sendRejectedEmpty: 'Pole midagi saata. Lisa sõnum või toetatud manus.',
+		sendFailed: 'Sõnumi saatmine ebaõnnestus. Mustand on alles.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

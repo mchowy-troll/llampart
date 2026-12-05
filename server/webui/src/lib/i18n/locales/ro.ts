@@ -704,7 +704,12 @@ export const ro: TranslationDictionary = {
 		startRecording: 'Începe înregistrarea',
 		currentModelDoesNotSupportAudio: 'Modelul actual nu acceptă conținut audio',
 		chatInterfaceWithFileDropZone: 'Interfață de conversație cu zonă pentru plasarea fișierelor',
-		welcomeScreenWithFileDropZone: 'Ecran de bun venit cu zonă pentru plasarea fișierelor'
+		welcomeScreenWithFileDropZone: 'Ecran de bun venit cu zonă pentru plasarea fișierelor',
+		sendRejectedBusy: 'Așteaptă finalizarea răspunsului curent, apoi trimite din nou mesajul.',
+		sendRejectedContextChanged:
+			'Conversația s-a schimbat înainte de trimitere. Mesajul nu a fost trimis; trimite-l din nou.',
+		sendRejectedEmpty: 'Nu există nimic de trimis. Adaugă un mesaj sau un atașament acceptat.',
+		sendFailed: 'Mesajul nu a putut fi trimis. Ciorna a fost păstrată.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

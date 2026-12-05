@@ -46,17 +46,23 @@
    Shared owner for pending attachment strip layout in the composer. */
 
 .llampart-attachments-strip {
+	/* One inset for the frame edge: top and inline offsets of the strip content are equal. */
+	--llampart-composer-attachments-inset: 1rem;
+	/* Distance from the strip content to the composer body below (unchanged). */
+	--llampart-composer-attachments-gap-below: 1.75rem;
+
 	display: flex;
 	min-width: 0;
 	flex-direction: column;
-	gap: 0.5rem;
-	padding-top: 0.25rem;
+	gap: 0.75rem;
+	padding-top: var(--llampart-composer-attachments-inset);
+	padding-bottom: var(--llampart-composer-attachments-gap-below);
 }
 
 .llampart-attachments-strip-action {
 	display: flex;
 	justify-content: flex-end;
-	padding-inline: 1rem;
+	padding-inline: var(--llampart-composer-attachments-inset);
 }
 
 .llampart-attachments-strip-row {
@@ -65,7 +71,7 @@
 	align-items: center;
 	gap: 0.75rem;
 	overflow: visible;
-	padding: 0.25rem 1rem 0.5rem;
+	padding-inline: var(--llampart-composer-attachments-inset);
 }
 
 /* /llampart-composer-attachment-strip-layout */

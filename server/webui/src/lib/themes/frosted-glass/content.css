@@ -81,7 +81,8 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-visualization
 		--llampart-visualization-surface,
 		var(--llampart-glass-white-110, rgba(255, 255, 255, 0.11))
 	) !important;
-	border: 1px solid rgba(255, 255, 255, 0.12) !important;
+	border: var(--llampart-content-frame-border-width) solid
+		var(--llampart-content-frame-border-color) !important;
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.1),
 		0 1px 2px rgba(0, 0, 0, 0.03),
@@ -286,6 +287,7 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	.llampart-markdown-content
 	blockquote:hover {
 	background: var(--llampart-rendered-quote-hover, rgba(255, 255, 255, 0.12)) !important;
+	transform: translateX(2px);
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme
@@ -298,8 +300,9 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 html[data-theme='frosted-glass'].has-frosted-glass-theme
 	.llampart-markdown-content
 	:is(.llampart-image-frame, img:not(.llampart-image-frame img)):not(.image-zoom-overlay img) {
-	padding: 0.35rem;
-	border: 1px solid rgba(255, 255, 255, 0.14) !important;
+	padding: var(--llampart-frosted-image-frame-inset);
+	border: var(--llampart-content-frame-border-width) solid
+		var(--llampart-content-frame-border-color) !important;
 	background: var(--llampart-glass-white-100, rgba(255, 255, 255, 0.1)) !important;
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.1),
@@ -310,6 +313,17 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 		blur(10px) saturate(104%)
 	) !important;
 	backdrop-filter: var(--llampart-glass-filter-10-104, blur(10px) saturate(104%)) !important;
+}
+
+/* The image follows its glass frame's corners, inset by the frame padding. */
+html[data-theme='frosted-glass'].has-frosted-glass-theme
+	.llampart-markdown-content
+	.llampart-image-frame
+	> img {
+	border-radius: max(
+		0px,
+		calc(var(--llampart-content-frame-radius) - var(--llampart-frosted-image-frame-inset))
+	);
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme
@@ -334,7 +348,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-agentic-panel {
 	position: relative !important;
 	color: #000000 !important;
-	--llampart-message-panel-border: rgba(255, 255, 255, 0.26);
 	background: var(--llampart-glass-white-280, rgba(255, 255, 255, 0.28)) !important;
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.18),

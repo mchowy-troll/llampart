@@ -714,7 +714,14 @@ export const nl: TranslationDictionary = {
 		startRecording: 'Opname starten',
 		currentModelDoesNotSupportAudio: 'Het huidige model ondersteunt geen audio',
 		chatInterfaceWithFileDropZone: 'Chatinterface met een gebied om bestanden neer te zetten',
-		welcomeScreenWithFileDropZone: 'Welkomstscherm met een gebied om bestanden neer te zetten'
+		welcomeScreenWithFileDropZone: 'Welkomstscherm met een gebied om bestanden neer te zetten',
+		sendRejectedBusy:
+			'Wacht tot het huidige antwoord klaar is en verstuur het bericht daarna opnieuw.',
+		sendRejectedContextChanged:
+			'Het gesprek is vóór het verzenden gewijzigd. Het bericht is niet verzonden; verstuur het opnieuw.',
+		sendRejectedEmpty:
+			'Er is niets om te verzenden. Voeg een bericht of een ondersteunde bijlage toe.',
+		sendFailed: 'Het bericht kon niet worden verzonden. Je concept is bewaard.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

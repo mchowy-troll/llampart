@@ -722,7 +722,13 @@ export const el: TranslationDictionary = {
 		startRecording: 'Έναρξη ηχογράφησης',
 		currentModelDoesNotSupportAudio: 'Το τρέχον μοντέλο δεν υποστηρίζει ήχο',
 		chatInterfaceWithFileDropZone: 'Διεπαφή συνομιλίας με περιοχή απόθεσης αρχείων',
-		welcomeScreenWithFileDropZone: 'Οθόνη υποδοχής με περιοχή απόθεσης αρχείων'
+		welcomeScreenWithFileDropZone: 'Οθόνη υποδοχής με περιοχή απόθεσης αρχείων',
+		sendRejectedBusy: 'Περιμένετε να ολοκληρωθεί η τρέχουσα απάντηση και στείλτε ξανά το μήνυμα.',
+		sendRejectedContextChanged:
+			'Η συνομιλία άλλαξε πριν από την αποστολή. Το μήνυμα δεν στάλθηκε· στείλτε το ξανά.',
+		sendRejectedEmpty:
+			'Δεν υπάρχει τίποτα για αποστολή. Προσθέστε ένα μήνυμα ή ένα υποστηριζόμενο συνημμένο.',
+		sendFailed: 'Δεν ήταν δυνατή η αποστολή του μηνύματος. Το πρόχειρο διατηρήθηκε.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

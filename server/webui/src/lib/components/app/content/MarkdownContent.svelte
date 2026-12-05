@@ -54,7 +54,7 @@
 	import type { DatabaseMessageExtra } from '$lib/types/database';
 	import { config } from '$lib/stores/settings.svelte';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
-	import { RenderedTextLedger } from '$lib/motion/rendered-text';
+	import { RenderedTextLedger, sameTextTemplate } from '$lib/motion/rendered-text';
 	import { textReveal } from '$lib/motion/text-reveal';
 	import { markdownContentEntrance } from '$lib/motion/markdown-content';
 	import { contentEntrance } from '$lib/motion/content-entrance';
@@ -624,10 +624,13 @@
 			blocks: blocks.map((block) => {
 				if (block.kind !== 'html' || !block.template) return block;
 				const prior = previous.get(block.id);
+				// Also after the stream ends: a changed {@html} string would replace the
+				// block's DOM (images, KaTeX, hover). Settled spans already show opacity 1.
 				if (
-					revealActive &&
-					prior?.template === block.template &&
-					prior.contentHash === block.contentHash
+					key === previousKey &&
+					prior?.kind === 'html' &&
+					prior.contentHash === block.contentHash &&
+					sameTextTemplate(prior.template, block.template)
 				) {
 					textLedger.include(block.template);
 					reused.add(prior);
@@ -2335,7 +2338,7 @@
 
 	/* Images */
 	div :global(img) {
-		border-radius: 0.5rem;
+		border-radius: var(--llampart-content-frame-radius);
 		box-shadow:
 			0 1px 3px 0 rgb(0 0 0 / 0.1),
 			0 1px 2px -1px rgb(0 0 0 / 0.1);
@@ -2348,9 +2351,10 @@
 
 	div :global(.code-block-wrapper) {
 		margin: 1.5rem 0;
-		border-radius: 0.75rem;
+		border-radius: var(--llampart-content-frame-radius);
 		overflow: visible;
-		border: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
+		border: var(--llampart-content-frame-border-width) solid
+			var(--llampart-content-frame-border-color);
 		background: var(--code-background);
 		box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 		min-height: var(--min-message-height);
@@ -2502,6 +2506,7 @@
 	div :global(blockquote:hover) {
 		border-left-width: 6px;
 		background: var(--muted);
+		transform: translateX(2px);
 	}
 
 	div :global(blockquote::before) {
@@ -2521,7 +2526,15 @@
 		cursor: pointer;
 	}
 
-	div :global(img:hover) {
+	/* A framed image grows with its frame; the frame owns the hover lift and shadow. */
+	div :global(.llampart-image-frame) {
+		transition:
+			transform 0.3s ease,
+			box-shadow 0.3s ease;
+	}
+
+	div :global(:is(.llampart-image-frame, img:not(.llampart-image-frame img)):hover) {
+		transform: scale(1.02);
 		box-shadow:
 			0 10px 15px -3px rgb(0 0 0 / 0.1),
 			0 4px 6px -4px rgb(0 0 0 / 0.1);
@@ -2578,8 +2591,9 @@
 		max-height: none;
 		margin: 1.5rem 0;
 		overflow: hidden;
-		border: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
-		border-radius: 0.75rem;
+		border: var(--llampart-content-frame-border-width) solid
+			var(--llampart-content-frame-border-color);
+		border-radius: var(--llampart-content-frame-radius);
 		background: var(--code-background);
 		box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 	}
@@ -2878,7 +2892,7 @@
 		justify-content: center;
 		margin: 1.5rem 0;
 		padding: 1.5rem;
-		border-radius: 0.5rem;
+		border-radius: var(--llampart-content-frame-radius);
 		background: var(--muted);
 		border: 1px dashed var(--border);
 	}

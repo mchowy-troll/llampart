@@ -13,6 +13,7 @@
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { t } from '$lib/i18n';
+import { toast } from 'svelte-sonner';
 import { DatabaseService } from '$lib/services/database.service';
 import { ChatService } from '$lib/services/chat.service';
 import {
@@ -244,6 +245,8 @@ class ChatStore {
 		if (branch.selected && selection.isCurrent()) selection.expectedCurrentNode = branch.message.id;
 	}
 	private composerDrafts = new Map<string, ChatComposerDraft>();
+	/** Last minimal-mode omitted option list announced per conversation in this session. */
+	private minimalOmittedNotices = new Map<string, string>();
 	private composerDraftVersion = $state(0);
 	private systemMessageSaveLocks = new Set<string>();
 	private activeConversationId = $state<string | null>(null);
@@ -501,6 +504,14 @@ class ChatStore {
 			this.setProcessingState(convId, null);
 		}
 		this.setStreamingActive(false);
+	}
+
+	/** Once per conversation per session, again only when the omitted list changes. */
+	private notifyMinimalOmitted(convId: string, omitted: string[]): void {
+		const signature = [...new Set(omitted)].sort().join('\n');
+		if (this.minimalOmittedNotices.get(convId) === signature) return;
+		this.minimalOmittedNotices.set(convId, signature);
+		toast.info(t('settings.minimalContextOmitted').replace('{keys}', () => omitted.join(', ')));
 	}
 
 	private showErrorDialog(state: ErrorDialogState | null): void {
@@ -1080,16 +1091,18 @@ class ChatStore {
 						},
 						error
 					);
-					this.showErrorDialog({
-						type:
-							failure.name === 'TimeoutError' ? ErrorDialogType.TIMEOUT : ErrorDialogType.SERVER,
-						message: failure.message,
-						contextInfo: (
-							failure as Error & {
-								contextInfo?: { n_prompt_tokens: number; n_ctx: number };
-							}
-						).contextInfo
-					});
+					// The composer presents its own rejection; other callers keep the dialog.
+					if (!draft)
+						this.showErrorDialog({
+							type:
+								failure.name === 'TimeoutError' ? ErrorDialogType.TIMEOUT : ErrorDialogType.SERVER,
+							message: failure.message,
+							contextInfo: (
+								failure as Error & {
+									contextInfo?: { n_prompt_tokens: number; n_ctx: number };
+								}
+							).contextInfo
+						});
 				}
 				return reject(reason, failure);
 			} finally {
@@ -2189,6 +2202,7 @@ class ChatStore {
 					operationModel,
 					providerRequestContext,
 					stream: true,
+					onOptionsOmitted: (omitted) => this.notifyMinimalOmitted(convId, omitted),
 					onProviderResult: (event) => {
 						if (!acceptsCallbacks()) return;
 						if (event.refusal || event.toolCalls?.length) formDecisionRefused = true;
@@ -2230,7 +2244,9 @@ class ChatStore {
 								content: raw,
 								reasoningContent: streamedReasoningContent || reasoningContent,
 								toolCalls: toolCalls || '',
-								timings: persistedTimings
+								timings: persistedTimings,
+								// A completed response has nothing to resume; Dexie deletes undefined fields.
+								streamCheckpoint: undefined
 							};
 							await DatabaseService.updateMessage(
 								currentAssistantMessageId,
@@ -2256,7 +2272,9 @@ class ChatStore {
 							content,
 							reasoningContent: reasoning || undefined,
 							toolCalls: toolCalls || '',
-							timings: persistedTimings
+							timings: persistedTimings,
+							// A completed response has nothing to resume; Dexie deletes undefined fields.
+							streamCheckpoint: undefined
 						};
 						await modelWrites;
 						if (!completedForm.isCurrent()) {
@@ -2281,7 +2299,8 @@ class ChatStore {
 								: {}),
 							content,
 							reasoningContent: reasoning || undefined,
-							toolCalls: toolCalls || ''
+							toolCalls: toolCalls || '',
+							streamCheckpoint: undefined
 						};
 						if (persistedTimings) uiUpdate.timings = persistedTimings;
 						if (resolvedModel) uiUpdate.model = resolvedModel;
@@ -2771,7 +2790,9 @@ class ChatStore {
 								toolCalls: serializedToolCalls ?? '',
 								...(assistantMessage.model ? { model: assistantMessage.model } : {}),
 								...(assistantMessage.modelInfo ? { modelInfo: assistantMessage.modelInfo } : {}),
-								timings: withContextTotal(mergeGenerationTimings(resumeTimings, timings))
+								timings: withContextTotal(mergeGenerationTimings(resumeTimings, timings)),
+								// A completed resume has nothing left to resume; Dexie deletes undefined fields.
+								streamCheckpoint: undefined
 							};
 							await DatabaseService.updateMessage(assistantMessage.id, update, ownsOperation);
 							if (!ownsOperation()) return;
@@ -2884,7 +2905,8 @@ class ChatStore {
 						? { reasoningContent: streamingMessage.reasoningContent }
 						: {})
 				};
-				if (streamingMessage.timings) updateData.timings = streamingMessage.timings;
+				if (streamingMessage.timings)
+					updateData.timings = $state.snapshot(streamingMessage.timings);
 				await DatabaseService.updateMessage(streamingMessage.id, updateData, isCurrent, {
 					preserveInteractiveForm: true
 				});
@@ -2949,7 +2971,7 @@ class ChatStore {
 				activeConv.id,
 				messageId,
 				newContent,
-				messageToUpdate.extra,
+				$state.snapshot(messageToUpdate.extra),
 				branchSelection
 			);
 			conversationsStore.messagePublished(activeConv.id);
@@ -3273,7 +3295,7 @@ class ChatStore {
 						toolCalls: msg.toolCalls || '',
 						children: [],
 						model: msg.model,
-						modelInfo: msg.modelInfo
+						modelInfo: $state.snapshot(msg.modelInfo)
 					},
 					msg.parent!,
 					branchSelection

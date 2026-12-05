@@ -109,6 +109,35 @@ describe('conversation import format', () => {
 		);
 	});
 
+	it('omits the connection-bound streamCheckpoint cursor from exported messages', () => {
+		const message = {
+			id: 'checkpointed',
+			convId: 'checkpoint',
+			type: 'text' as const,
+			timestamp: 1,
+			role: 'assistant' as const,
+			content: 'answer',
+			parent: null,
+			children: [],
+			toolCalls: '',
+			streamCheckpoint: { streamIdentity: 'stream', bytesReceived: 125 }
+		};
+		const envelope = createConversationExportEnvelope(
+			[
+				{
+					conv: { id: 'checkpoint', name: 'Checkpoint', currNode: 'checkpointed', lastModified: 1 },
+					messages: [message]
+				}
+			],
+			'1.8.2'
+		);
+
+		const [exported] = envelope.conversations[0].messages;
+		expect(exported).not.toHaveProperty('streamCheckpoint');
+		expect(message.streamCheckpoint).toEqual({ streamIdentity: 'stream', bytesReceived: 125 });
+		expect(parseConversationImport(envelope)[0].messages[0]).not.toHaveProperty('streamCheckpoint');
+	});
+
 	it('migrates shipped single-object and array V0 exports', () => {
 		expect(parseConversationImport(exportedConversation)).toEqual([exportedConversation]);
 		expect(parseConversationImport([exportedConversation])).toEqual([exportedConversation]);

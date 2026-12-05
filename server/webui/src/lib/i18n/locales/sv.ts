@@ -702,7 +702,13 @@ export const sv: TranslationDictionary = {
 		startRecording: 'Starta inspelning',
 		currentModelDoesNotSupportAudio: 'Den aktuella modellen saknar ljudstöd',
 		chatInterfaceWithFileDropZone: 'Chattgränssnitt med släppyta för filer',
-		welcomeScreenWithFileDropZone: 'Välkomstskärm med släppyta för filer'
+		welcomeScreenWithFileDropZone: 'Välkomstskärm med släppyta för filer',
+		sendRejectedBusy: 'Vänta tills det aktuella svaret är klart och skicka sedan meddelandet igen.',
+		sendRejectedContextChanged:
+			'Konversationen ändrades innan meddelandet skickades. Det skickades inte; skicka det igen.',
+		sendRejectedEmpty:
+			'Det finns inget att skicka. Lägg till ett meddelande eller en bilaga som stöds.',
+		sendFailed: 'Meddelandet kunde inte skickas. Ditt utkast har sparats.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

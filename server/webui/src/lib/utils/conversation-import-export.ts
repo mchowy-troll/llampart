@@ -442,6 +442,7 @@ export function createConversationExportEnvelope(
 				// Connection-bound continuation/telemetry remains internal in V2.
 				const exported = { ...message };
 				delete exported.providerContinuation;
+				delete exported.streamCheckpoint;
 				if (exported.timings) {
 					const timings = { ...exported.timings };
 					delete timings.provider;

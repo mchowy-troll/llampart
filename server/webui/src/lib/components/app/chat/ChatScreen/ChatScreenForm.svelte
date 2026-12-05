@@ -3,7 +3,12 @@
 	import ChatForm from '$lib/components/app/chat/ChatForm/ChatForm.svelte';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import type { ChatComposerDraft, ChatSendAdmission } from '$lib/types/chat';
+	import { t } from '$lib/i18n';
+	import type {
+		ChatComposerDraft,
+		ChatSendAdmission,
+		ChatSendRejectionReason
+	} from '$lib/types/chat';
 
 	interface Props {
 		class?: string;
@@ -54,13 +59,26 @@
 			if (result?.status === 'accepted') {
 				chatFormRef?.resetTextareaHeight();
 			} else if (result?.status === 'rejected' && result.reason !== 'cancelled') {
-				toast.error(result.error?.message ?? `Message not accepted: ${result.reason}`);
+				showRejection(result.reason, result.error);
 			}
 		} catch (error) {
 			// No optimistic clearing: even an unexpected pre-admission exception
 			// leaves the draft with its original store owner.
-			toast.error(error instanceof Error ? error.message : 'Message not accepted');
+			showRejection('preparation-failed', error instanceof Error ? error : undefined);
 		}
+	}
+
+	/** The only presentation channel for sends rejected before admission. */
+	function showRejection(reason: ChatSendRejectionReason, error?: Error) {
+		// Fixed reasons carry only the store's technical default message.
+		if (reason === 'busy') return toast.error(t('chat.sendRejectedBusy'));
+		if (reason === 'context-changed') return toast.error(t('chat.sendRejectedContextChanged'));
+		if (reason === 'invalid-input') return toast.error(t('chat.sendRejectedEmpty'));
+		const title = t(
+			reason === 'attachment-failed' ? 'attachments.fileUploadError' : 'chat.sendFailed'
+		);
+		const detail = error?.message;
+		toast.error(title, { description: detail && detail !== title ? detail : undefined });
 	}
 
 	function handleFilesAdd(files: File[]) {

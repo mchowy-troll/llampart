@@ -18,6 +18,10 @@
 		promptMs?: number;
 		isLive?: boolean;
 		isProcessingPrompt?: boolean;
+		/** Backend-reported PP rate for the live branch, used only until `timings` exist. */
+		livePromptPerSecond?: number;
+		/** Backend-reported TG rate for the live branch, used only until `timings` exist. */
+		liveTokensPerSecond?: number;
 		initialView?: ChatMessageStatsView;
 		agenticTimings?: ChatMessageAgenticTimings;
 		onActiveViewChange?: (view: ChatMessageStatsView) => void;
@@ -33,6 +37,8 @@
 		promptMs,
 		isLive = false,
 		isProcessingPrompt = false,
+		livePromptPerSecond,
+		liveTokensPerSecond,
 		initialView = ChatMessageStatsView.GENERATION,
 		agenticTimings,
 		onActiveViewChange,
@@ -76,20 +82,24 @@
 		}
 	});
 
+	let tokensPerSecond = $derived(
+		timings ? getMessageStatistics(timings, 'generation').tokensPerSecond : liveTokensPerSecond
+	);
+
 	let hasGenerationStats = $derived(
-		getMessageStatistics(timings, 'generation').tokensPerSecond !== undefined ||
+		tokensPerSecond !== undefined ||
 			(predictedTokens !== undefined &&
 				predictedTokens > 0 &&
 				predictedMs !== undefined &&
 				predictedMs > 0)
 	);
-
-	let tokensPerSecond = $derived(getMessageStatistics(timings, 'generation').tokensPerSecond);
 	let formattedTime = $derived(
 		predictedMs !== undefined ? formatPerformanceTime(predictedMs) : DEFAULT_PERFORMANCE_TIME
 	);
 
-	let promptTokensPerSecond = $derived(getMessageStatistics(timings, 'reading').tokensPerSecond);
+	let promptTokensPerSecond = $derived(
+		timings ? getMessageStatistics(timings, 'reading').tokensPerSecond : livePromptPerSecond
+	);
 
 	let formattedPromptTime = $derived(
 		promptMs !== undefined ? formatPerformanceTime(promptMs) : undefined

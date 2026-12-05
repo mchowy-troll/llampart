@@ -711,7 +711,14 @@ export const de: TranslationDictionary = {
 		startRecording: 'Aufnahme starten',
 		currentModelDoesNotSupportAudio: 'Das aktuelle Modell unterstützt kein Audio',
 		chatInterfaceWithFileDropZone: 'Chatoberfläche mit Datei-Ablagebereich',
-		welcomeScreenWithFileDropZone: 'Willkommensbildschirm mit Datei-Ablagebereich'
+		welcomeScreenWithFileDropZone: 'Willkommensbildschirm mit Datei-Ablagebereich',
+		sendRejectedBusy:
+			'Warten Sie, bis die aktuelle Antwort fertig ist, und senden Sie die Nachricht dann erneut.',
+		sendRejectedContextChanged:
+			'Die Unterhaltung hat sich vor dem Senden geändert. Die Nachricht wurde nicht gesendet; senden Sie sie erneut.',
+		sendRejectedEmpty:
+			'Es gibt nichts zu senden. Fügen Sie eine Nachricht oder einen unterstützten Anhang hinzu.',
+		sendFailed: 'Die Nachricht konnte nicht gesendet werden. Ihr Entwurf bleibt erhalten.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

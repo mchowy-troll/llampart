@@ -708,7 +708,12 @@ export const sl: TranslationDictionary = {
 		startRecording: 'Začni snemanje',
 		currentModelDoesNotSupportAudio: 'Trenutni model ne podpira zvoka',
 		chatInterfaceWithFileDropZone: 'Klepetalni vmesnik z območjem za spuščanje datotek',
-		welcomeScreenWithFileDropZone: 'Pozdravni zaslon z območjem za spuščanje datotek'
+		welcomeScreenWithFileDropZone: 'Pozdravni zaslon z območjem za spuščanje datotek',
+		sendRejectedBusy: 'Počakajte, da se trenutni odgovor konča, nato sporočilo pošljite znova.',
+		sendRejectedContextChanged:
+			'Pogovor se je pred pošiljanjem spremenil. Sporočilo ni bilo poslano; pošljite ga znova.',
+		sendRejectedEmpty: 'Ničesar ni za pošiljanje. Dodajte sporočilo ali podprto prilogo.',
+		sendFailed: 'Sporočila ni bilo mogoče poslati. Osnutek je ohranjen.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

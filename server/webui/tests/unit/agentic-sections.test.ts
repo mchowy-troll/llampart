@@ -193,6 +193,41 @@ describe('deriveAgenticSections', () => {
 		expect(sections[0].type).toBe(AgenticSectionType.REASONING);
 	});
 
+	// MOTION-03: the expanded state is keyed by section.id, so the id must stay
+	// stable across PENDING → done while the type changes (default follows type,
+	// a manual toggle survives the transition).
+	it('keeps section ids stable across reasoning and tool call completion', () => {
+		const pendingReasoning = deriveAgenticSections(
+			makeAssistant({ reasoningContent: 'Let me think...' }),
+			[],
+			[],
+			true
+		);
+		const doneReasoning = deriveAgenticSections(
+			makeAssistant({ reasoningContent: 'Let me think...', content: 'Answer' }),
+			[],
+			[],
+			true
+		);
+		expect(pendingReasoning[0].type).toBe(AgenticSectionType.REASONING_PENDING);
+		expect(doneReasoning[0].type).toBe(AgenticSectionType.REASONING);
+		expect(doneReasoning[0].id).toBe(pendingReasoning[0].id);
+
+		const toolCalls = JSON.stringify([
+			{ id: 'call_1', type: 'function', function: { name: 'search', arguments: '{}' } }
+		]);
+		const pendingTool = deriveAgenticSections(makeAssistant({ toolCalls }), [], [], true);
+		const doneTool = deriveAgenticSections(
+			makeAssistant({ toolCalls }),
+			[makeToolMsg({ toolCallId: 'call_1' })],
+			[],
+			true
+		);
+		expect(pendingTool[0].type).toBe(AgenticSectionType.TOOL_CALL_PENDING);
+		expect(doneTool[0].type).toBe(AgenticSectionType.TOOL_CALL);
+		expect(doneTool[0].id).toBe(pendingTool[0].id);
+	});
+
 	it('multi-turn: streaming tool calls on last turn', () => {
 		const assistant1 = makeAssistant({
 			toolCalls: JSON.stringify([

@@ -439,7 +439,7 @@
 	}}
 >
 	<div
-		class="llampart-sidebar-conversations-frame mx-4 mt-3 mb-4 flex min-h-0 flex-1 flex-col rounded-xl border border-border bg-background p-4 shadow-none"
+		class="llampart-sidebar-conversations-frame mx-4 mt-3 mb-4 flex min-h-0 flex-1 flex-col rounded-xl border border-border bg-background shadow-none"
 	>
 		<div class="llampart-sidebar-conversations-layout flex min-h-0 flex-1 flex-col">
 			<div
@@ -641,8 +641,8 @@
 				</div>
 			{/if}
 
-			<ScrollArea class="min-h-0 flex-1">
-				<Sidebar.Group class="m-0 space-y-2 p-0">
+			<ScrollArea class="llampart-sidebar-conversations-scroll min-h-0 flex-1">
+				<Sidebar.Group class="llampart-sidebar-conversations-list m-0 space-y-2 p-0">
 					{#if filteredConversations.length > 0 && isSearchModeActive}
 						<Sidebar.GroupLabel class="px-0 text-sm font-semibold text-foreground/80">
 							{t('sidebar.searchResults')}
@@ -894,6 +894,16 @@
 		}
 	}
 
+	/* The list scrollport reaches the frame's inner edge, so its scrollbar sits in the
+	   frame's right padding strip; the list gets that strip back and cards stay put. */
+	:global(.llampart-sidebar-conversations-scroll) {
+		margin-right: calc(-1 * var(--llampart-sidebar-conversations-frame-padding));
+	}
+
+	:global(.llampart-sidebar-conversations-list) {
+		padding-right: var(--llampart-sidebar-conversations-frame-padding);
+	}
+
 	:global([data-sidebar-columns-animating] .llampart-sidebar-conversations-frame) {
 		overflow: hidden;
 	}
@@ -978,6 +988,8 @@
 	}
 
 	:global(.llampart-sidebar-conversations-frame) {
+		--llampart-sidebar-conversations-frame-padding: 1rem;
+		padding: var(--llampart-sidebar-conversations-frame-padding);
 		border-width: 1px;
 		border-style: solid;
 		border-color: var(--llampart-sidebar-conversations-frame-border-color);

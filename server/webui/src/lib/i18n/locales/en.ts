@@ -703,7 +703,12 @@ export const en: TranslationDictionary = {
 		startRecording: 'Start recording',
 		currentModelDoesNotSupportAudio: 'Current model does not support audio',
 		chatInterfaceWithFileDropZone: 'Chat interface with file drop zone',
-		welcomeScreenWithFileDropZone: 'Welcome screen with file drop zone'
+		welcomeScreenWithFileDropZone: 'Welcome screen with file drop zone',
+		sendRejectedBusy: 'Wait until the current response finishes, then send the message again.',
+		sendRejectedContextChanged:
+			'The conversation changed before sending. The message was not sent; send it again.',
+		sendRejectedEmpty: 'There is nothing to send. Add a message or a supported attachment.',
+		sendFailed: 'The message could not be sent. Your draft has been kept.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

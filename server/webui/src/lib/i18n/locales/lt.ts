@@ -702,7 +702,13 @@ export const lt: TranslationDictionary = {
 		startRecording: 'Pradėti įrašymą',
 		currentModelDoesNotSupportAudio: 'Dabartinis modelis nepalaiko garso',
 		chatInterfaceWithFileDropZone: 'Pokalbio sąsaja su failų nutempimo sritimi',
-		welcomeScreenWithFileDropZone: 'Pradinis ekranas su failų nutempimo sritimi'
+		welcomeScreenWithFileDropZone: 'Pradinis ekranas su failų nutempimo sritimi',
+		sendRejectedBusy:
+			'Palaukite, kol bus baigtas dabartinis atsakymas, tada išsiųskite žinutę dar kartą.',
+		sendRejectedContextChanged:
+			'Pokalbis pasikeitė prieš išsiunčiant. Žinutė neišsiųsta; išsiųskite ją dar kartą.',
+		sendRejectedEmpty: 'Nėra ką siųsti. Pridėkite žinutę arba palaikomą priedą.',
+		sendFailed: 'Žinutės išsiųsti nepavyko. Juodraštis išsaugotas.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

@@ -715,7 +715,13 @@ export const bg: TranslationDictionary = {
 		startRecording: 'Започване на запис',
 		currentModelDoesNotSupportAudio: 'Текущият модел не поддържа аудио',
 		chatInterfaceWithFileDropZone: 'Интерфейс за чат със зона за пускане на файлове',
-		welcomeScreenWithFileDropZone: 'Начален екран със зона за пускане на файлове'
+		welcomeScreenWithFileDropZone: 'Начален екран със зона за пускане на файлове',
+		sendRejectedBusy:
+			'Изчакайте текущият отговор да приключи, след което изпратете съобщението отново.',
+		sendRejectedContextChanged:
+			'Разговорът се промени преди изпращането. Съобщението не беше изпратено; изпратете го отново.',
+		sendRejectedEmpty: 'Няма какво да се изпрати. Добавете съобщение или поддържан прикачен файл.',
+		sendFailed: 'Съобщението не можа да бъде изпратено. Черновата е запазена.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

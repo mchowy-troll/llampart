@@ -718,7 +718,12 @@ export const mt: TranslationDictionary = {
 		startRecording: 'Ibda r-reġistrazzjoni',
 		currentModelDoesNotSupportAudio: 'Il-mudell attwali ma jappoġġjax l-awdjo',
 		chatInterfaceWithFileDropZone: 'Interfaċċa tat-taħdita b’żona fejn twaqqa’ l-fajls',
-		welcomeScreenWithFileDropZone: 'Skrin ta’ merħba b’żona fejn twaqqa’ l-fajls'
+		welcomeScreenWithFileDropZone: 'Skrin ta’ merħba b’żona fejn twaqqa’ l-fajls',
+		sendRejectedBusy: 'Stenna sakemm titlesta t-tweġiba attwali, imbagħad erġa’ ibgħat il-messaġġ.',
+		sendRejectedContextChanged:
+			'Il-konversazzjoni nbidlet qabel ma ntbagħtet. Il-messaġġ ma ntbagħatx; erġa’ ibagħtu.',
+		sendRejectedEmpty: 'M’hemm xejn x’tibgħat. Żid messaġġ jew attachment appoġġjat.',
+		sendFailed: 'Il-messaġġ ma setax jintbagħat. L-abbozz tiegħek inżamm.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

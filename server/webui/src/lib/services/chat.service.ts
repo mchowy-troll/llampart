@@ -1,5 +1,4 @@
 import { t } from '$lib/i18n';
-import { toast } from 'svelte-sonner';
 import { minimalContextOptions } from '$lib/services/providers/minimal-context-parameters';
 import {
 	captureChatInstructionSettings,
@@ -180,7 +179,10 @@ export class ChatService {
 	 */
 	static async sendMessage(
 		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
-		options: SettingsChatServiceOptions = {},
+		options: SettingsChatServiceOptions & {
+			/** Minimal context mode dropped these option keys; the caller decides on any notice. */
+			onOptionsOmitted?: (omitted: string[]) => void;
+		} = {},
 		conversationId?: string,
 		signal?: AbortSignal
 	): Promise<string | void> {
@@ -246,10 +248,7 @@ export class ChatService {
 			);
 			const filtered = minimalContextOptions(effectiveOptions, requestContext.providerId);
 			effectiveOptions = filtered.options;
-			if (filtered.omitted.length)
-				toast.info(
-					t('settings.minimalContextOmitted').replace('{keys}', () => filtered.omitted.join(', '))
-				);
+			if (filtered.omitted.length) options.onOptionsOmitted?.(filtered.omitted);
 		} else {
 			normalizedMessages = projectToolHistory(normalizedMessages);
 			if (conversationId)

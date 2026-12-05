@@ -18,6 +18,13 @@ export interface ContentEntranceOptions {
 	direction?: 'in' | 'out';
 }
 
+function restingOpacity(surface: HTMLElement) {
+	const value = Number.parseFloat(
+		surface.ownerDocument?.defaultView?.getComputedStyle(surface).opacity ?? ''
+	);
+	return Number.isFinite(value) ? value : 1;
+}
+
 /** Decoration consumes readiness, never controls it or the owner's DOM lifecycle.
  * Fade-only is the safe default for tight plots, tables, code, math and forms:
  * translating their last line would cross the scrollport/frame in mid-animation. */
@@ -110,6 +117,9 @@ export function contentEntrance(node: HTMLElement, initial: ContentEntranceOptio
 							]
 						: [{ opacity: 0 }, { opacity: 1 }];
 				if (options.direction === 'out') frames.reverse();
+				// Entrance settles on the element's own resting opacity (e.g. a dimmed
+				// close button or disabled item), read after the prior run was cancelled.
+				else frames[1].opacity = restingOpacity(surface);
 				if (continuity.has(surface)) frames[0].opacity = continuity.get(surface);
 				// Publish before animate() so screenshots/tests can identify the exact
 				// safe surfaces rather than mistakenly sample a static glass ancestor.

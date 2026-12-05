@@ -719,7 +719,12 @@ export const hu: TranslationDictionary = {
 		startRecording: 'Felvétel indítása',
 		currentModelDoesNotSupportAudio: 'A jelenlegi modell nem támogatja a hangfeldolgozást',
 		chatInterfaceWithFileDropZone: 'Csevegőfelület fájlbehúzási területtel',
-		welcomeScreenWithFileDropZone: 'Üdvözlőképernyő fájlbehúzási területtel'
+		welcomeScreenWithFileDropZone: 'Üdvözlőképernyő fájlbehúzási területtel',
+		sendRejectedBusy: 'Várd meg, amíg az aktuális válasz elkészül, majd küldd el újra az üzenetet.',
+		sendRejectedContextChanged:
+			'A beszélgetés a küldés előtt megváltozott. Az üzenet nem lett elküldve; küldd el újra.',
+		sendRejectedEmpty: 'Nincs mit elküldeni. Adj meg üzenetet vagy támogatott mellékletet.',
+		sendFailed: 'Az üzenetet nem sikerült elküldeni. A piszkozat megmaradt.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

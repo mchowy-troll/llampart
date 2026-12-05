@@ -6,8 +6,9 @@
 	min-width: 0;
 	max-width: 100%;
 	margin: 1.5rem 0;
-	border: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
-	border-radius: 0.75rem;
+	border: var(--llampart-content-frame-border-width) solid
+		var(--llampart-content-frame-border-color);
+	border-radius: var(--llampart-content-frame-radius);
 	background: var(--code-background);
 	box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
 	color: var(--foreground);

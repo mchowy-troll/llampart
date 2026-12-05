@@ -88,5 +88,5 @@ export function restoreSourceSelection(
 		container.ownerDocument
 			.getSelection()
 			?.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
-	for (const marker of markers) marker.remove();
+	// Markers stay: invisible, and they may be Svelte's {@html} start/end nodes.
 }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createMarkdownProcessor } from '$lib/markdown/markdown-runtime';
-import { textTemplate, mapText, graphemes } from '$lib/markdown/text-provenance';
-import { RenderedTextLedger } from '$lib/motion/rendered-text';
+import { textTemplate, mapText, graphemes, TextSourceCache } from '$lib/markdown/text-provenance';
+import { RenderedTextLedger, sameTextTemplate } from '$lib/motion/rendered-text';
 import { RevealTiming, revealOpacity } from '$lib/motion/timing';
+import { restoreSourceSelection } from '$lib/motion/selection';
 import type { Root } from 'hast';
 import { readFileSync } from 'node:fs';
 import { compile } from 'svelte/compiler';
@@ -130,6 +131,138 @@ describe('renderer-owned adaptive motion', () => {
 		expect(text).toBe(expected);
 		for (const leaf of result.leaves)
 			expect(leaf.ranges.map((range) => range.text).join('')).toBe(leaf.displayedText);
+	});
+	it('maps GFM table code escapes like mdast-util-gfm-table', async () => {
+		const source = '| a | b |\n|---|---|\n| `x \\| y` | `a \\\\ b` |';
+		const result = await template(source);
+		const pipe = result.leaves.find((leaf) => leaf.displayedText === 'x | y');
+		const slash = result.leaves.find((leaf) => leaf.displayedText === 'a \\\\ b');
+		expect(pipe?.ranges.find((range) => range.text === '|')).toMatchObject({
+			start: source.indexOf('\\|'),
+			end: source.indexOf('\\|') + 2
+		});
+		expect(slash?.ranges.map((range) => range.text).join('')).toBe('a \\\\ b');
+		const ledger = new RenderedTextLedger();
+		ledger.begin(100, true, 16);
+		const html = ledger.render(result);
+		expect(html).toMatch(/<code[\s>]/);
+		expect(html).toContain('data-motion-reveal');
+		expect(html.replace(/<[^>]+>/g, '')).toContain('x | y');
+		expect(html.replace(/<[^>]+>/g, '')).toContain('a \\\\ b');
+	});
+	it('renders an unmapped leaf statically instead of failing the render', async () => {
+		expect(mapText('abc', 'xyz', 0)).toEqual([]);
+		expect(new TextSourceCache().map('abc', 'xyz', 0, false)).toEqual([]);
+		const processor = await createMarkdownProcessor({ disableMath: true });
+		const position = (start: number, end: number) => ({
+			start: { line: 1, column: start + 1, offset: start },
+			end: { line: 1, column: end + 1, offset: end }
+		});
+		const tree: Root = {
+			type: 'root',
+			children: [
+				{
+					type: 'element',
+					tagName: 'p',
+					properties: {},
+					children: [
+						{ type: 'text', value: 'mapped ', position: position(0, 7) },
+						{ type: 'text', value: 'unmapped', position: position(7, 15) }
+					]
+				}
+			]
+		};
+		const result = textTemplate(tree, 'mapped elsewhere', (root) => processor.stringify(root));
+		expect(result.leaves.map((leaf) => leaf.displayedText)).toEqual(['mapped ']);
+		const ledger = new RenderedTextLedger();
+		ledger.begin(100, true, 16);
+		const html = ledger.render(result);
+		expect(html).toMatch(/^<p><span data-motion-leaf="source:0">.*<\/span>unmapped<\/p>$/);
+		expect(html.replace(/<[^>]+>/g, '')).toBe('mapped unmapped');
+	});
+	it('keeps unchanged block HTML identical when streaming ends', async () => {
+		const source = 'See [link](https://example.test) and ![alt](https://example.test/a.png) here';
+		const streamed = await template(source);
+		const ledger = new RenderedTextLedger();
+		ledger.begin(100, true, 64, 'active');
+		const streamingHtml = ledger.settleHtml(ledger.render(streamed));
+		expect(streamingHtml).toContain('data-motion-leaf');
+		// isStreaming true → false re-transforms every block into new template objects.
+		const finished = await template(source);
+		expect(finished).not.toBe(streamed);
+		expect(sameTextTemplate(streamed, finished)).toBe(true);
+		ledger.begin(5000, false, 0, 'static');
+		const staticHtml = ledger.render(finished);
+		expect(staticHtml).not.toBe(streamingHtml);
+		// MarkdownContent.publishSnapshot reuses the committed block instead.
+		const committed = sameTextTemplate(streamed, finished) ? streamingHtml : staticHtml;
+		expect(committed).toBe(streamingHtml);
+		expect(sameTextTemplate(streamed, await template(`${source}!`))).toBe(false);
+		// Never-streamed history keeps its plain static HTML.
+		const history = new RenderedTextLedger();
+		history.begin(100, false, 0, 'static');
+		const historyHtml = history.render(finished);
+		expect(historyHtml).not.toContain('data-motion-leaf');
+		expect(history.render(await template(source))).toBe(historyHtml);
+	});
+	it('restores a plain-text selection without removing {@html} boundary nodes', () => {
+		const displayedText = 'thinking about it';
+		const ledger = new RenderedTextLedger();
+		ledger.begin(100, false, 0, 'selection');
+		const html = ledger.render({
+			html: '<!--llampart-text:0-->',
+			leaves: [
+				{
+					semanticId: 'source:0',
+					sourceStart: 0,
+					sourceEnd: displayedText.length,
+					displayedText,
+					kind: 'reasoning',
+					ranges: mapText(displayedText, displayedText, 0, true)
+				}
+			]
+		});
+		// plainText: the whole {@html} fragment starts and ends with a marker comment.
+		expect(html).toBe(`<!--llampart-source:source:0-->${displayedText}<!--/llampart-source-->`);
+		type FakeNode = { nodeType: number; textContent: string; nextSibling: FakeNode | null };
+		const fragment: FakeNode[] = [];
+		const node = (nodeType: number, textContent: string): FakeNode => {
+			const created = {
+				nodeType,
+				textContent,
+				get nextSibling(): FakeNode | null {
+					return fragment[fragment.indexOf(created) + 1] ?? null;
+				},
+				remove() {
+					fragment.splice(fragment.indexOf(created), 1);
+				}
+			};
+			return created;
+		};
+		const start = node(8, 'llampart-source:source:0');
+		const text = node(3, displayedText);
+		const end = node(8, '/llampart-source');
+		fragment.push(start, text, end);
+		let selected: unknown[] = [];
+		const container = {
+			ownerDocument: {
+				createTreeWalker: (_root: unknown, show: number) => {
+					const list = fragment.filter((item) => item.nodeType === (show === 128 ? 8 : 3));
+					let index = -1;
+					return { nextNode: () => list[++index] ?? null };
+				},
+				getSelection: () => ({
+					setBaseAndExtent: (...args: unknown[]) => {
+						selected = args;
+					}
+				})
+			},
+			querySelectorAll: () => []
+		} as unknown as HTMLElement;
+		restoreSourceSelection(container, ledger.leaves, { anchor: 0, focus: 8 });
+		expect(selected).toEqual([text, 0, text, 8]);
+		// Svelte's remembered start/end nodes for the {@html} block stay in the DOM.
+		expect(fragment).toEqual([start, text, end]);
 	});
 	it('keeps content escaped and excludes controls from text provenance', async () => {
 		const result = await template('<script>alert("x")</script>\n\n```js\nconst a = "<img>";\n```');

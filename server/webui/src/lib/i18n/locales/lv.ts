@@ -701,7 +701,13 @@ export const lv: TranslationDictionary = {
 		startRecording: 'Sākt ierakstīšanu',
 		currentModelDoesNotSupportAudio: 'Pašreizējais modelis neatbalsta audio',
 		chatInterfaceWithFileDropZone: 'Tērzēšanas saskarne ar failu nomešanas apgabalu',
-		welcomeScreenWithFileDropZone: 'Sākuma ekrāns ar failu nomešanas apgabalu'
+		welcomeScreenWithFileDropZone: 'Sākuma ekrāns ar failu nomešanas apgabalu',
+		sendRejectedBusy:
+			'Pagaidiet, līdz pašreizējā atbilde ir pabeigta, un pēc tam nosūtiet ziņu vēlreiz.',
+		sendRejectedContextChanged:
+			'Saruna mainījās pirms nosūtīšanas. Ziņa netika nosūtīta; nosūtiet to vēlreiz.',
+		sendRejectedEmpty: 'Nav ko nosūtīt. Pievienojiet ziņu vai atbalstītu pielikumu.',
+		sendFailed: 'Ziņu neizdevās nosūtīt. Melnraksts ir saglabāts.'
 	},
 	messages: {
 		composerStatsPromptProcessing: 'Prompt Processing',

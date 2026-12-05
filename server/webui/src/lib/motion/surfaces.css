@@ -130,6 +130,7 @@ html:root[data-llampart-motion='off']
 		.llampart-markdown-content table,
 		.llampart-markdown-content blockquote,
 		.llampart-markdown-content img,
+		.llampart-markdown-content .llampart-image-frame,
 		.llampart-markdown-content .image-load-error,
 		.llampart-markdown-content .image-error-link,
 		.chart-plot circle,
@@ -144,6 +145,7 @@ html:root[data-llampart-motion='off']
 	:is(
 		.llampart-markdown-content blockquote:hover,
 		.llampart-markdown-content img:hover,
+		.llampart-markdown-content .llampart-image-frame:hover,
 		.llampart-settings-wallpaper-preview.is-selected
 	) {
 	transform: none !important;
@@ -180,7 +182,7 @@ html:root[data-llampart-motion='off']
 	width: fit-content;
 	max-width: 100%;
 	margin-block: 1.5rem;
-	border-radius: 0.5rem;
+	border-radius: var(--llampart-content-frame-radius);
 }
 .llampart-markdown-content .llampart-image-frame > img {
 	margin: 0 !important;

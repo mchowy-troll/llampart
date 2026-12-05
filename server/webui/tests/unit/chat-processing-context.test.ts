@@ -281,6 +281,30 @@ describe('request-owned inference measurements', () => {
 		);
 		expect(liveInferenceStore.getRate('measurement-test')).toBeNull();
 	});
+	it('exposes backend PP during prompt processing and TG only once the backend reports it', async () => {
+		await liveInferenceStore.withRequest(
+			'live-footer',
+			new AbortController().signal,
+			() => true,
+			async (callbacks) => {
+				callbacks.onTimings?.({ prompt_n: 2048, prompt_ms: 1000 });
+				expect(liveInferenceStore.getRate('live-footer')).toMatchObject({
+					promptPerSecond: null,
+					tokensPerSecond: null
+				});
+				callbacks.onTimings?.({ prompt_n: 4096, prompt_ms: 2000, prompt_per_second: 2048 });
+				expect(liveInferenceStore.getRate('live-footer')).toMatchObject({
+					promptPerSecond: 2048,
+					tokensPerSecond: null
+				});
+				callbacks.onTimings?.({ predicted_n: 1, predicted_ms: 20, predicted_per_second: 50 });
+				expect(liveInferenceStore.getRate('live-footer')).toMatchObject({
+					promptPerSecond: 2048,
+					tokensPerSecond: 50
+				});
+			}
+		);
+	});
 	it('persists genuine backend provenance across sparse normalized terminal events', () => {
 		const previous = {
 			predicted_n: 20,

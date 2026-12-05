@@ -104,13 +104,34 @@ describe('owned motion handles', () => {
 		const action = contentEntrance(h.node, options);
 		expect(h.animate.mock.calls[0]?.[0]).toEqual([
 			{ opacity: 0, transform: 'translateY(4px)' },
-			{ opacity: 1, transform: 'translateY(0)' }
+			{ opacity: 0.25, transform: 'translateY(0)' }
 		]);
 		action.update(options);
 		expect(h.animate).toHaveBeenCalledOnce();
 		action.destroy();
 		contentEntrance(h.node, { ...options, historical: true }).destroy();
 		expect(h.animate).toHaveBeenCalledOnce();
+	});
+	it('settles an entrance on the resting opacity instead of flashing to 1', () => {
+		const animate = vi.fn((frames: Keyframe[]) => {
+			void frames;
+			return { cancel: vi.fn(), finished: new Promise<void>(() => {}) };
+		});
+		const node = {
+			dataset: {},
+			animate,
+			ownerDocument: {
+				defaultView: { getComputedStyle: () => ({ opacity: '0.7', getPropertyValue: () => '' }) }
+			}
+		} as unknown as HTMLElement;
+		const action = contentEntrance(node, {
+			policy: policy().value,
+			identity: 'close',
+			ready: true,
+			kind: 'dialog'
+		});
+		expect(animate.mock.calls[0]?.[0]).toEqual([{ opacity: 0 }, { opacity: 0.7 }]);
+		action.destroy();
 	});
 	it('excludes glass and every glass ancestor, plus delegated async content', () => {
 		function element(glass = false, children: HTMLElement[] = [], delegated = false) {

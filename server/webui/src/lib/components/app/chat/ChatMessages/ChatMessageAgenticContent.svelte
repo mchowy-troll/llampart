@@ -60,13 +60,9 @@
 		footer
 	}: Props = $props();
 
+	// Only explicit user toggles are stored. The default is derived from the
+	// section's current type, so it follows PENDING → done (and collapses).
 	let expandedStates: Record<string, boolean> = $state({});
-	$effect(() => {
-		for (const section of sections) {
-			if (expandedStates[section.id] === undefined)
-				expandedStates[section.id] = getDefaultExpanded(section);
-		}
-	});
 
 	const showToolCallInProgress = $derived(config().showToolCallInProgress as boolean);
 	const showThoughtInProgress = $derived(config().showThoughtInProgress as boolean);
