@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WALLPAPER_ACCENT_LOCALSTORAGE_PREFIX } from '$lib/constants/localstorage-keys';
 
 const WALLPAPER = '--llampart-theme-wallpaper';
@@ -53,6 +53,13 @@ function harness() {
 	} as unknown as HTMLElement;
 	return { root, styles, writes };
 }
+
+// Warm Vite's transform cache outside individual test timeouts, including under load.
+beforeAll(async () => {
+	await import('$lib/themes/runtime');
+	await import('$lib/motion/startup');
+	await import('$lib/themes/frosted-glass/wallpaper-accent');
+}, 30_000);
 
 beforeEach(() => {
 	vi.resetModules();
