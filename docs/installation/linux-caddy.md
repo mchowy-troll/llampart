@@ -207,6 +207,8 @@ Both the provider namespace and all legacy paths above use the same browser-orig
 
 The backend is separate from llampart.
 
+After checking same-origin, the gateway does not forward the browser's `Origin` header to the model server, so llama-server with `--tools` works without `--cors-origins`.
+
 On first run (no saved settings), the native connection address defaults to `http://127.0.0.1:9931`, the standalone llama-server default. Existing saved addresses, including port 8080 and empty addresses, are not migrated. Older servers, Docker and custom ports remain selectable by entering their explicit address.
 
 An **empty llama-server address selects the gateway's environment default**; it never substitutes the standalone default in the browser. The installer configures this fallback to the selected backend host and port and preserves a deliberately configured target on upgrades. The existing Caddy and development gateway defaults remain unchanged:

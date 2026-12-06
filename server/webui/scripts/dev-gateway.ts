@@ -34,7 +34,13 @@ function cleanHeaders(headers: IncomingHttpHeaders, request = false): IncomingHt
 		Object.entries(headers).filter(
 			([name]) =>
 				!excluded.has(name) &&
-				!(request && (name.startsWith('x-llampart-') || name === 'cookie' || name === 'host'))
+				!(
+					request &&
+					(name.startsWith('x-llampart-') ||
+						name === 'cookie' ||
+						name === 'host' ||
+						name === 'origin')
+				)
 		)
 	);
 }

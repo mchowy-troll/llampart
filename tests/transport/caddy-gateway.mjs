@@ -86,23 +86,27 @@ try {
     assert.equal((await request('', { 'X-Llampart-Host': address })).status, 200);
   });
   await check('HTTPS certificate, SNI, Host and Bearer', async () => {
-    const response = await request('', { 'X-Llampart-Scheme': 'https', 'X-Llampart-Host': 'localhost', 'X-Llampart-Port': String(tlsPort), Authorization: 'Bearer gateway-test-secret' });
+    const response = await request('', { 'X-Llampart-Scheme': 'https', 'X-Llampart-Host': 'localhost', 'X-Llampart-Port': String(tlsPort), Authorization: 'Bearer gateway-test-secret', Origin: origin, 'Sec-Fetch-Site': 'same-origin' });
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.sni, 'localhost');
     assert.equal(body.headers.host, `localhost:${tlsPort}`);
     assert.equal(body.headers.authorization, 'Bearer gateway-test-secret');
+    assert.equal(body.headers.origin, undefined);
+    assert.equal(body.headers['sec-fetch-site'], 'same-origin');
   });
   await check('HTTPS certificate hostname mismatch denied', async () => assert.equal((await request('', { 'X-Llampart-Scheme': 'https', 'X-Llampart-Port': String(tlsPort), Authorization: 'Bearer gateway-test-secret', 'X-Proxy-Header-Authorization': 'Bearer mcp-test-secret' })).status, 502));
-  await check('Routing headers, cookies and hop-by-hop fields do not leak', async () => {
+  await check('Origin, routing headers, cookies and hop-by-hop fields do not leak', async () => {
     const body = await new Promise((accept, reject) => {
-      const req = http.request(origin + path, { headers: { ...metadata, Cookie: 'browser-secret=1', Connection: 'X-Hop-Test', 'X-Hop-Test': 'remove' } }, (res) => {
+      const req = http.request(origin + path, { headers: { ...metadata, Origin: origin, 'Sec-Fetch-Site': 'same-origin', Cookie: 'browser-secret=1', Connection: 'X-Hop-Test', 'X-Hop-Test': 'remove' } }, (res) => {
         let text = ''; res.on('data', (chunk) => { text += chunk; }); res.on('end', () => accept(JSON.parse(text)));
       });
       req.on('error', reject); req.end();
     });
     assert(!Object.keys(body.headers).some((name) => name.startsWith('x-llampart-')));
     assert.equal(body.headers.cookie, undefined);
+    assert.equal(body.headers.origin, undefined);
+    assert.equal(body.headers['sec-fetch-site'], 'same-origin');
     assert.equal(body.headers['x-hop-test'], undefined);
   });
   await check('URI prefixes and query strings', async () => {

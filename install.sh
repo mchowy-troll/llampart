@@ -1066,6 +1066,7 @@ EOF_CADDY
                                     header_up Host {http.reverse_proxy.upstream.hostport}
                                     header_up -X-Llampart-*
                                     header_up -Cookie
+                                    header_up -Origin
                                     transport http {
                                         tls
                                         tls_server_name {http.reverse_proxy.upstream.host}
@@ -1077,6 +1078,7 @@ EOF_CADDY
                                     header_up Host {http.reverse_proxy.upstream.hostport}
                                     header_up -X-Llampart-*
                                     header_up -Cookie
+                                    header_up -Origin
                                 }
                             }
                         }
@@ -1103,7 +1105,9 @@ EOF_GATEWAY
     handle @llampart_api {
         route {
             import llampart_same_origin
-            reverse_proxy ${BACKEND_HOST}:${BACKEND_PORT}
+            reverse_proxy ${BACKEND_HOST}:${BACKEND_PORT} {
+                header_up -Origin
+            }
         }
     }
 

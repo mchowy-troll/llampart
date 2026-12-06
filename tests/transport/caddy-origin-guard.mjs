@@ -118,6 +118,8 @@ async function allowed(uri, { gateway = false, expectedUri = uri, ...options } =
   assert.equal(record.body, options.body || '');
   assert.equal(record.headers.authorization, secrets.Authorization);
   assert.equal(record.headers.cookie, gateway ? undefined : secrets.Cookie);
+  assert.equal(record.headers.origin, undefined);
+  assert.equal(record.headers['sec-fetch-site'], options.headers?.['Sec-Fetch-Site']);
   assert.equal(record.headers['x-proxy-header-authorization'], secrets['X-Proxy-Header-Authorization']);
   assert.equal(record.headers['mcp-session-id'], secrets['Mcp-Session-Id']);
   assert.equal(record.headers['x-llampart-gateway'], gateway ? undefined : options.headers?.['X-Llampart-Gateway']);
