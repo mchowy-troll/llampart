@@ -4,6 +4,58 @@ Assistant answer text supports standalone, top-level `llampart-chart` fenced JSO
 User messages, reasoning, attachments and Markdown previews keep ordinary code blocks.
 The stored/copied/exported message is still the original Markdown. No migration is needed.
 
+## Recommended columns/rows format
+
+Use `columns` and `rows` for new charts. This is the format supplied to the model
+in `CHART_FORMAT_CONTRACT` (`src/lib/markdown/chart-instructions.ts`).
+
+Cartesian example:
+
+```llampart-chart
+{
+  "type": "line",
+  "title": "Monthly revenue",
+  "columns": ["Month", "Revenue", "Expenses"],
+  "rows": [
+    ["January", 12, 8],
+    ["February", 18, 11]
+  ]
+}
+```
+
+Donut example:
+
+```llampart-chart
+{
+  "type": "donut",
+  "title": "Distribution",
+  "columns": ["Category", "Amount"],
+  "rows": [
+    ["A", 3],
+    ["B", 7]
+  ]
+}
+```
+
+- Column names must be unique strings of 1–120 characters.
+- The first column contains unique categories: all strings or all numbers in a
+  Cartesian chart, strings only in a donut. Remaining columns contain numeric series.
+- Each row must have exactly as many elements as `columns`, in the same order.
+- Cartesian types are `line`, `bar` and `area`, with 1–5 numeric series and 1–500 rows.
+- A donut requires exactly two columns and 1–20 rows. Values must be nonnegative
+  and their total strictly positive.
+- Numbers must be finite and within ±`1e12`; string cells must have 1–120 characters.
+  Missing, null and empty cells are not accepted.
+- Optional `title`, `description`, `format` and `decimals` apply to both types.
+  `xLabel` and `yLabel` apply only to Cartesian charts; horizontal `orientation`
+  is accepted only for `bar` (vertical is the default).
+- The declaration is compiled to the internal chart specification and validated
+  again. Do not mix `columns`/`rows` with `xKey`, `series`, `labelKey`, `valueKey` or
+  `data`: incomplete declarations, mixed formats and unknown fields are rejected.
+
+The older formats shown in the next two sections are still accepted, for example
+for older conversations.
+
 ## Cartesian charts
 
 ```llampart-chart

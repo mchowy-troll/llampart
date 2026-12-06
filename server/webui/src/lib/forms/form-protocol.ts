@@ -241,9 +241,7 @@ export function recoverFormProposal(content: string): FormProposal | null {
 	}
 }
 
-export function formFallbackText(
-	proposal: NonNullable<ReturnType<typeof readFormProposal>>
-): string {
+function formFallbackText(proposal: NonNullable<ReturnType<typeof readFormProposal>>): string {
 	return proposal.structured
 		? [proposal.intro, proposal.questions].filter(Boolean).join('\n\n')
 		: proposal.questions;

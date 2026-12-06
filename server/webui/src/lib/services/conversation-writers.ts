@@ -31,6 +31,10 @@ export function queuedGenerationReady(conversationId: string): void {
 	}
 }
 
+/** Registers a writer for repair invalidation; it does not serialize every operation.
+ * Without an active replacement (CAS) queue, operations run immediately and may overlap.
+ * FIFO ordering applies only while a replacement queue exists; Stop then waits only for
+ * CAS release and started generations' controller readiness, cancelling unstarted ones. */
 export async function withConversationWriter<T>(
 	conversationId: string | undefined,
 	operation: () => Promise<T>,

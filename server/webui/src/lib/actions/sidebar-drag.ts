@@ -1,6 +1,6 @@
 export type SidebarDragMode = 'wide' | 'compact';
 
-export interface SidebarDragOptions {
+interface SidebarDragOptions {
 	enabled: boolean;
 	getMode: () => SidebarDragMode;
 	// False means the existing settings owner could not commit the change.
@@ -8,10 +8,10 @@ export interface SidebarDragOptions {
 	onClose?: () => void;
 }
 
-export const SIDEBAR_DRAG_ACTIVATION = 10;
-export const SIDEBAR_DRAG_STEP = 72;
-export const SIDEBAR_DRAG_CLOSE_STEP = 72;
-export const SIDEBAR_DRAG_REVERSE_STEP = 88;
+const SIDEBAR_DRAG_ACTIVATION = 10;
+const SIDEBAR_DRAG_STEP = 72;
+const SIDEBAR_DRAG_CLOSE_STEP = 72;
+const SIDEBAR_DRAG_REVERSE_STEP = 88;
 
 const INTERACTIVE = [
 	'[data-conversation-selection-id]',

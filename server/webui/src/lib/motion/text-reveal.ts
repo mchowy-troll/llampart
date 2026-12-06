@@ -4,7 +4,7 @@ import { MOTION_WORK_BUDGET } from './timing';
 import { restoreSourceSelection, type SourceSelection } from './selection';
 import { restoreSourceFocus } from './focus';
 
-export interface TextRevealOptions {
+interface TextRevealOptions {
 	policy: MotionPolicy;
 	ledger: RenderedTextLedger;
 	active: boolean;
