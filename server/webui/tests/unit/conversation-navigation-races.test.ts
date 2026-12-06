@@ -65,6 +65,39 @@ describe('conversation navigation generations', () => {
 
 		expect(conversationsStore.activeConversation?.id).toBe('B');
 		expect(conversationsStore.activeMessages.map((item) => item.convId)).toEqual(['B']);
+		expect(conversationsStore.entry?.origin).toBe('restored');
+		expect(conversationsStore.entry?.key).toMatch(/^B:/);
+	});
+
+	it('publishes a new branch entry only together with the refreshed path', async () => {
+		const snapshot = {
+			conversation: conversation('A'),
+			messages: [message('old-A', 'A')]
+		};
+		vi.spyOn(DatabaseService, 'getConversationSnapshot').mockResolvedValue(snapshot);
+		await conversationsStore.loadConversation('A');
+		const restored = conversationsStore.entry;
+		const pending = deferred<typeof snapshot>();
+		const started = deferred<void>();
+		vi.spyOn(DatabaseService, 'getConversationMessages').mockResolvedValue([
+			message('branch-A', 'A')
+		]);
+		vi.spyOn(DatabaseService, 'selectCurrentNode').mockResolvedValue(true);
+		vi.mocked(DatabaseService.getConversationSnapshot).mockImplementationOnce(() => {
+			started.resolve();
+			return pending.promise;
+		});
+		const refresh = conversationsStore.navigateToSibling('branch-A');
+		await started.promise;
+		expect(conversationsStore.entry).toEqual(restored);
+		pending.resolve({
+			conversation: { ...snapshot.conversation, currNode: 'branch-A' },
+			messages: [message('branch-A', 'A')]
+		});
+		await refresh;
+		expect(conversationsStore.entry?.origin).toBe('branch');
+		expect(conversationsStore.entry?.key).not.toBe(restored?.key);
+		expect(conversationsStore.activeMessages.map((item) => item.id)).toEqual(['branch-A']);
 	});
 
 	it('does not start stale route resume or URL handling after B becomes current', async () => {

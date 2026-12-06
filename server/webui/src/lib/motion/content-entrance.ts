@@ -1,6 +1,6 @@
 import type { MotionKind, MotionPolicy } from './types';
 import { safeMotionSurfaces } from './safe-surfaces';
-import { readMotionDuration } from './timing';
+import { readMotionDuration, readMotionEasing } from './timing';
 
 export interface ContentEntranceOptions {
 	policy: MotionPolicy;
@@ -46,7 +46,7 @@ export function contentEntrance(node: HTMLElement, initial: ContentEntranceOptio
 				});
 			// Establish the endpoint BEFORE releasing WAAPI's fill. Presence belongs
 			// to Bits; destroy can run while the element is still connected.
-			surface.style.setProperty('opacity', '0');
+			surface.style.setProperty('opacity', '0', 'important');
 		}
 	}
 	function releaseExit() {
@@ -64,7 +64,6 @@ export function contentEntrance(node: HTMLElement, initial: ContentEntranceOptio
 		animations = [];
 		unsubscribe?.();
 		unsubscribe = undefined;
-		node.dataset.motionState = 'settled';
 	}
 	function update(next: ContentEntranceOptions) {
 		const changed = next.identity !== options.identity;
@@ -93,9 +92,12 @@ export function contentEntrance(node: HTMLElement, initial: ContentEntranceOptio
 			return;
 		}
 		seen.add(options.identity);
-		surfaces = safeMotionSurfaces(node);
+		// Dialogs deliberately fade as a whole, including their glass descendants.
+		// Bits observes animations on this root, never on projected safe leaves.
+		surfaces = options.kind === 'dialog' ? [node] : safeMotionSurfaces(node);
 		if (
 			options.historical ||
+			node.closest?.('[data-entry-phase="preparing"]') ||
 			!options.policy.allows(options.profile ?? 'contentEntrance') ||
 			!node.animate
 		) {
@@ -103,7 +105,6 @@ export function contentEntrance(node: HTMLElement, initial: ContentEntranceOptio
 			return;
 		}
 		const revision = ++generation;
-		node.dataset.motionState = 'entering';
 		node.dataset.motionProjection =
 			surfaces.length === 1 && surfaces[0] === node ? 'surface' : 'safe-leaves';
 		animations = surfaces
@@ -116,7 +117,10 @@ export function contentEntrance(node: HTMLElement, initial: ContentEntranceOptio
 								{ opacity: 1, transform: 'translateY(0)' }
 							]
 						: [{ opacity: 0 }, { opacity: 1 }];
-				if (options.direction === 'out') frames.reverse();
+				if (options.direction === 'out') {
+					frames.reverse();
+					frames[0].opacity = restingOpacity(surface);
+				}
 				// Entrance settles on the element's own resting opacity (e.g. a dimmed
 				// close button or disabled item), read after the prior run was cancelled.
 				else frames[1].opacity = restingOpacity(surface);
@@ -125,8 +129,10 @@ export function contentEntrance(node: HTMLElement, initial: ContentEntranceOptio
 				// safe surfaces rather than mistakenly sample a static glass ancestor.
 				surface.dataset.motionSurface = options.kind;
 				return surface.animate(frames, {
-					duration: options.duration ?? readMotionDuration(node, 'content', 180),
-					easing: 'ease-out',
+					duration:
+						options.duration ??
+						readMotionDuration(node, options.kind === 'dialog' ? 'dialog' : 'content'),
+					easing: readMotionEasing(node),
 					...(options.direction === 'out' ? { fill: 'forwards' as const } : {})
 				});
 			});

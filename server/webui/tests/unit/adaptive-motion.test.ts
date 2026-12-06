@@ -205,6 +205,25 @@ describe('renderer-owned adaptive motion', () => {
 		expect(historyHtml).not.toContain('data-motion-leaf');
 		expect(history.render(await template(source))).toBe(historyHtml);
 	});
+	it('keeps the tail clock and source DOM at stream end, without starting a second reveal', async () => {
+		const ledger = new RenderedTextLedger();
+		const tail = await template('last paragraph');
+		ledger.begin(100, true, 14);
+		const html = ledger.render(tail);
+		const key = [...ledger.records.keys()][0];
+		expect(html).toContain('animation:llampart-text-reveal 550ms ease-in-out -0ms both');
+		ledger.begin(250, false, 0, 'static', true);
+		expect(ledger.records.get(key)?.startedAt).toBe(100);
+		expect(ledger.render(await template('last paragraph'))).toContain(
+			'animation:llampart-text-reveal 550ms ease-in-out -150ms both'
+		);
+		expect(ledger.records.size).toBe(1);
+		// The same-template tail is reused verbatim by publishSnapshot, just like
+		// stable blocks; changing transport state does not replace selected nodes.
+		expect(sameTextTemplate(tail, await template('last paragraph'))).toBe(true);
+		ledger.begin(1000, false, 0, 'static', true);
+		expect(ledger.records.size).toBe(0);
+	});
 	it('restores a plain-text selection without removing {@html} boundary nodes', () => {
 		const displayedText = 'thinking about it';
 		const ledger = new RenderedTextLedger();
@@ -314,6 +333,7 @@ describe('modified Svelte presentation owners compile in isolation', () => {
 		'src/lib/components/app/content/SyntaxHighlightedCode.svelte',
 		'src/lib/components/app/forms/InteractiveFormView.svelte',
 		'src/lib/components/app/chat/ChatMessages/ChatMessageAgenticContent.svelte',
+		'src/lib/components/app/chat/ChatMessages/ChatMessages.svelte',
 		'src/lib/components/app/chat/ChatMessages/ChatMessageStatistics.svelte',
 		'src/lib/components/app/chat/ChatScreen/ChatScreenProcessingInfo.svelte',
 		'src/lib/components/app/chat/ChatScreen/ChatScreen.svelte',
@@ -326,6 +346,7 @@ describe('modified Svelte presentation owners compile in isolation', () => {
 		'src/lib/components/ui/dropdown-menu/dropdown-menu-content.svelte',
 		'src/lib/components/ui/dropdown-menu/dropdown-menu-sub-content.svelte',
 		'src/lib/components/ui/select/select-content.svelte',
+		'src/lib/components/ui/scrollbar/ScrollportScrollbar.svelte',
 		'tests/browser/adaptive-motion-harness.svelte'
 	])('%s', (file) => {
 		expect(() =>

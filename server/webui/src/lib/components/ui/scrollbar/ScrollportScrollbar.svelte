@@ -7,11 +7,13 @@
 	let {
 		controller,
 		controls,
-		label
+		label,
+		resetKey
 	}: {
 		controller: ScrollbarController;
 		controls: string;
 		label: string;
+		resetKey?: unknown;
 	} = $props();
 	let track = $state<HTMLDivElement | undefined>();
 	let thumb = $state<HTMLDivElement | undefined>();
@@ -104,6 +106,11 @@
 		node.addEventListener('wheel', wheel, { passive: false });
 		return { destroy: () => node.removeEventListener('wheel', wheel) };
 	}
+
+	$effect(() => {
+		void resetKey;
+		untrack(() => finish());
+	});
 
 	$effect(() => {
 		if (controller.scrollbar.range <= 1) untrack(() => finish());

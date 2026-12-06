@@ -2,12 +2,40 @@ import type { TranslationDictionary } from '$lib/i18n/types';
 import { formControlLocale, formProposalLocale } from '../form-translations';
 
 export const pl: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { other: '{count} tokens' },
+		errorStatus: 'Błąd {status}',
+		errorPageTitle: 'Błąd {status} - WebUI',
+		goHome: 'Strona główna',
+		mcpPromptActions: 'Wiadomość Prompt MCP z akcjami',
+		toggleContent: 'Rozwiń lub zwiń treść',
+		connectionLog: { other: 'Dziennik połączenia ({count})' },
+		connectedIn: '· Połączono w {ms} ms',
+		details: 'szczegóły',
+		errorWithMessage: 'Błąd: {message}',
+		backendCurrent: 'Bieżący pomiar backendu',
+		lastReported: 'Ostatnio zgłoszony pomiar',
+		enterServerUrl: 'Najpierw wpisz adres URL serwera.',
+		unknownSendError: 'Nieznany błąd podczas wysyłania wiadomości',
+		visionUnsupported: 'Ten backend/model nie obsługuje danych obrazowych',
+		toolImagesUnsupported:
+			'Obrazy z wyników Tools zapisano w rozmowie, ale ten backend nie ma potwierdzonej obsługi multimodalnych wyników Tools. Nie wysłano żądania do modelu.',
+		resumeFailed: 'Nie udało się wznowić strumienia',
+		noResponse: 'Nie otrzymano odpowiedzi serwera. Spróbuj ponownie.',
+		unknownServerError: 'Nieznany błąd serwera',
+		formsDisabled: 'Formularze są wyłączone',
+		safeFormUnavailable: 'Bezpieczne wysłanie formularza jest niedostępne',
+		conversationBusy: 'Rozmowa jest niedostępna lub zajęta',
+		formAlreadySending: 'Trwa już wysyłanie formularza lub zmieniono rozmowę',
+		answersNotSent: 'Nie wysłano odpowiedzi; ponów wysłanie zapisanych odpowiedzi',
+		toolUnavailable: 'Tool niedostępny w zakresie rozmowy: {toolName}',
+		toolImagesRecordRequired:
+			'Obrazy z wyników Tools wymagają kompletnego zapisanego rekordu Tool zawierającego każdy obraz; nie wysłano kolejnego żądania do modelu.'
+	},
 	interactiveForms: {
 		...formControlLocale('pl'),
 		...formProposalLocale('pl'),
 		value: 'Podaj poprawną wartość w dozwolonym zakresie.',
-		privacy:
-			'Formularz wygenerowany przez AI. Sprawdź pytania; nie podawaj sekretów. Dopiero Twoje kliknięcie wysyła odpowiedzi.',
 		invalid:
 			'Formularz jest niedostępny lub edytowano jego treść. Zapisane dane nie zostały usunięte.',
 		required: 'To pole jest wymagane.',
@@ -442,6 +470,7 @@ export const pl: TranslationDictionary = {
 		toolsCountMany: '{count} tools',
 
 		importExport: {
+			importSummary: { other: 'Liczba zaimportowanych rozmów: {count}; pominiętych: {skipped}' },
 			exportConversationsTitle: 'Eksport rozmów',
 			exportConversationsDescription: 'Pobierz wszystkie swoje rozmowy jako plik JSON.',
 			exportConversationsButton: 'Eksportuj rozmowy',
@@ -693,6 +722,8 @@ export const pl: TranslationDictionary = {
 			'Nagraj dźwięk, wpisz wiadomość lub prześlij pliki, aby rozpocząć'
 	},
 	chat: {
+		conversationForked: 'Rozmowa rozwidlona',
+		failedToForkConversation: 'Nie udało się rozwidlić rozmowy',
 		typeMessage: 'Wpisz wiadomość...',
 		pastedText: 'Wklejony tekst',
 		selectModelFirst: 'Najpierw wybierz model',
@@ -815,6 +846,8 @@ export const pl: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Łączna liczba wygenerowanych tokenów'
 	},
 	models: {
+		failedToSaveFavorites: 'Nie udało się zapisać ulubionych modeli w pamięci lokalnej',
+		failedToLoadFavorites: 'Nie udało się odczytać ulubionych modeli z pamięci lokalnej',
 		addToFavorites: 'Dodaj do ulubionych',
 		removeFromFavorites: 'Usuń z ulubionych',
 		modelInformation: 'Informacje o modelu',
@@ -911,6 +944,8 @@ export const pl: TranslationDictionary = {
 		willBeSentToModel: 'Zostanie wysłane do modelu'
 	},
 	mcp: {
+		resourceAttached: 'Dołączono zasób: {name}',
+		resourceAlreadyAttached: 'Zasób jest już dołączony',
 		servers: 'Serwery MCP',
 		prompt: 'Prompt MCP',
 		resources: 'Zasoby MCP',

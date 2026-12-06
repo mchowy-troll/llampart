@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
+	import { formatPluralizedTranslation } from '$lib/i18n/plural';
 	import { ChevronDown, ChevronRight } from '@lucide/svelte';
 	import * as Collapsible from '$lib/components/ui/collapsible';
 	import { cn } from '$lib/components/ui/utils';
@@ -41,10 +43,12 @@
 					<ChevronRight class="h-3.5 w-3.5" />
 				{/if}
 
-				<span>Connection Log ({logs.length})</span>
+				<span>{formatPluralizedTranslation('interfaceText.connectionLog', logs.length)}</span>
 
 				{#if connectionTimeMs !== undefined}
-					<span class="ml-1">· Connected in {connectionTimeMs}ms</span>
+					<span class="ml-1">
+						{formatPluralizedTranslation('interfaceText.connectedIn', 0, { ms: connectionTimeMs })}
+					</span>
 				{/if}
 			</Collapsible.Trigger>
 		</div>
@@ -68,7 +72,9 @@
 
 					{#if log.details !== undefined}
 						<details class="ml-11">
-							<summary class="cursor-pointer text-[10px] text-muted-foreground"> details </summary>
+							<summary class="cursor-pointer text-[10px] text-muted-foreground">
+								{t('interfaceText.details')}
+							</summary>
 
 							<pre
 								class="mt-1 overflow-x-auto rounded bg-background/70 p-2 text-[10px] break-all whitespace-pre-wrap text-foreground/80">

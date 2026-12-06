@@ -215,7 +215,7 @@ try {
 							);
 						} else options.onChunk?.('Scope final answer');
 					};
-					const operation = chat.sendMessage('Synthetic scope question');
+					const operation = chat.beginSendMessage('Synthetic scope question').completion;
 					if (['B-once', 'B-deny', 'B-stop', 'B-navigate-snapshot'].includes(scenario)) {
 						await until(() => agent.pendingPermissionRequest(id));
 						check(executions === before, 'executor before approval');
@@ -319,10 +319,10 @@ try {
 				};
 				permissions.revokeTool('mcp-mcp-B:foreign_mcp_tool');
 				await c.loadConversation(parallelB);
-				const pendingB = chat.sendMessage('Parallel B question');
+				const pendingB = chat.beginSendMessage('Parallel B question').completion;
 				await until(() => agent.pendingPermissionRequest(parallelB));
 				await c.loadConversation(parallelA);
-				await chat.sendMessage('Parallel A question');
+				await chat.beginSendMessage('Parallel A question').completion;
 				check(agent.isRunning(parallelB), 'A terminated B');
 				await c.loadConversation(parallelB);
 				await c.setMcpServerOverride('mcp-B', false);
@@ -409,7 +409,7 @@ try {
 						else options.onChunk?.('Provider final');
 					};
 					const beforeProvider = executions;
-					await chat.sendMessage('Provider scope question');
+					await chat.beginSendMessage('Provider scope question').completion;
 					const providerRows = await db.getConversationMessages(providerIdOfChat);
 					check(executions === beforeProvider + 1, `${providerId}/${protocol}: agent dispatch`);
 					check(

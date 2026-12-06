@@ -2,12 +2,14 @@ import { AUTO_SCROLL_AT_BOTTOM_THRESHOLD } from '$lib/constants';
 import { ScrollbarStore } from '$lib/stores/scrollbar.svelte';
 import type { ScrollbarController } from '$lib/types/scrollbar';
 import { scrollOffset, scrollProgress } from '$lib/utils/scrollbar';
+import { scheduleLayout } from '$lib/motion/layout-frame';
 
 export interface AutoScrollOptions {
 	disabled?: boolean;
 	isColumnReverse?: boolean;
 }
 const owners = new WeakMap<HTMLElement, AutoScrollController>();
+const FLOW_ELEMENTS = '.markdown-block, .llampart-markdown-content, pre, img, svg';
 
 /** Presenters request anchor compensation; only the scrollport's owner writes. */
 export function compensateScrollAnchor(element: HTMLElement, delta: number) {
@@ -30,8 +32,11 @@ export class AutoScrollController implements ScrollbarController {
 	private _disabled: boolean;
 	private _isColumnReverse: boolean;
 	private _lastScrollTop = 0;
-	private _raf = 0;
-	private _generation = 0;
+	private _cancelFrame = () => {};
+	private _pendingTop: number | undefined;
+	private _pendingDelta = 0;
+	private _entryLocked = false;
+	private _resumeAtBottom = false;
 	private _bindingGeneration = 0;
 	private _observing = false;
 	private _streaming = false;
@@ -39,6 +44,8 @@ export class AutoScrollController implements ScrollbarController {
 	private _resize: ResizeObserver | undefined;
 	private _cleanup: (() => void) | undefined;
 	private _identity: unknown;
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- Nonreactive DOM node registry, read only in the layout frame.
+	private _observed = new Set<Element>();
 
 	constructor(options: AutoScrollOptions = {}) {
 		this._disabled = options.disabled ?? false;
@@ -55,7 +62,7 @@ export class AutoScrollController implements ScrollbarController {
 		this.unbind();
 		this._container = container;
 		this._lastScrollTop = container?.scrollTop ?? 0;
-		this.refreshScrollbar();
+		this.schedule();
 		if (!container) return;
 		if (owners.has(container)) throw new Error('Scrollport already has an AutoScrollController');
 		owners.set(container, this);
@@ -98,7 +105,7 @@ export class AutoScrollController implements ScrollbarController {
 		this._identity = identity;
 		this.disconnectObservers();
 		this.scrollbar.reset();
-		this.refreshScrollbar();
+		this.schedule();
 		this.enable();
 		this._lastScrollTop = this._container?.scrollTop ?? 0;
 		this.bindObservers();
@@ -147,9 +154,11 @@ export class AutoScrollController implements ScrollbarController {
 	handleScroll() {
 		const node = this._container;
 		if (!node) return;
-		this.refreshScrollbar();
 		this.scrollbar.activate();
-		if (this._disabled) return;
+		if (this._disabled || this._entryLocked || this._pendingTop !== undefined) {
+			this.schedule();
+			return;
+		}
 		const top = node.scrollTop;
 		const distance = this._isColumnReverse
 			? Math.abs(top)
@@ -162,22 +171,47 @@ export class AutoScrollController implements ScrollbarController {
 		)
 			this.enable();
 		this._lastScrollTop = top;
-	}
-	private refreshScrollbar() {
-		const node = this._container;
-		if (!node) return;
-		const range = Math.max(0, node.scrollHeight - node.clientHeight);
-		this.scrollbar.update(range, scrollProgress(node.scrollTop, range, this._isColumnReverse));
+		this.schedule();
 	}
 	private writePosition(top: number) {
-		if (!this._container) return;
-		const previousTop = this._container.scrollTop;
-		const previousRange = this.scrollbar.range;
-		this._container.scrollTop = top;
-		this._lastScrollTop = this._container.scrollTop;
-		this.refreshScrollbar();
-		if (previousTop !== this._lastScrollTop || previousRange !== this.scrollbar.range)
-			this.scrollbar.activate();
+		this._pendingTop = top;
+		this.schedule();
+	}
+	/** Entry owns positioning while hidden; automatic follow must not fight its anchor.
+	 * Manual scrolling remains available during the reveal. */
+	setEntryLocked(locked: boolean, branch = false) {
+		this._entryLocked = locked;
+		this.cancelFrame();
+		this._resumeAtBottom = !locked;
+		if (branch) this.pause();
+		if (!locked) this.schedule();
+	}
+	/** Called in the shared read phase. Returned closure performs writes only. */
+	prepareEntryPosition(anchor?: { node: HTMLElement; top: number }) {
+		const node = this._container;
+		if (!node) return { changed: false, write: () => {} };
+		const range = Math.max(0, node.scrollHeight - node.clientHeight);
+		const current = node.scrollTop;
+		const wanted = anchor
+			? current + anchor.node.getBoundingClientRect().top - anchor.top
+			: this._isColumnReverse
+				? 0
+				: range;
+		const top = Math.max(
+			this._isColumnReverse ? -range : 0,
+			Math.min(this._isColumnReverse ? 0 : range, wanted)
+		);
+		return {
+			changed: Math.abs(top - current) > 0.5,
+			write: () => this.commitPosition(top, range, current)
+		};
+	}
+	private commitPosition(top: number, range: number, previous: number) {
+		const node = this._container;
+		if (!node) return;
+		if (top !== previous) node.scrollTop = top;
+		this._lastScrollTop = top;
+		this.scrollbar.update(range, scrollProgress(top, range, this._isColumnReverse));
 	}
 	beginScrollbarDrag() {
 		this.pause();
@@ -195,30 +229,30 @@ export class AutoScrollController implements ScrollbarController {
 		const range = Math.max(0, node.scrollHeight - node.clientHeight);
 		this.pause();
 		this.writePosition(scrollOffset(progress, range, this._isColumnReverse));
-		this.handleScroll();
 	}
 	scrollByPixels(delta: number) {
 		const node = this._container;
 		if (!node) return;
 		const range = Math.max(0, node.scrollHeight - node.clientHeight);
-		this.scrollToProgress(scrollProgress(node.scrollTop + delta, range, this._isColumnReverse));
+		this.scrollToProgress(
+			scrollProgress((this._pendingTop ?? node.scrollTop) + delta, range, this._isColumnReverse)
+		);
 	}
 	scrollPage(direction: -1 | 1) {
 		if (this._container) this.scrollByPixels(direction * this._container.clientHeight);
 	}
-	/** Explicit user jump. Streaming and follow always use the immediate path. */
+	/** Explicit user jump, coalesced with other layout work in the next frame. */
 	scrollToBottom() {
 		const node = this._container;
 		if (!node || this._disabled) return;
-		this.writePosition(
-			this._isColumnReverse ? 0 : Math.max(0, node.scrollHeight - node.clientHeight)
-		);
+		this.writePosition(this._isColumnReverse ? 0 : Infinity);
 	}
 	compensate(delta: number) {
-		if (!this._container || this._disabled) return;
+		if (!this._container || this._disabled || this._entryLocked) return;
 		if (this._autoScrollEnabled) this.scrollToBottom();
 		else {
-			this.writePosition(this._container.scrollTop + delta);
+			this._pendingDelta += delta;
+			this.schedule();
 		}
 	}
 	enable() {
@@ -226,12 +260,6 @@ export class AutoScrollController implements ScrollbarController {
 			this._userScrolledUp = false;
 			this._autoScrollEnabled = true;
 		}
-	}
-	startInterval() {
-		this.updateInterval(true);
-	}
-	stopInterval() {
-		this.updateInterval(false);
 	}
 	updateInterval(streaming: boolean) {
 		if (streaming === this._streaming) return;
@@ -245,28 +273,51 @@ export class AutoScrollController implements ScrollbarController {
 		this._observing = true;
 		this.bindObservers();
 	}
-	stopObserving() {
-		this._observing = false;
-		if (!this._streaming) this.disconnectObservers();
-	}
 	private schedule = () => {
-		const view = this._container?.ownerDocument.defaultView;
-		if (!view || this._raf || !this._autoScrollEnabled || this._disabled) return;
-		const generation = this._generation;
-		this._raf = view.requestAnimationFrame(() => {
-			this._raf = 0;
-			if (generation === this._generation && this._autoScrollEnabled) this.scrollToBottom();
+		const node = this._container;
+		if (!node) return;
+		this._cancelFrame = scheduleLayout(node, this, () => {
+			const range = Math.max(0, node.scrollHeight - node.clientHeight);
+			const current = node.scrollTop;
+			const distanceBefore = this._isColumnReverse ? Math.abs(current) : range - current;
+			const resume = this._resumeAtBottom && distanceBefore <= 1 && this._pendingTop === undefined;
+			const follow = !this._entryLocked && (this._autoScrollEnabled || resume) && !this._disabled;
+			const manual = this._pendingTop !== undefined && !this._autoScrollEnabled;
+			const wanted =
+				(this._pendingTop ?? (follow ? (this._isColumnReverse ? 0 : range) : current)) +
+				(follow ? 0 : this._pendingDelta);
+			const top = Math.max(
+				this._isColumnReverse ? -range : 0,
+				Math.min(this._isColumnReverse ? 0 : range, wanted)
+			);
+			this._pendingTop = undefined;
+			this._pendingDelta = 0;
+			this._resumeAtBottom = false;
+			return () => {
+				this.commitPosition(top, range, current);
+				if (resume) this.enable();
+				const distance = this._isColumnReverse ? Math.abs(top) : range - top;
+				if (manual && distance <= 1 && !this.scrollbar.dragging && !this._entryLocked)
+					this.enable();
+				if (top !== current) this.scrollbar.activate();
+			};
 		});
 	};
-	private observeFlow = () => {
-		const node = this._container;
-		if (!node || !this._resize) return;
-		this._resize.disconnect();
-		this._resize.observe(node);
-		for (const child of node.querySelectorAll<HTMLElement>(
-			':scope > *, .markdown-block, .llampart-markdown-content, pre, img, svg'
-		))
-			this._resize.observe(child);
+	private observeFlow = (element: Element) => {
+		if (!this._resize) return;
+		const observe = (target: Element) => {
+			if (this._observed.has(target)) return;
+			this._observed.add(target);
+			this._resize!.observe(target);
+		};
+		if (
+			element === this._container ||
+			element.parentElement === this._container ||
+			element.matches(FLOW_ELEMENTS)
+		)
+			observe(element);
+		if (element === this._container) for (const child of element.children ?? []) observe(child);
+		for (const child of element.querySelectorAll(FLOW_ELEMENTS)) observe(child);
 	};
 	private bindObservers() {
 		const node = this._container;
@@ -274,22 +325,30 @@ export class AutoScrollController implements ScrollbarController {
 		const binding = this._bindingGeneration;
 		this._resize = new ResizeObserver(() => {
 			if (binding !== this._bindingGeneration || node !== this._container) return;
-			// ResizeObserver runs before paint, including image/font/SVG layout.
-			if (this._autoScrollEnabled && !this._disabled) this.scrollToBottom();
-			this.refreshScrollbar();
+			this.schedule();
 		});
-		this.observeFlow();
+		this.observeFlow(node);
 		this._mutation = new MutationObserver((records) => {
 			if (binding !== this._bindingGeneration || node !== this._container) return;
-			if (records.some((record) => record.type === 'childList')) this.observeFlow();
+			for (const record of records) {
+				for (const removed of record.removedNodes ?? []) {
+					if (!(removed instanceof Element)) continue;
+					for (const target of [removed, ...removed.querySelectorAll(FLOW_ELEMENTS)]) {
+						if (!this._observed.delete(target)) continue;
+						this._resize?.unobserve(target);
+					}
+				}
+				for (const added of record.addedNodes ?? [])
+					if (added instanceof Element) this.observeFlow(added);
+			}
 			this.schedule();
 		});
 		this._mutation.observe(node, { childList: true, subtree: true, characterData: true });
 	}
 	private cancelFrame() {
-		this._generation++;
-		if (this._raf) this._container?.ownerDocument.defaultView?.cancelAnimationFrame(this._raf);
-		this._raf = 0;
+		this._cancelFrame();
+		this._pendingTop = undefined;
+		this._pendingDelta = 0;
 	}
 	private disconnectObservers() {
 		this._bindingGeneration++;
@@ -298,6 +357,7 @@ export class AutoScrollController implements ScrollbarController {
 		this._resize?.disconnect();
 		this._mutation = undefined;
 		this._resize = undefined;
+		this._observed.clear();
 	}
 	private unbind() {
 		this.disconnectObservers();

@@ -6,6 +6,10 @@
 	min-height: 0;
 }
 
+.llampart-scrollport[data-entry-phase='preparing'] [data-slot='scrollport-scrollbar'] {
+	visibility: hidden;
+}
+
 [data-scrollbar='overlay'] {
 	scrollbar-width: none;
 	scrollbar-gutter: auto;

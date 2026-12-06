@@ -23,6 +23,7 @@
 import { ChatService } from '$lib/services/chat.service';
 import { mergeGenerationTimings } from '$lib/utils/provider-statistics';
 import { t } from '$lib/i18n';
+import { formatPluralizedTranslation } from '$lib/i18n/plural';
 import { getApiProviderCapabilities } from '$lib/services/providers';
 import { config } from '$lib/stores/settings.svelte';
 import { mcpStore } from '$lib/stores/mcp.svelte';
@@ -361,9 +362,6 @@ class AgenticStore {
 				if (flowSignal.aborted || !ChatService.isProviderRequestContextCurrent(requestContext)) {
 					return notHandled();
 				}
-				if (!hasMcpConnection) {
-					console.log('[AgenticStore] MCP not initialized');
-				}
 			}
 
 			const toolEntries = toolsStore.getEnabledToolEntriesForLLM(
@@ -371,12 +369,9 @@ class AgenticStore {
 				toolExecutionScope
 			);
 			if (toolEntries.length === 0) {
-				console.log('[AgenticStore] No tools available, falling back to standard chat');
 				return notHandled();
 			}
 			const tools = toolEntries.map((entry) => entry.definition);
-
-			console.log(`[AgenticStore] Starting agentic flow with ${tools.length} tools`);
 
 			const normalizedMessages: ApiChatMessageData[] = messages
 				.map((msg) => {
@@ -764,10 +759,12 @@ class AgenticStore {
 					if (!toolEntry) {
 						await onToolCallState(identity(), toolCall.id, {
 							status: 'error',
-							error: `Tool unavailable in conversation scope: ${toolName}`
+							error: formatPluralizedTranslation('interfaceText.toolUnavailable', 0, { toolName })
 						});
 						pending.set(toolCall.id, 'error');
-						throw new Error(`Tool unavailable in conversation scope: ${toolName}`);
+						throw new Error(
+							formatPluralizedTranslation('interfaceText.toolUnavailable', 0, { toolName })
+						);
 					}
 					const permission = await this.requestPermission(conversationId, toolEntry, signal);
 
@@ -891,9 +888,7 @@ class AgenticStore {
 							toolResultMessage.toolCallId !== toolCall.id ||
 							!hasAllImages
 						)
-							throw new Error(
-								'Tool result images require a canonical saved tool record containing every image; the next model request was not sent.'
-							);
+							throw new Error(t('interfaceText.toolImagesRecordRequired'));
 					}
 
 					if (toolResultMessage) {

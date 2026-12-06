@@ -6,6 +6,7 @@
 	import VisualizationHeader from './VisualizationHeader.svelte';
 	import { chartSourceTitle } from '$lib/charts/chart-title';
 	import { diagnostic, type VisualizationDiagnostic } from '$lib/visualizations/diagnostics';
+	import { untrack } from 'svelte';
 	let {
 		result,
 		source,
@@ -23,6 +24,14 @@
 	let valid = $derived(result.success);
 	let renderer = $state<typeof import('./ChartFrame.svelte')>();
 	let moduleFailed = $state(false);
+	const instanceId = $props.id();
+	let failedRender = $state<{ source: string; reset: () => void }>();
+	$effect(() => {
+		if (failedRender && failedRender.source !== source) {
+			untrack(failedRender.reset);
+			failedRender = undefined;
+		}
+	});
 	$effect(() => {
 		if (!valid) return;
 		let disposed = false;
@@ -56,46 +65,38 @@
 {/snippet}
 
 {#if result.success}
-	{#key source}
-		<svelte:boundary onerror={() => console.error('Chart rendering failed: chart.render')}>
-			{#if moduleFailed}
-				{@render fallback(diagnostic('chart.module'))}
-			{:else if historical}
-				<figure class="llampart-visualization-frame llampart-chart-frame" aria-label={title}>
-					{#if renderer}
-						<renderer.default
-							spec={result.spec}
-							embedded
-							motionIdentity={`${motionIdentity}:${source}`}
-							{historical}
-						/>
-					{:else}
-						<VisualizationHeader
-							{title}
-							kind="chart"
-							formats={['png', 'svg', 'csv']}
-							exporting={false}
-							unavailable
-							exportLabel={t('charts.export')}
-							previewLabel={t('charts.preview')}
-							onexport={() => {}}
-							onpreview={() => {}}
-						/>
-						<VisualizationLoading kind="chart" spec={result.spec} />
-					{/if}
-				</figure>
-			{:else if renderer}
-				<renderer.default
-					spec={result.spec}
-					motionIdentity={`${motionIdentity}:${source}`}
-					{historical}
+	<svelte:boundary
+		onerror={(_error, reset) => {
+			console.error('Chart rendering failed: chart.render');
+			failedRender = { source, reset };
+		}}
+	>
+		{#if moduleFailed}
+			{@render fallback(diagnostic('chart.module'))}
+		{:else if renderer}
+			<renderer.default
+				spec={result.spec}
+				motionIdentity={motionIdentity || instanceId}
+				{historical}
+			/>
+		{:else}
+			<figure class="llampart-visualization-frame llampart-chart-frame" aria-label={title}>
+				<VisualizationHeader
+					{title}
+					kind="chart"
+					formats={['png', 'svg', 'csv']}
+					exporting={false}
+					unavailable
+					exportLabel={t('charts.export')}
+					previewLabel={t('charts.preview')}
+					onexport={() => {}}
+					onpreview={() => {}}
 				/>
-			{:else}
-				<div class="llampart-inline-processing-status" role="status">{t('charts.preparing')}</div>
-			{/if}
-			{#snippet failed()}{@render fallback(diagnostic('chart.render'))}{/snippet}
-		</svelte:boundary>
-	{/key}
+				<VisualizationLoading kind="chart" spec={result.spec} />
+			</figure>
+		{/if}
+		{#snippet failed()}{@render fallback(diagnostic('chart.render'))}{/snippet}
+	</svelte:boundary>
 {:else}
 	{@render fallback(result.success ? diagnostic('chart.render') : result.diagnostic)}
 {/if}

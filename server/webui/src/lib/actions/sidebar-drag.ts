@@ -1,14 +1,16 @@
-export type SidebarDragMode = 'wide' | 'compact' | 'hidden';
+export type SidebarDragMode = 'wide' | 'compact';
 
 export interface SidebarDragOptions {
 	enabled: boolean;
-	getMode: () => Exclude<SidebarDragMode, 'hidden'>;
+	getMode: () => SidebarDragMode;
 	// False means the existing settings owner could not commit the change.
 	onModeChange: (mode: SidebarDragMode) => boolean | void;
+	onClose?: () => void;
 }
 
 export const SIDEBAR_DRAG_ACTIVATION = 10;
 export const SIDEBAR_DRAG_STEP = 72;
+export const SIDEBAR_DRAG_CLOSE_STEP = 72;
 export const SIDEBAR_DRAG_REVERSE_STEP = 88;
 
 const INTERACTIVE = [
@@ -61,6 +63,7 @@ export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOption
 		let anchorX = startX;
 		let mode = options.getMode();
 		let active = false;
+		let axis: 'horizontal' | 'vertical' | undefined;
 		let direction = 0;
 		let selectionStyle: HTMLStyleElement | undefined;
 
@@ -99,7 +102,9 @@ export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOption
 				const dx = Math.abs(moveEvent.clientX - startX);
 				const dy = Math.abs(moveEvent.clientY - startY);
 				if (Math.max(dx, dy) < SIDEBAR_DRAG_ACTIVATION) return;
-				if (dx < dy * 1.25) return finish();
+				if (dx >= dy * 1.25) axis = 'horizontal';
+				else if (dy >= dx * 1.25 && moveEvent.clientY < startY) axis = 'vertical';
+				else return finish();
 				active = true;
 				selectionStyle = node.ownerDocument.createElement('style');
 				selectionStyle.textContent =
@@ -110,6 +115,13 @@ export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOption
 				node.setPointerCapture(pointerId);
 			}
 			moveEvent.preventDefault();
+			if (axis === 'vertical') {
+				if (startY - moveEvent.clientY >= SIDEBAR_DRAG_CLOSE_STEP) {
+					options.onClose?.();
+					finish();
+				}
+				return;
+			}
 			// Consume thresholds, not whole pointer deltas: a single long move can
 			// cross both stages, and reversing needs extra travel (hysteresis).
 			while (cleanup) {
@@ -118,10 +130,10 @@ export function sidebarDrag(node: HTMLElement, initialOptions: SidebarDragOption
 				const threshold =
 					direction && direction !== nextDirection ? SIDEBAR_DRAG_REVERSE_STEP : SIDEBAR_DRAG_STEP;
 				if (Math.abs(dx) < threshold) break;
-				if (nextDirection > 0 && mode === 'wide') break;
-				const nextMode = nextDirection < 0 ? (mode === 'wide' ? 'compact' : 'hidden') : 'wide';
+				if ((nextDirection > 0 && mode === 'wide') || (nextDirection < 0 && mode === 'compact'))
+					break;
+				const nextMode = nextDirection < 0 ? 'compact' : 'wide';
 				if (options.onModeChange(nextMode) === false) return finish();
-				if (nextMode === 'hidden') return finish();
 				mode = nextMode;
 				anchorX += nextDirection * threshold;
 				direction = nextDirection;

@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { AttachmentType } from '$lib/enums';
+import { settingsStore } from '$lib/stores/settings.svelte';
 import {
 	copyToClipboard,
 	formatMessageForClipboard,
@@ -13,10 +14,12 @@ vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } })
 
 describe('copyToClipboard', () => {
 	beforeEach(() => {
+		settingsStore.updateConfig('interfaceLanguage', 'en');
 		vi.stubGlobal('document', { body: {} });
 	});
 
 	afterEach(() => {
+		settingsStore.updateConfig('interfaceLanguage', 'en');
 		vi.restoreAllMocks();
 		vi.clearAllMocks();
 		vi.unstubAllGlobals();
@@ -41,6 +44,24 @@ describe('copyToClipboard', () => {
 		expect(await copyToClipboard('Answer', 'Copied', 'Copy failed')).toBe(false);
 		expect(toast.error).toHaveBeenCalledWith('Copy failed');
 		expect(toast.success).not.toHaveBeenCalled();
+	});
+
+	it('resolves default success and error messages in the current language on every call', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal('navigator', { clipboard: { writeText } });
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		settingsStore.updateConfig('interfaceLanguage', 'pl');
+		await copyToClipboard('Tekst');
+		expect(toast.success).toHaveBeenLastCalledWith('Skopiowano do schowka');
+
+		settingsStore.updateConfig('interfaceLanguage', 'de');
+		await copyToClipboard('Text');
+		expect(toast.success).toHaveBeenLastCalledWith('In die Zwischenablage kopiert');
+
+		writeText.mockRejectedValue(new Error('Permission denied'));
+		await copyToClipboard('Text');
+		expect(toast.error).toHaveBeenLastCalledWith('Kopieren in die Zwischenablage fehlgeschlagen');
 	});
 });
 

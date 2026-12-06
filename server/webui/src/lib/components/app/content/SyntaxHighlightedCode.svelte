@@ -3,7 +3,10 @@
 	import { onDestroy } from 'svelte';
 	import { contentEntrance } from '$lib/motion/content-entrance';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
-	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
+	import {
+		getMessagePresentation,
+		isHistoricalPresentation
+	} from '$lib/contexts/message-presentation.context';
 
 	import {
 		escapeCodeHtml,
@@ -19,6 +22,7 @@
 		maxWidth?: string;
 		motionIdentity?: string;
 		isStreaming?: boolean;
+		animateEntrance?: boolean;
 	}
 
 	let {
@@ -28,7 +32,8 @@
 		maxHeight = '60vh',
 		maxWidth = '',
 		motionIdentity,
-		isStreaming = false
+		isStreaming = false,
+		animateEntrance = true
 	}: Props = $props();
 
 	let highlightedHtml = $state('');
@@ -40,6 +45,7 @@
 	const motionPolicy = getMotionPolicy();
 	const presentation = getMessagePresentation();
 	const entranceReceipts = presentation?.contentEntrances ?? new Set<string>();
+	const instanceId = $props.id();
 
 	async function loadHighlightTheme() {
 		if (!browser) return;
@@ -104,11 +110,12 @@
 		class="m-0"
 		use:contentEntrance={{
 			policy: motionPolicy,
-			identity: `code:${motionIdentity ?? `${language}:${code}`}`,
+			identity: `code:${motionIdentity ?? instanceId}`,
 			ready,
+			visible: animateEntrance,
 			kind: 'code',
 			seen: entranceReceipts,
-			historical: isStreaming || presentation?.historical
+			historical: isHistoricalPresentation(presentation, { streamingCode: isStreaming })
 		}}><code class="hljs text-sm leading-relaxed">{@html highlightedHtml}</code></pre>
 </div>
 

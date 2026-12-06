@@ -278,7 +278,10 @@ try {
 			const total = requests.length;
 			await page.evaluate(async (harness) => {
 				const { chat } = await import(harness);
-				await Promise.all([chat.sendMessage('duplicate'), chat.sendMessage('duplicate')]);
+				await Promise.all([
+					chat.beginSendMessage('duplicate').completion,
+					chat.beginSendMessage('duplicate').completion
+				]);
 			}, harness);
 			assert.equal(titleRequests().length, count + 1);
 			assert.equal(requests.length, total);

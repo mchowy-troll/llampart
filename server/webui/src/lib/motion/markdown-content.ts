@@ -1,10 +1,15 @@
 import { contentEntrance, imageEntrance, type ContentEntranceOptions } from './content-entrance';
+import { entryImage, type ConversationEntry } from './conversation-entry.svelte';
 
 /** Reconciles only renderer-owned ready surfaces, not arbitrary app subtrees.
  * Receipts survive {@html} replacement; controls/headers and glass are excluded. */
 export function markdownContentEntrance(
 	node: HTMLElement,
-	initial: Omit<ContentEntranceOptions, 'ready' | 'kind'> & { revision: number; streaming: boolean }
+	initial: Omit<ContentEntranceOptions, 'ready' | 'kind'> & {
+		revision: number;
+		streaming: boolean;
+		entry?: ConversationEntry;
+	}
 ) {
 	let options = initial;
 	let destroyed = false;
@@ -39,8 +44,18 @@ export function markdownContentEntrance(
 				options.seen?.add(identity);
 				continue;
 			}
-			if (kind === 'image') actions.set(element, imageEntrance(element as HTMLImageElement, value));
-			else actions.set(element, contentEntrance(element, value));
+			if (kind === 'image') {
+				const image = element as HTMLImageElement;
+				const readiness = entryImage(image, options.entry);
+				const entrance = imageEntrance(image, value);
+				actions.set(element, {
+					update: (next) => entrance.update(next),
+					destroy: () => {
+						readiness.destroy();
+						entrance.destroy();
+					}
+				});
+			} else actions.set(element, contentEntrance(element, value));
 		}
 	}
 	const observer = new MutationObserver(reconcile);

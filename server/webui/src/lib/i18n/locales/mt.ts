@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('mt');
 export const mt: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', other: '{count} tokens' },
+		errorStatus: 'Żball {status}',
+		errorPageTitle: 'Żball {status} - WebUI',
+		goHome: 'Il-paġna ewlenija',
+		mcpPromptActions: 'Messaġġ ta’ struzzjoni MCP b’azzjonijiet',
+		toggleContent: 'Espandi jew iċċekken il-kontenut',
+		connectionLog: { other: 'Reġistru tal-konnessjoni ({count})' },
+		connectedIn: '· Konnessjoni stabbilita f’{ms} ms',
+		details: 'dettalji',
+		errorWithMessage: 'Żball: {message}',
+		backendCurrent: 'Il-kejl attwali tal-backend',
+		lastReported: 'L-aħħar kejl irrappurtat',
+		enterServerUrl: 'Daħħal URL tas-server l-ewwel.',
+		unknownSendError: 'Seħħ żball mhux magħruf waqt li kien qed jintbagħat il-messaġġ',
+		visionUnsupported: 'Dan il-backend/mudell ma jappoġġjax input ta’ immaġnijiet',
+		toolImagesUnsupported:
+			'L-immaġnijiet tar-riżultati ta’ Tools ġew salvati fil-konversazzjoni, iżda l-appoġġ ta’ dan il-backend għal output multimodali ta’ Tools mhuwiex ikkonfermat. It-talba lill-mudell ma ntbagħtitx.',
+		resumeFailed: 'Ma setax jitkompla l-fluss',
+		noResponse: 'Ma waslet l-ebda tweġiba mis-server. Erġa’ pprova.',
+		unknownServerError: 'Żball tas-server mhux magħruf',
+		formsDisabled: 'Il-formoli huma diżattivati',
+		safeFormUnavailable: 'Is-sottomissjoni sigura tal-formola mhijiex disponibbli',
+		conversationBusy: 'Il-konversazzjoni mhijiex disponibbli jew hija okkupata',
+		formAlreadySending: 'Il-formola diġà qed tintbagħat jew il-konversazzjoni nbidlet',
+		answersNotSent: 'It-tweġibiet ma ntbagħtux; erġa’ ibgħat it-tweġibiet salvati',
+		toolUnavailable: 'Tool mhuwiex disponibbli f’din il-konversazzjoni: {toolName}',
+		toolImagesRecordRequired:
+			'L-immaġnijiet tar-riżultati ta’ Tools jeħtieġu rekord sħiħ salvat ta’ Tool b’kull immaġni; it-talba li jmiss lill-mudell ma ntbagħtitx.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Irranġa',
@@ -439,6 +469,7 @@ export const mt: TranslationDictionary = {
 		toolsCountOne: 'Għodda waħda',
 		toolsCountMany: 'Għodod: {count}',
 		importExport: {
+			importSummary: { other: 'Konversazzjonijiet importati: {count}; maqbuża: {skipped}' },
 			exportConversationsTitle: 'Esporta l-konversazzjonijiet',
 			exportConversationsDescription:
 				'Niżżel il-konversazzjonijiet kollha tiegħek bħala fajl JSON.',
@@ -694,6 +725,8 @@ export const mt: TranslationDictionary = {
 			'Irrekordja l-awdjo, ikteb messaġġ jew tella’ fajls biex tibda'
 	},
 	chat: {
+		conversationForked: 'Inħolqot fergħa tal-konversazzjoni',
+		failedToForkConversation: 'Ma setgħetx tinħoloq fergħa tal-konversazzjoni',
 		typeMessage: 'Ikteb messaġġ...',
 		pastedText: 'Test imwaħħal',
 		selectModelFirst: 'L-ewwel agħżel mudell',
@@ -819,6 +852,8 @@ export const mt: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Total ta’ tokens iġġenerati'
 	},
 	models: {
+		failedToSaveFavorites: 'Ma setgħux jiġu ssejvjati l-mudelli favoriti fil-ħażna lokali',
+		failedToLoadFavorites: 'Ma setgħux jitgħabbew il-mudelli favoriti mill-ħażna lokali',
 		addToFavorites: 'Żid mal-favoriti',
 		removeFromFavorites: 'Neħħi mill-favoriti',
 		modelInformation: 'Informazzjoni dwar il-mudell',
@@ -917,6 +952,8 @@ export const mt: TranslationDictionary = {
 		willBeSentToModel: 'Se jintbagħat lill-mudell'
 	},
 	mcp: {
+		resourceAttached: 'Riżorsa mehmuża: {name}',
+		resourceAlreadyAttached: 'Ir-riżorsa diġà hija mehmuża',
 		servers: 'Servers MCP',
 		prompt: 'Istruzzjoni MCP',
 		resources: 'Riżorsi MCP',

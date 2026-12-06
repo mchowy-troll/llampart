@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('ro');
 export const ro: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', few: '{count} tokenuri', other: '{count} de tokenuri' },
+		errorStatus: 'Eroare {status}',
+		errorPageTitle: 'Eroare {status} - WebUI',
+		goHome: 'Pagina principală',
+		mcpPromptActions: 'Mesaj cu instrucțiuni MCP și acțiuni',
+		toggleContent: 'Extinde sau restrânge conținutul',
+		connectionLog: { other: 'Jurnal de conexiune ({count})' },
+		connectedIn: '· Conectat în {ms} ms',
+		details: 'detalii',
+		errorWithMessage: 'Eroare: {message}',
+		backendCurrent: 'Măsurătoarea curentă a backendului',
+		lastReported: 'Ultima măsurătoare raportată',
+		enterServerUrl: 'Introdu mai întâi un URL de server.',
+		unknownSendError: 'Eroare necunoscută la trimiterea mesajului',
+		visionUnsupported: 'Acest backend/model nu acceptă imagini ca intrare',
+		toolImagesUnsupported:
+			'Imaginile din rezultatele Tools sunt salvate în conversație, dar suportul acestui backend pentru ieșiri multimodale Tools nu este confirmat. Cererea către model nu a fost trimisă.',
+		resumeFailed: 'Reluarea fluxului a eșuat',
+		noResponse: 'Nu s-a primit niciun răspuns de la server. Încearcă din nou.',
+		unknownServerError: 'Eroare necunoscută a serverului',
+		formsDisabled: 'Formularele sunt dezactivate',
+		safeFormUnavailable: 'Trimiterea sigură a formularului nu este disponibilă',
+		conversationBusy: 'Conversația nu este disponibilă sau este ocupată',
+		formAlreadySending: 'Formularul este deja în curs de trimitere sau conversația s-a schimbat',
+		answersNotSent: 'Răspunsurile nu au fost trimise; retrimite răspunsurile salvate',
+		toolUnavailable: 'Tool indisponibil în această conversație: {toolName}',
+		toolImagesRecordRequired:
+			'Imaginile din rezultatele Tools necesită o înregistrare completă salvată a Tool cu fiecare imagine; următoarea cerere către model nu a fost trimisă.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Repară',
@@ -434,6 +464,7 @@ export const ro: TranslationDictionary = {
 		toolsCountOne: '1 instrument',
 		toolsCountMany: 'Instrumente: {count}',
 		importExport: {
+			importSummary: { other: 'Conversații importate: {count}; omise: {skipped}' },
 			exportConversationsTitle: 'Exportă conversațiile',
 			exportConversationsDescription: 'Descarcă toate conversațiile ca fișier JSON.',
 			exportConversationsButton: 'Exportă conversațiile',
@@ -682,6 +713,8 @@ export const ro: TranslationDictionary = {
 			'Înregistrează un mesaj audio, scrie un mesaj sau încarcă fișiere pentru a începe'
 	},
 	chat: {
+		conversationForked: 'Conversație ramificată',
+		failedToForkConversation: 'Ramificarea conversației a eșuat',
 		typeMessage: 'Scrie un mesaj...',
 		pastedText: 'Text lipit',
 		selectModelFirst: 'Selectează mai întâi un model',
@@ -804,6 +837,8 @@ export const ro: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Total tokenuri generate'
 	},
 	models: {
+		failedToSaveFavorites: 'Salvarea modelelor favorite în stocarea locală a eșuat',
+		failedToLoadFavorites: 'Încărcarea modelelor favorite din stocarea locală a eșuat',
 		addToFavorites: 'Adaugă la favorite',
 		removeFromFavorites: 'Elimină din favorite',
 		modelInformation: 'Informații despre model',
@@ -903,6 +938,8 @@ export const ro: TranslationDictionary = {
 		willBeSentToModel: 'Va fi trimis modelului'
 	},
 	mcp: {
+		resourceAttached: 'Resursă atașată: {name}',
+		resourceAlreadyAttached: 'Resursa este deja atașată',
 		servers: 'Servere MCP',
 		prompt: 'Instrucțiuni MCP',
 		resources: 'Resurse MCP',

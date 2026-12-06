@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('nl');
 export const nl: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', other: '{count} tokens' },
+		errorStatus: 'Fout {status}',
+		errorPageTitle: 'Fout {status} - WebUI',
+		goHome: 'Naar de startpagina',
+		mcpPromptActions: 'MCP Prompt-bericht met acties',
+		toggleContent: 'Inhoud in- of uitklappen',
+		connectionLog: { other: 'Verbindingslogboek ({count})' },
+		connectedIn: '· Verbonden in {ms} ms',
+		details: 'details',
+		errorWithMessage: 'Fout: {message}',
+		backendCurrent: 'Huidige backendmeting',
+		lastReported: 'Laatst gemelde meting',
+		enterServerUrl: 'Voer eerst een server-URL in.',
+		unknownSendError: 'Onbekende fout bij het verzenden van het bericht',
+		visionUnsupported: 'Deze backend/dit model ondersteunt geen visuele invoer',
+		toolImagesUnsupported:
+			'Afbeeldingen uit Tool-resultaten zijn opgeslagen in het gesprek, maar ondersteuning voor multimodale Tool-uitvoer is voor deze backend niet bevestigd. Het modelverzoek is niet verzonden.',
+		resumeFailed: 'Hervatten van de stream mislukt',
+		noResponse: 'Geen antwoord van de server ontvangen. Probeer het opnieuw.',
+		unknownServerError: 'Onbekende serverfout',
+		formsDisabled: 'Formulieren zijn uitgeschakeld',
+		safeFormUnavailable: 'Veilig verzenden van het formulier is niet beschikbaar',
+		conversationBusy: 'Gesprek niet beschikbaar of bezet',
+		formAlreadySending: 'Het formulier wordt al verzonden of het gesprek is gewijzigd',
+		answersNotSent: 'Antwoorden niet verzonden; probeer de opgeslagen inzending opnieuw',
+		toolUnavailable: 'Tool niet beschikbaar in dit gesprek: {toolName}',
+		toolImagesRecordRequired:
+			'Afbeeldingen uit Tool-resultaten vereisen een volledig opgeslagen Tool-record met elke afbeelding; het volgende modelverzoek is niet verzonden.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Repareren',
@@ -442,6 +472,7 @@ export const nl: TranslationDictionary = {
 		toolsCountMany: 'Aantal Tools: {count}',
 
 		importExport: {
+			importSummary: { other: 'Geïmporteerde gesprekken: {count}; overgeslagen: {skipped}' },
 			exportConversationsTitle: 'Gesprekken exporteren',
 			exportConversationsDescription: 'Download al je gesprekken als JSON-bestand.',
 			exportConversationsButton: 'Gesprekken exporteren',
@@ -692,6 +723,8 @@ export const nl: TranslationDictionary = {
 			'Neem audio op, typ een bericht of upload bestanden om te beginnen'
 	},
 	chat: {
+		conversationForked: 'Gesprek vertakt',
+		failedToForkConversation: 'Gesprek kon niet worden vertakt',
 		typeMessage: 'Typ een bericht...',
 		pastedText: 'Geplakt',
 		selectModelFirst: 'Selecteer eerst een model',
@@ -817,6 +850,8 @@ export const nl: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Totaal aantal gegenereerde tokens'
 	},
 	models: {
+		failedToSaveFavorites: 'Favoriete modellen konden niet in de lokale opslag worden opgeslagen',
+		failedToLoadFavorites: 'Favoriete modellen konden niet uit de lokale opslag worden geladen',
 		addToFavorites: 'Toevoegen aan favorieten',
 		removeFromFavorites: 'Verwijderen uit favorieten',
 		modelInformation: 'Modelinformatie',
@@ -915,6 +950,8 @@ export const nl: TranslationDictionary = {
 		willBeSentToModel: 'Wordt naar het model verzonden'
 	},
 	mcp: {
+		resourceAttached: 'Bron bijgevoegd: {name}',
+		resourceAlreadyAttached: 'Bron is al bijgevoegd',
 		servers: 'MCP-servers',
 		prompt: 'MCP-prompt',
 		resources: 'MCP-bronnen',

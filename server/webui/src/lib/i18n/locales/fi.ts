@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('fi');
 export const fi: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', other: '{count} tokenia' },
+		errorStatus: 'Virhe {status}',
+		errorPageTitle: 'Virhe {status} - WebUI',
+		goHome: 'Etusivulle',
+		mcpPromptActions: 'MCP-kehoteviesti ja toiminnot',
+		toggleContent: 'Laajenna tai tiivistä sisältö',
+		connectionLog: { other: 'Yhteysloki ({count})' },
+		connectedIn: '· Yhteys muodostettu {ms} ms:ssa',
+		details: 'lisätiedot',
+		errorWithMessage: 'Virhe: {message}',
+		backendCurrent: 'Taustajärjestelmän nykyinen mittaus',
+		lastReported: 'Viimeksi ilmoitettu mittaus',
+		enterServerUrl: 'Anna ensin palvelimen URL-osoite.',
+		unknownSendError: 'Tuntematon virhe viestiä lähetettäessä',
+		visionUnsupported: 'Tämä taustajärjestelmä/malli ei tue kuvasyötettä',
+		toolImagesUnsupported:
+			'Tools-tulosten kuvat on tallennettu keskusteluun, mutta tämän taustajärjestelmän multimodaalisten Tools-tulosteiden tukea ei ole vahvistettu. Mallipyyntöä ei lähetetty.',
+		resumeFailed: 'Virran jatkaminen epäonnistui',
+		noResponse: 'Palvelimelta ei saatu vastausta. Yritä uudelleen.',
+		unknownServerError: 'Tuntematon palvelinvirhe',
+		formsDisabled: 'Lomakkeet on poistettu käytöstä',
+		safeFormUnavailable: 'Lomakkeen turvallinen lähetys ei ole käytettävissä',
+		conversationBusy: 'Keskustelu ei ole käytettävissä tai on varattu',
+		formAlreadySending: 'Lomaketta lähetetään jo tai keskustelu on vaihtunut',
+		answersNotSent: 'Vastauksia ei lähetetty; lähetä tallennetut vastaukset uudelleen',
+		toolUnavailable: 'Tool ei ole käytettävissä tässä keskustelussa: {toolName}',
+		toolImagesRecordRequired:
+			'Tools-tulosten kuvat edellyttävät täydellistä tallennettua Tool-tietuetta, joka sisältää kaikki kuvat; seuraavaa mallipyyntöä ei lähetetty.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Korjaa',
@@ -435,6 +465,7 @@ export const fi: TranslationDictionary = {
 		toolsCountMany: 'Työkaluja: {count}',
 
 		importExport: {
+			importSummary: { other: 'Tuotuja keskusteluja: {count}; ohitettuja: {skipped}' },
 			exportConversationsTitle: 'Vie keskustelut',
 			exportConversationsDescription: 'Lataa kaikki keskustelusi JSON-tiedostona.',
 			exportConversationsButton: 'Vie keskustelut',
@@ -683,6 +714,8 @@ export const fi: TranslationDictionary = {
 			'Aloita tallentamalla ääntä, kirjoittamalla viesti tai lataamalla tiedostoja'
 	},
 	chat: {
+		conversationForked: 'Keskustelu haarautettu',
+		failedToForkConversation: 'Keskustelun haarauttaminen epäonnistui',
 		typeMessage: 'Kirjoita viesti...',
 		pastedText: 'Liitetty',
 		selectModelFirst: 'Valitse ensin malli',
@@ -804,6 +837,8 @@ export const fi: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Luotuja tokeneita yhteensä'
 	},
 	models: {
+		failedToSaveFavorites: 'Suosikkimallien tallentaminen paikalliseen tallennustilaan epäonnistui',
+		failedToLoadFavorites: 'Suosikkimallien lataaminen paikallisesta tallennustilasta epäonnistui',
 		addToFavorites: 'Lisää suosikkeihin',
 		removeFromFavorites: 'Poista suosikeista',
 		modelInformation: 'Mallin tiedot',
@@ -899,6 +934,8 @@ export const fi: TranslationDictionary = {
 		willBeSentToModel: 'Lähetetään mallille'
 	},
 	mcp: {
+		resourceAttached: 'Resurssi liitetty: {name}',
+		resourceAlreadyAttached: 'Resurssi on jo liitetty',
 		servers: 'MCP-palvelimet',
 		prompt: 'MCP-kehote',
 		resources: 'MCP-resurssit',

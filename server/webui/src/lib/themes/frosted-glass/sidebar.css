@@ -177,10 +177,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme .conversation-timestamp
 	backdrop-filter: var(--llampart-glass-filter-12-130, blur(12px) saturate(130%));
 }
 
-html[data-theme='frosted-glass'].has-frosted-glass-theme .conversation-timestamp-divider {
-	border-color: rgb(255 255 255 / 0.22);
-}
-
 html[data-theme='frosted-glass'].has-frosted-glass-theme [data-sidebar='trigger'] {
 	border-color: transparent;
 	background: transparent;
@@ -307,20 +303,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	box-shadow: none;
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
-}
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-layout-top-actions
-	.llampart-layout-top-action,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-layout-top-actions
-	.llampart-layout-top-action:is(:hover, :focus, :focus-visible, :active) {
-	border: 0 !important;
-	background: transparent !important;
-	background-color: transparent !important;
-	background-image: none !important;
-	box-shadow: none !important;
-	-webkit-backdrop-filter: none !important;
-	backdrop-filter: none !important;
 }
 /* Hidden frames must stop painting their backdrop, not just their contents. */
 @media (min-width: 768px) {

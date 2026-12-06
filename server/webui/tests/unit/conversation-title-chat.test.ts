@@ -148,11 +148,11 @@ describe('first-response LLM title lifecycle', () => {
 	it('does not request a title when disabled or after a later answer', async () => {
 		const generate = vi.spyOn(ChatService, 'generateTitle').mockResolvedValue('Generated title');
 		settingsStore.config = { ...settingsStore.config, titleGenerationUseLLM: false };
-		await chatStore.sendMessage('Standard title');
+		await chatStore.beginSendMessage('Standard title').completion;
 		expect(owner.name).toBe('Standard title');
 		expect(generate).not.toHaveBeenCalled();
 		settingsStore.config = { ...settingsStore.config, titleGenerationUseLLM: true };
-		await chatStore.sendMessage('Later question');
+		await chatStore.beginSendMessage('Later question').completion;
 		expect(generate).not.toHaveBeenCalled();
 		expect(owner.name).toBe('Standard title');
 	});
@@ -168,9 +168,12 @@ describe('first-response LLM title lifecycle', () => {
 		vi.mocked(ChatService.sendMessage).mockImplementation(async (_history, options) => {
 			await Promise.all([options?.onComplete?.('Answer'), options?.onComplete?.('Answer')]);
 		});
-		const sending = chatStore.sendMessage('First question');
+		const sending = chatStore.beginSendMessage('First question').completion;
 		await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
-		await Promise.all([chatStore.sendMessage('Duplicate'), chatStore.sendMessage('Duplicate')]);
+		await Promise.all([
+			chatStore.beginSendMessage('Duplicate').completion,
+			chatStore.beginSendMessage('Duplicate').completion
+		]);
 		release('Generated title');
 		await sending;
 		expect(ChatService.sendMessage).toHaveBeenCalledTimes(1);
@@ -188,7 +191,7 @@ describe('first-response LLM title lifecycle', () => {
 						release = resolve;
 					})
 			);
-			const sending = chatStore.sendMessage('First question');
+			const sending = chatStore.beginSendMessage('First question').completion;
 			await vi.waitFor(() => expect(generate).toHaveBeenCalledOnce());
 			await conversationsStore.updateConversationName('A', manualTitle);
 			release('Must not replace manual title');
@@ -204,7 +207,7 @@ describe('first-response LLM title lifecycle', () => {
 			await conversationsStore.updateConversationName('A', 'Manual before completion');
 			await options?.onComplete?.('Answer');
 		});
-		await chatStore.sendMessage('First question');
+		await chatStore.beginSendMessage('First question').completion;
 		expect(generate).not.toHaveBeenCalled();
 		expect(owner.name).toBe('Manual before completion');
 	});
@@ -219,7 +222,7 @@ describe('first-response LLM title lifecycle', () => {
 			}
 			return message;
 		});
-		await chatStore.sendMessage('First question');
+		await chatStore.beginSendMessage('First question').completion;
 		expect(generate).not.toHaveBeenCalled();
 		expect(owner.name).toBe('Early manual title');
 	});
@@ -234,7 +237,7 @@ describe('first-response LLM title lifecycle', () => {
 			};
 			return 'Generated for A';
 		});
-		await chatStore.sendMessage('First question');
+		await chatStore.beginSendMessage('First question').completion;
 		expect(owner.name).toBe('Generated for A');
 		expect(conversationsStore.conversations.find((item) => item.id === 'A')?.name).toBe(
 			'Generated for A'
@@ -246,7 +249,7 @@ describe('first-response LLM title lifecycle', () => {
 		'uses existing cleanup/fallback for title response %j',
 		async (response) => {
 			vi.spyOn(ChatService, 'generateTitle').mockResolvedValue(response);
-			await chatStore.sendMessage('Fallback first line\nSecond line');
+			await chatStore.beginSendMessage('Fallback first line\nSecond line').completion;
 			expect(owner.name).toBe(
 				response === ''
 					? 'Fallback first line\nSecond line'
@@ -265,7 +268,7 @@ describe('first-response LLM title lifecycle', () => {
 				if (outcome === 'empty') await options?.onComplete?.('');
 				else throw new Error('Synthetic main request failure');
 			});
-			await chatStore.sendMessage('First question');
+			await chatStore.beginSendMessage('First question').completion;
 			expect(generate).not.toHaveBeenCalled();
 			expect(owner.name).toBe('First question');
 		}
@@ -273,7 +276,7 @@ describe('first-response LLM title lifecycle', () => {
 
 	it('treats a failed auxiliary request as best-effort', async () => {
 		vi.spyOn(ChatService, 'generateTitle').mockRejectedValue(new Error('Title failure'));
-		await chatStore.sendMessage('First question');
+		await chatStore.beginSendMessage('First question').completion;
 		expect(owner.name).toBe('First question');
 		expect(rows.find((item) => item.role === MessageRole.ASSISTANT)?.content).toBe(
 			'Synthetic answer'
@@ -288,7 +291,7 @@ describe('first-response LLM title lifecycle', () => {
 			await chatStore.stopGenerationForChat('A');
 			await options?.onComplete?.('Late partial answer');
 		});
-		await chatStore.sendMessage('First question');
+		await chatStore.beginSendMessage('First question').completion;
 		expect(generate).not.toHaveBeenCalled();
 		expect(owner.name).toBe('First question');
 	});
@@ -317,7 +320,7 @@ describe('first-response LLM title lifecycle', () => {
 				});
 				return { handled: true };
 			});
-			await chatStore.sendMessage('First question');
+			await chatStore.beginSendMessage('First question').completion;
 			expect(generate).toHaveBeenCalledTimes(reason === 'completed' ? 1 : 0);
 			expect(owner.name).toBe(reason === 'completed' ? 'Agentic title' : 'First question');
 		}
@@ -403,7 +406,9 @@ describe('title service uses completed visible output with backend generation de
 
 describe('AUD-006 automatic naming is best-effort, not a message failure', () => {
 	it('continues the first send and response when the first-message title cannot be saved', async () => {
-		await expect(chatStore.sendMessage('First user message')).resolves.toMatchObject({
+		await expect(
+			chatStore.beginSendMessage('First user message').completion.then((result) => result.admission)
+		).resolves.toMatchObject({
 			status: 'accepted',
 			conversationId: 'A',
 			userMessageId: expect.any(String),
@@ -427,7 +432,7 @@ describe('AUD-006 automatic naming is best-effort, not a message failure', () =>
 			settingsStore.config = { ...settingsStore.config, titleGenerationUseLLM: true };
 			failName = (name) => !success && name === 'Generated title';
 			vi.spyOn(ChatService, 'generateTitle').mockResolvedValue('Generated title');
-			await chatStore.sendMessage('First user message');
+			await chatStore.beginSendMessage('First user message').completion;
 			expect(ChatService.generateTitle).toHaveBeenCalledTimes(1);
 			expect(rows.find((item) => item.role === MessageRole.ASSISTANT)?.content).toBe(
 				'Synthetic answer'
@@ -442,7 +447,7 @@ describe('AUD-006 automatic naming is best-effort, not a message failure', () =>
 		'keeps first-message %s edits and generation after title failure',
 		async (operation) => {
 			failName = () => false;
-			await chatStore.sendMessage('First user message');
+			await chatStore.beginSendMessage('First user message').completion;
 			failName = () => true;
 			const user = rows.find((item) => item.role === MessageRole.USER)!;
 			const responseCount = vi.mocked(ChatService.sendMessage).mock.calls.length;
@@ -468,7 +473,7 @@ describe('AUD-006 automatic naming is best-effort, not a message failure', () =>
 
 	it('retains branch navigation when its title update fails', async () => {
 		failName = () => false;
-		await chatStore.sendMessage('First user message');
+		await chatStore.beginSendMessage('First user message').completion;
 		const root = rows.find((item) => item.id === 'root')!;
 		const sibling = {
 			...rows.find((item) => item.role === MessageRole.USER)!,

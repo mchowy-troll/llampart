@@ -204,7 +204,7 @@ try {
 					if (['user', 'assistant', 'system'].includes(scenario))
 						await chat.addMessage(scenario, 'Owned by A');
 					if (scenario === 'empty') await chat.addMessage('user', 'First question');
-					if (scenario === 'send') await chat.sendMessage('New question');
+					if (scenario === 'send') await chat.beginSendMessage('New question').completion;
 					if (scenario === 'system-prompt') await chat.addSystemPrompt();
 					if (scenario === 'edit-user')
 						await chat.editUserMessagePreserveResponses(`${a}-user`, 'Edited');

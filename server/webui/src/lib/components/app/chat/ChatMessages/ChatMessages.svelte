@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
-	import { untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { setFormPresentation } from '$lib/contexts/message-presentation.context';
 	import { hiddenFormResultIds } from '$lib/utils/form-result-presentation';
 	import { fadeInView } from '$lib/actions/fade-in-view.svelte';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { getConversationEntry } from '$lib/motion/conversation-entry.svelte';
+	const conversationEntry = getConversationEntry();
+	function entryMessage(node: HTMLElement, id: string) {
+		return conversationEntry?.message(node, id);
+	}
 	const motionPolicy = getMotionPolicy();
 	import ChatMessage from '$lib/components/app/chat/ChatMessages/ChatMessage.svelte';
 	import { setChatActionsContext } from '$lib/contexts';
@@ -33,24 +37,6 @@
 	let { class: className, messages = [], onUserAction }: Props = $props();
 
 	let activeTheme = $derived(getThemeDefinition(config().theme));
-	let conversationId = $derived(activeConversation()?.id);
-	// loadConversation publishes identity and restored messages together. Snapshot
-	// once per conversation, never traverse history in response to SSE tokens.
-	let historicalIds = $derived.by(() => {
-		const restoredConversationId = conversationId;
-		return untrack(() => {
-			const streamingId = restoredConversationId
-				? chatStore.chatStreamingStates.get(restoredConversationId)?.messageId
-				: undefined;
-			return new Set(
-				messages
-					.filter(
-						(message) => message.convId === restoredConversationId && message.id !== streamingId
-					)
-					.map((message) => message.id)
-			);
-		});
-	});
 
 	let allConversationMessages = $state<DatabaseMessage[]>([]);
 	const renderedForms = new SvelteMap<string, string>();
@@ -98,6 +84,10 @@
 		},
 
 		navigateToSibling: async (siblingId: string) => {
+			const current = displayMessages.find((entry) =>
+				entry.siblingInfo.siblingIds.includes(siblingId)
+			);
+			if (current) conversationEntry?.captureBranch(current.message.id, siblingId);
 			await conversationsStore.navigateToSibling(siblingId);
 		},
 
@@ -259,15 +249,16 @@
 >
 	{#each displayMessages as { message, toolMessages, isLastAssistantMessage, siblingInfo } (message.id)}
 		<div
+			use:entryMessage={message.id}
 			use:fadeInView={{
 				policy: motionPolicy,
-				disabled: historicalIds.has(message.id) || !activeTheme.motion.messageEntry
+				disabled: !chatStore.isLiveMessage(message.id) || !activeTheme.motion.messageEntry
 			}}
 		>
 			<ChatMessage
 				class="llampart-chat-message-width mx-auto w-full"
 				{message}
-				historical={historicalIds.has(message.id)}
+				historical={!chatStore.isLiveMessage(message.id)}
 				{toolMessages}
 				{isLastAssistantMessage}
 				{siblingInfo}

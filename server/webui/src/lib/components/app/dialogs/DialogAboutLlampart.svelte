@@ -6,6 +6,7 @@
 	import { Label } from '$lib/components/ui/label';
 	import { LLAMPART_ABOUT_DISMISSED_VERSION_KEY } from '$lib/constants';
 	import { t } from '$lib/i18n';
+	import { whenStartupWindowMayOpen } from '$lib/motion/startup';
 	import {
 		LLAMA_CPP_REPOSITORY_URL,
 		LLAMPART_AUTHORS_DOCUMENT_URL,
@@ -52,7 +53,13 @@
 		const dismissedVersion = localStorage.getItem(LLAMPART_ABOUT_DISMISSED_VERSION_KEY);
 
 		if (dismissedVersion !== APP_VERSION) {
-			open = true;
+			let cancelled = false;
+			void whenStartupWindowMayOpen(document.documentElement).then(() => {
+				if (!cancelled) open = true;
+			});
+			return () => {
+				cancelled = true;
+			};
 		}
 	});
 </script>

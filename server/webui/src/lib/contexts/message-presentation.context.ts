@@ -24,6 +24,15 @@ interface MessagePresentation {
 	initialSources?: ReadonlyMap<string, { content: string; reasoningContent?: string }>;
 }
 
+/** Restored messages stay historical even while their transport resumes.
+ * Incrementally rendered argument code is a baseline too, not a finished block. */
+export function isHistoricalPresentation(
+	presentation: Pick<MessagePresentation, 'historical'> | undefined,
+	{ streamingCode = false, live }: { streamingCode?: boolean; live?: boolean } = {}
+): boolean {
+	return (live === undefined ? Boolean(presentation?.historical) : !live) || streamingCode;
+}
+
 export function setMessagePresentation(context: MessagePresentation) {
 	setContext(MESSAGE_PRESENTATION, context);
 }

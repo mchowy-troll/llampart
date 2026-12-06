@@ -26,18 +26,18 @@
 		activeConversation
 	} from '$lib/stores/conversations.svelte';
 	import { config } from '$lib/stores/settings.svelte';
-	import { getThemeDefinition } from '$lib/themes/registry';
 	import { serverLoading, serverStore, isRouterMode } from '$lib/stores/backend.svelte';
 	import { providerConnectionDisconnected } from '$lib/stores/provider-connection.svelte';
 	import { modelsStore, modelOptions, selectedModelId } from '$lib/stores/models.svelte';
 	import { isFileTypeSupported, filterFilesByModalities } from '$lib/utils';
 	import { parseFilesToMessageExtras, processFilesToChatUploaded } from '$lib/utils/browser-only';
 	import { ErrorDialogType } from '$lib/enums';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { ConversationEntry, setConversationEntry } from '$lib/motion/conversation-entry.svelte';
 	import { policyTransitions } from '$lib/motion/transitions';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
 	const motionPolicy = getMotionPolicy();
-	const { fade, fly, slide } = policyTransitions(motionPolicy);
+	const { fade } = policyTransitions(motionPolicy);
 	import { Trash2 } from '@lucide/svelte';
 	import ChatScreenDragOverlay from './ChatScreenDragOverlay.svelte';
 	import type { ChatSendAdmission } from '$lib/types/chat';
@@ -45,10 +45,6 @@
 	let { showCenteredEmpty = false } = $props();
 
 	let disableAutoScroll = $derived(Boolean(config().disableAutoScroll));
-	let activeTheme = $derived(getThemeDefinition(config().theme));
-	let screenSlideDuration = $derived(motionPolicy.allows('screenTransitions') ? 150 : 0);
-	let screenFlyDuration = $derived(motionPolicy.allows('screenTransitions') ? 250 : 0);
-	let screenFadeDuration = $derived(motionPolicy.allows('screenTransitions') ? 300 : 0);
 	let chatScrollContainer: HTMLDivElement | undefined = $state();
 	const chatScrollId = $props.id();
 	let dragCounter = $state(0);
@@ -57,6 +53,10 @@
 	let composerDraft = $derived(chatStore.getComposerDraft());
 
 	const autoScroll = createAutoScrollController({ isColumnReverse: true });
+	const conversationEntry = new ConversationEntry(motionPolicy, autoScroll);
+	setConversationEntry(conversationEntry);
+	let conversationContent = $state<HTMLDivElement>();
+	let conversationCurtain = $state<HTMLDivElement>();
 
 	let fileErrorData = $state<{
 		generallyUnsupported: File[];
@@ -79,7 +79,6 @@
 	let activeErrorDialog = $derived(errorDialog());
 	let isServerLoading = $derived(serverLoading());
 	let hasPropsError = $derived(providerConnectionDisconnected());
-	let delayedFlyDelay = $derived(activeTheme.motion.screenTransitions && !hasPropsError ? 300 : 0);
 
 	let isCurrentConversationLoading = $derived(isLoading() || isChatStreaming());
 	let isComposerBusy = $derived(isCurrentConversationLoading || chatStore.isSendPending());
@@ -319,12 +318,25 @@
 		if (!disableAutoScroll) {
 			autoScroll.enable();
 		}
-		return () => autoScroll.destroy();
+		return () => {
+			conversationEntry.destroy();
+			autoScroll.destroy();
+		};
+	});
+
+	$effect.pre(() => {
+		const entry = conversationsStore.entry;
+		untrack(() => conversationEntry.begin(entry));
 	});
 
 	$effect(() => {
 		autoScroll.setContainer(chatScrollContainer);
-		autoScroll.reset(`${activeConversation()?.id ?? ''}:${conversationsStore.selectionRevision}`);
+		conversationEntry.bind(chatScrollContainer, conversationContent, conversationCurtain);
+	});
+
+	$effect(() => {
+		const entry = conversationsStore.entry;
+		if (entry?.origin !== 'branch') untrack(() => autoScroll.reset(entry?.key));
 	});
 
 	$effect(() => {
@@ -339,7 +351,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if !isEmpty}
-	<div class="llampart-scrollport">
+	<div class="llampart-scrollport" data-entry-phase={conversationEntry.phase}>
 		<div
 			bind:this={chatScrollContainer}
 			id={chatScrollId}
@@ -353,22 +365,28 @@
 			role="main"
 		>
 			<div class="flex flex-col">
-				<ChatMessages
-					class="llampart-chat-messages-bottom-spacer"
-					messages={activeMessages()}
-					onUserAction={() => {
-						autoScroll.enable();
-						autoScroll.scrollToBottom();
-					}}
-				/>
+				<div
+					bind:this={conversationContent}
+					inert={conversationEntry.phase === 'preparing'}
+					aria-busy={conversationEntry.phase === 'preparing'}
+				>
+					<ChatMessages
+						class="llampart-chat-messages-bottom-spacer"
+						messages={activeMessages()}
+						onUserAction={() => {
+							autoScroll.enable();
+							autoScroll.scrollToBottom();
+						}}
+					/>
+				</div>
 
 				<div
 					class="pointer-events-none sticky right-0 bottom-4 left-0 z-20 mt-auto"
-					in:slide={{ duration: screenSlideDuration, axis: 'y' }}
+					in:fade={{ durationToken: 'screen-composer', profile: 'screenTransitions' }}
 				>
 					<!-- llampart-chat-composer-boundary-fade-owner -->
 					<div
-						class="llampart-composer-fade-curtain pointer-events-none fixed inset-x-0 bottom-0 z-10 overflow-hidden"
+						class="llampart-composer-fade-curtain llampart-wallpaper-replica pointer-events-none fixed inset-x-0 bottom-0 z-10 overflow-hidden"
 						aria-hidden="true"
 					></div>
 
@@ -383,29 +401,32 @@
 					{/if}
 
 					<div class="conversation-chat-form pointer-events-auto relative z-20 rounded-t-3xl">
-						{#key composerDraft.id}
-							<ChatScreenForm
-								disabled={hasPropsError || isEditing()}
-								draft={composerDraft}
-								isLoading={isComposerBusy}
-								onFileRemove={handleFileRemove}
-								onFileUpload={handleFileUpload}
-								onSend={handleSendMessage}
-								onStop={() => chatStore.stopGeneration()}
-								onSystemPromptAdd={handleSystemPromptAdd}
-							/>
-						{/key}
+						<ChatScreenForm
+							disabled={hasPropsError || isEditing()}
+							draft={composerDraft}
+							isLoading={isComposerBusy}
+							onFileRemove={handleFileRemove}
+							onFileUpload={handleFileUpload}
+							onSend={handleSendMessage}
+							onStop={() => chatStore.stopGeneration()}
+							onSystemPromptAdd={handleSystemPromptAdd}
+						/>
 					</div>
 				</div>
 			</div>
 		</div>
-		{#key activeConversation()?.id}
-			<ScrollportScrollbar
-				controller={autoScroll}
-				controls={chatScrollId}
-				label={t('chat.chatInterfaceWithFileDropZone')}
-			/>
-		{/key}
+		<div
+			bind:this={conversationCurtain}
+			class="llampart-conversation-curtain llampart-wallpaper-replica"
+			hidden={conversationEntry.phase === 'idle'}
+			aria-hidden="true"
+		></div>
+		<ScrollportScrollbar
+			controller={autoScroll}
+			resetKey={conversationsStore.entry?.key}
+			controls={chatScrollId}
+			label={t('chat.chatInterfaceWithFileDropZone')}
+		/>
 	</div>
 {:else if isServerLoading}
 	<!-- Server Loading State -->
@@ -421,7 +442,10 @@
 		role="main"
 	>
 		<div class="llampart-welcome-frame llampart-empty-chat-form llampart-chat-composer-width px-4">
-			<div class="mb-10 text-center" in:fade={{ duration: screenFadeDuration }}>
+			<div
+				class="mb-10 text-center"
+				in:fade={{ durationToken: 'screen', profile: 'screenTransitions' }}
+			>
 				<h1
 					class="llampart-empty-chat-title mb-2 text-2xl font-semibold tracking-tight md:text-3xl"
 				>
@@ -441,19 +465,23 @@
 				</div>
 			{/if}
 
-			<div in:fly={{ y: 10, duration: screenFlyDuration, delay: delayedFlyDelay }}>
-				{#key composerDraft.id}
-					<ChatScreenForm
-						disabled={hasPropsError}
-						draft={composerDraft}
-						isLoading={isComposerBusy}
-						onFileRemove={handleFileRemove}
-						onFileUpload={handleFileUpload}
-						onSend={handleSendMessage}
-						onStop={() => chatStore.stopGeneration()}
-						onSystemPromptAdd={handleSystemPromptAdd}
-					/>
-				{/key}
+			<div
+				in:fade={{
+					durationToken: 'screen-form',
+					delayToken: hasPropsError ? undefined : 'screen-delay',
+					profile: 'screenTransitions'
+				}}
+			>
+				<ChatScreenForm
+					disabled={hasPropsError}
+					draft={composerDraft}
+					isLoading={isComposerBusy}
+					onFileRemove={handleFileRemove}
+					onFileUpload={handleFileUpload}
+					onSend={handleSendMessage}
+					onStop={() => chatStore.stopGeneration()}
+					onSystemPromptAdd={handleSystemPromptAdd}
+				/>
 			</div>
 		</div>
 	</div>
@@ -554,6 +582,19 @@
 />
 
 <style>
+	.llampart-conversation-curtain {
+		position: absolute;
+		inset: 0;
+		z-index: 10;
+		pointer-events: none;
+		background-color: var(--background);
+		clip-path: inset(0);
+	}
+
+	.llampart-chat-scroll-container {
+		overscroll-behavior: contain;
+	}
+
 	.conversation-chat-form {
 		position: relative;
 

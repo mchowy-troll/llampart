@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatPluralizedTranslation } from '$lib/i18n/plural';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Table from '$lib/components/ui/table';
 	import BadgeModality from '$lib/components/app/badges/BadgeModality.svelte';
@@ -114,7 +115,7 @@
 
 <Dialog.Root bind:open {onOpenChange}>
 	<Dialog.Content
-		class="llampart-model-info-dialog @container z-9999 flex !max-h-[80dvh] !w-[50vw] !max-w-[50vw] flex-col overflow-hidden"
+		class="llampart-model-info-dialog @container flex !max-h-[80dvh] !w-[50vw] !max-w-[50vw] flex-col overflow-hidden"
 	>
 		<style>
 			@container (max-width: 56rem) {
@@ -257,13 +258,17 @@
 												>
 
 												<Table.Cell
-													>{formatNumber(serverProps.default_generation_settings.n_ctx)} tokens</Table.Cell
+													>{formatPluralizedTranslation(
+														'interfaceText.tokenCount',
+														serverProps.default_generation_settings.n_ctx,
+														{ count: formatNumber(serverProps.default_generation_settings.n_ctx) }
+													)}</Table.Cell
 												>
 											</Table.Row>
 										{:else}
 											<Table.Row>
 												<Table.Cell class="h-10 align-middle font-medium text-red-500"
-													>Context Size</Table.Cell
+													>{t('dialogs.contextSizeLabel')}</Table.Cell
 												>
 
 												<Table.Cell class="text-red-500">{t('common.notAvailable')}</Table.Cell>
@@ -277,7 +282,13 @@
 													>{t('dialogs.trainingContextLabel')}</Table.Cell
 												>
 
-												<Table.Cell>{formatNumber(modelMeta.n_ctx_train)} tokens</Table.Cell>
+												<Table.Cell
+													>{formatPluralizedTranslation(
+														'interfaceText.tokenCount',
+														modelMeta.n_ctx_train,
+														{ count: formatNumber(modelMeta.n_ctx_train) }
+													)}</Table.Cell
+												>
 											</Table.Row>
 										{/if}
 
@@ -321,7 +332,13 @@
 													>{t('dialogs.vocabularySizeLabel')}</Table.Cell
 												>
 
-												<Table.Cell>{formatNumber(modelMeta.n_vocab)} tokens</Table.Cell>
+												<Table.Cell
+													>{formatPluralizedTranslation(
+														'interfaceText.tokenCount',
+														modelMeta.n_vocab,
+														{ count: formatNumber(modelMeta.n_vocab) }
+													)}</Table.Cell
+												>
 											</Table.Row>
 										{/if}
 
@@ -380,7 +397,10 @@
 									<summary class="llampart-model-info-template-title">
 										<span>{t('dialogs.chatTemplateLabel')}</span>
 
-										<ChevronDown class="llampart-model-info-template-chevron h-4 w-4" />
+										<ChevronDown
+											data-llampart-decorative-transition
+											class="llampart-model-info-template-chevron h-4 w-4"
+										/>
 									</summary>
 
 									<div class="llampart-model-info-template-body">

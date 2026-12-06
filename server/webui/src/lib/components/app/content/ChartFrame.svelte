@@ -29,7 +29,9 @@
 	import { applyChartPalette } from '$lib/themes/frosted-glass/chart-surface';
 	import { curveMonotoneX, curveLinear } from 'd3-shape';
 	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { entryReady, getConversationEntry } from '$lib/motion/conversation-entry.svelte';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
+	import { MOTION_DURATION, readMotionDuration } from '$lib/motion/timing';
 	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
 	import { VISUALIZATION_LABEL_SIZE } from '$lib/utils/visualization-typography';
 
@@ -50,11 +52,16 @@
 		initialHidden?: string[];
 	} = $props();
 	const motionPolicy = getMotionPolicy();
+	const conversationEntry = getConversationEntry();
 	const entranceReceipts = getMessagePresentation()?.contentEntrances ?? new Set<string>();
 	let contentReady = $state(false);
 	let frame: HTMLElement;
 	let plot: HTMLDivElement;
 	let plotWidth = $state(0);
+	let tooltipDuration = $state<number>(MOTION_DURATION['chart-tooltip']);
+	function chartTiming(node: HTMLElement) {
+		tooltipDuration = readMotionDuration(node, 'chart-tooltip');
+	}
 	let axisMetrics = $state({ size: 0, category: 0, number: 0 });
 	let axisMeasure = $state.raw<(text: string) => number>(() => 0);
 	let numericTicks = $state<string[]>([]);
@@ -340,7 +347,7 @@
 			}
 		}}
 		motion="none"
-		fadeDuration={!motionPolicy.allows('navigation') || exporting ? 0 : 90}
+		fadeDuration={!motionPolicy.allows('navigation') || exporting ? 0 : tooltipDuration}
 	>
 		{#snippet children({ data })}
 			{#if data}
@@ -390,6 +397,8 @@
 <svelte:element
 	this={embedded ? 'div' : 'figure'}
 	bind:this={frame}
+	use:chartTiming
+	use:entryReady={{ entry: previewMode ? undefined : conversationEntry, ready: contentReady }}
 	use:applyChartPalette={(styles) => {
 		paletteStyle = styles;
 	}}
@@ -427,7 +436,7 @@
 			visible: !previewMode,
 			kind: 'chart',
 			seen: entranceReceipts,
-			historical,
+			historical: conversationEntry?.suppress(historical) ?? historical,
 			insetSafe: true
 		}}
 	>
@@ -610,16 +619,16 @@
 	.chart-plot :global(.lc-highlight-point) {
 		filter: none;
 		pointer-events: none;
-		transition: r 120ms ease;
+		transition: r var(--llampart-motion-chart-hover) ease;
 	}
 	.chart-plot :global(.lc-bars-bar) {
-		transition: filter 120ms ease;
+		transition: filter var(--llampart-motion-chart-hover) ease;
 	}
 	.chart-plot :global(.lc-bars-bar:hover) {
 		filter: brightness(1.07);
 	}
 	.chart-plot :global(.chart-slice) {
-		transition: filter 120ms ease;
+		transition: filter var(--llampart-motion-chart-hover) ease;
 	}
 	.chart-plot :global(.chart-slice:hover) {
 		filter: brightness(1.045);

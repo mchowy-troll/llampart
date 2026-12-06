@@ -307,7 +307,7 @@ export async function systemMessageStoreScenarios() {
 				headers: { 'Content-Type': 'text/event-stream' }
 			});
 		};
-		const pending = chat.sendMessage('Operation old instruction');
+		const pending = chat.beginSendMessage('Operation old instruction').completion;
 		await Promise.race([
 			ready.promise,
 			pending.then(() => {
@@ -322,7 +322,7 @@ export async function systemMessageStoreScenarios() {
 			payloads.every((body) => instruction(body) === 'Instrukcja stara'),
 			'ongoing operation adopted new instruction'
 		);
-		await chat.sendMessage('Next explicit operation');
+		await chat.beginSendMessage('Next explicit operation').completion;
 		check(instruction(payloads.at(-1)!) === 'Instrukcja nowa', 'next operation stale');
 		const rows = await db.getConversationMessages(operation.conv.id);
 		const tool = rows.find((row) => row.toolCallId === 'own008-call');

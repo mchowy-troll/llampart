@@ -109,7 +109,12 @@
 					/>
 				</div>
 			{:else if isCodeResource(extra.mimeType, extra.uri) && extra.content}
-				<SyntaxHighlightedCode code={extra.content} language={getLanguage()} maxHeight="70vh" />
+				<SyntaxHighlightedCode
+					code={extra.content}
+					language={getLanguage()}
+					maxHeight="70vh"
+					animateEntrance={false}
+				/>
 			{:else if extra.content}
 				<pre
 					class="max-h-[70vh] overflow-auto rounded-md border bg-muted/30 p-4 font-mono text-sm break-words whitespace-pre-wrap">{extra.content}</pre>

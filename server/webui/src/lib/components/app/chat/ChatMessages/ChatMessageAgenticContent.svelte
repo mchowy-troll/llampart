@@ -6,7 +6,10 @@
 	import { reserveFooter } from '$lib/motion/footer-reservation';
 	import { contentEntrance, imageEntrance } from '$lib/motion/content-entrance';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
-	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
+	import {
+		getMessagePresentation,
+		isHistoricalPresentation
+	} from '$lib/contexts/message-presentation.context';
 	const motionPolicy = getMotionPolicy();
 	const presentation = getMessagePresentation();
 	const entranceReceipts = presentation?.contentEntrances ?? new Set<string>();
@@ -147,6 +150,11 @@
 	const sectionsParsed = $derived(
 		sections.map((section) => ({
 			...section,
+			resultMessageId: toolMessages.find(
+				(candidate) =>
+					candidate.role === MessageRole.TOOL &&
+					section.id === `${candidate.parent}:tool:${candidate.toolCallId}`
+			)?.id,
 			parsedLines: section.toolResult
 				? parseToolResultWithImages(section.toolResult, section.toolResultExtras || message?.extra)
 				: ([] as ToolResultLine[])
@@ -229,7 +237,7 @@
 		return false;
 	}
 
-	function isExpanded(_index: number, section: AgenticSection): boolean {
+	function isExpanded(section: AgenticSection): boolean {
 		if (expandedStates[section.id] !== undefined) {
 			return expandedStates[section.id];
 		}
@@ -237,8 +245,8 @@
 		return getDefaultExpanded(section);
 	}
 
-	function toggleExpanded(index: number, section: AgenticSection) {
-		const currentState = isExpanded(index, section);
+	function toggleExpanded(section: AgenticSection) {
+		const currentState = isExpanded(section);
 
 		expandedStates[section.id] = !currentState;
 	}
@@ -304,18 +312,18 @@
 			/>
 		</div>
 	{:else if section.type === AgenticSectionType.TOOL_CALL_STREAMING}
-		{@const streamingIcon = isStreaming ? Loader2 : Loader2}
+		{@const streamingIcon = Loader2}
 		{@const streamingIconClass = isStreaming ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
 
 		<CollapsibleContentBlock
-			open={isExpanded(index, section)}
+			open={isExpanded(section)}
 			class="my-2"
 			icon={streamingIcon}
 			iconClass={streamingIconClass}
 			title={section.toolName || t('messages.agenticToolCall')}
 			subtitle={isStreaming ? '' : t('messages.agenticIncomplete')}
 			{isStreaming}
-			onToggle={() => toggleExpanded(index, section)}
+			onToggle={() => toggleExpanded(section)}
 		>
 			<div class="pt-3">
 				<div class="my-3 flex items-center gap-2 text-xs text-muted-foreground">
@@ -352,14 +360,14 @@
 		{@const toolIconClass = isActivePending ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
 
 		<CollapsibleContentBlock
-			open={isExpanded(index, section)}
+			open={isExpanded(section)}
 			class="my-2"
 			icon={toolIcon}
 			iconClass={toolIconClass}
 			title={section.toolName || ''}
 			subtitle={isActivePending ? t('messages.agenticExecuting') : undefined}
 			isStreaming={isActivePending}
-			onToggle={() => toggleExpanded(index, section)}
+			onToggle={() => toggleExpanded(section)}
 		>
 			{#if section.toolArgs && section.toolArgs !== '{}'}
 				<div class="pt-3">
@@ -393,7 +401,11 @@
 							ready: true,
 							kind: 'tool-result',
 							seen: entranceReceipts,
-							historical: presentation?.historical
+							historical: isHistoricalPresentation(presentation, {
+								live: section.resultMessageId
+									? chatStore.isLiveMessage(section.resultMessageId)
+									: undefined
+							})
 						}}
 					>
 						{#each section.parsedLines as line, i (i)}
@@ -410,7 +422,11 @@
 										ready: false,
 										kind: 'image',
 										seen: entranceReceipts,
-										historical: presentation?.historical
+										historical: isHistoricalPresentation(presentation, {
+											live: section.resultMessageId
+												? chatStore.isLiveMessage(section.resultMessageId)
+												: undefined
+										})
 									}}
 								/>
 							{/if}
@@ -434,19 +450,19 @@
 				: ''}
 
 		<CollapsibleContentBlock
-			open={isExpanded(index, section)}
+			open={isExpanded(section)}
 			class="my-2"
 			icon={Brain}
 			title={reasoningTitle}
 			subtitle={reasoningSubtitle}
 			{isStreaming}
-			onToggle={() => toggleExpanded(index, section)}
+			onToggle={() => toggleExpanded(section)}
 		>
 			<div class="pt-3">
 				<ReasoningContent
 					content={section.content}
 					identity={section.motionIdentity}
-					visible={isExpanded(index, section)}
+					visible={isExpanded(section)}
 					isStreaming={pendingReasoning}
 					markdown={renderReasoningContentAsMarkdown}
 					attachments={message?.extra}
@@ -479,7 +495,11 @@
 	{#if !minimalAgenticIndicators && highlightTurns && turnGroups.length > 1}
 		{#each turnGroups as turn, turnIndex (turnIndex)}
 			{@const turnStats = message?.timings?.agentic?.perTurn?.[turnIndex]}
-			<div class="agentic-turn my-2 hover:bg-muted/80" use:reserveFooter={'.turn-stats'}>
+			<div
+				class="agentic-turn my-2 hover:bg-muted/80"
+				data-llampart-decorative-transition
+				use:reserveFooter={'.turn-stats'}
+			>
 				<span class="agentic-turn-label">{t('messages.agenticTurn')} {turnIndex + 1}</span>
 				{#each turn.sections as section, sIdx (section.id)}
 					{@render renderSection(section, turn.flatIndices[sIdx])}
@@ -610,7 +630,7 @@
 		border: 1.5px dashed var(--llampart-agentic-turn-border-color);
 		border-radius: 0.75rem;
 		padding: 1rem;
-		transition: background 0.1s;
+		transition: background var(--llampart-motion-agentic-hover);
 	}
 
 	.agentic-turn-label {

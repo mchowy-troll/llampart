@@ -1514,7 +1514,7 @@ class MCPStore {
 		if (!trimmedUrl) {
 			this.updateHealthCheck(server.id, {
 				status: HealthCheckStatus.ERROR,
-				message: 'Please enter a server URL first.',
+				message: t('interfaceText.enterServerUrl'),
 				logs: []
 			});
 			return;
@@ -1599,7 +1599,7 @@ class MCPStore {
 			}
 		} catch (error) {
 			if (generation !== this.lifecycleGeneration) return;
-			const message = error instanceof Error ? error.message : 'Unknown error occurred';
+			const message = error instanceof Error ? error.message : t('common.unknownError');
 
 			if (logs.at(-1)?.phase !== MCPConnectionPhase.ERROR) {
 				logs.push({
@@ -2007,7 +2007,7 @@ class MCPStore {
 			if (content) {
 				mcpResourceStore.updateAttachmentContent(attachment.id, content);
 			} else {
-				mcpResourceStore.updateAttachmentError(attachment.id, 'Failed to read resource');
+				mcpResourceStore.updateAttachmentError(attachment.id, t('mcp.failedToLoadResourceContent'));
 			}
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);

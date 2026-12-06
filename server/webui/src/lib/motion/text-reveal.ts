@@ -1,6 +1,6 @@
 import type { MotionPolicy } from './types';
 import type { RenderedTextLedger } from './rendered-text';
-import { MOTION_WORK_BUDGET, revealOpacity } from './timing';
+import { MOTION_WORK_BUDGET } from './timing';
 import { restoreSourceSelection, type SourceSelection } from './selection';
 import { restoreSourceFocus } from './focus';
 
@@ -12,77 +12,111 @@ export interface TextRevealOptions {
 	selection?: SourceSelection;
 	focus?: string;
 }
-/** Only generated spans are owned. One RAF per renderer, bounded by active ranges.
- * The compiled HTML already contains the correct initial opacity before paint. */
+
+/** CSS owns every frame. JS only aligns source clocks after a DOM commit.
+ * The compiled HTML includes the same easing/duration and negative delay before
+ * first paint. Never unwrap live nodes: selection and {@html} boundaries survive. */
 export function textReveal(node: HTMLElement, initial: TextRevealOptions) {
 	let options = initial;
-	let raf = 0;
-	let spans: HTMLElement[] = [];
 	let unsubscribe: (() => void) | undefined;
 	let destroyed = false;
+	let revision = 0;
 	const view = node.ownerDocument.defaultView!;
+	const configured = new WeakMap<HTMLElement, string>();
+	const spans = () => [...node.querySelectorAll<HTMLElement>('[data-motion-reveal]')];
+	function finishSpan(span: HTMLElement) {
+		span.style.animation = 'none';
+		span.style.opacity = '1';
+		span.dataset.motionSettled = '';
+		delete span.dataset.motionReveal;
+		// Preserve the DOM but remove settled work from subsequent active scans.
+		// Serialization recognizes this receipt on detached clones too.
+	}
 	function settle() {
-		view.cancelAnimationFrame(raf);
-		raf = 0;
-		for (const span of spans) {
-			span.style.opacity = '1';
-			delete span.dataset.motionReveal;
-		}
-		spans = [];
+		for (const span of spans()) finishSpan(span);
 		options.ledger.finish();
 	}
-	function frame(now: number) {
-		raf = 0;
-		if (!options.active || !options.policy.allows('textReveal')) {
+	function reconcile() {
+		const owned = spans();
+		if (!options.policy.allows('textReveal')) {
 			settle();
 			return;
 		}
-		spans = spans.filter((span) => {
-			if (!span.isConnected) return false;
+		const now = view.performance.now();
+		// Discover only animations on generated leaf spans before changing any.
+		const updates = owned.map((span) => {
 			const record = options.ledger.records.get(span.dataset.motionReveal!);
-			const opacity = record ? revealOpacity((now - record.startedAt) / record.durationMs) : 1;
-			span.style.opacity = String(Math.max(Number(span.style.opacity), opacity));
-			if (opacity >= 1) delete span.dataset.motionReveal;
-			return opacity < 1;
+			const signature = record
+				? `${record.startedAt}:${record.durationMs}:${options.ledger.easing}`
+				: '';
+			const animation =
+				signature !== configured.get(span)
+					? span
+							.getAnimations?.()
+							.find(
+								(animation) => (animation as CSSAnimation).animationName === 'llampart-text-reveal'
+							)
+					: undefined;
+			return { span, record, signature, animation };
 		});
-		if (spans.length) raf = view.requestAnimationFrame(frame);
+		if (
+			updates.filter(({ record }) => record && now - record.startedAt < record.durationMs).length >
+			MOTION_WORK_BUDGET.wrappers
+		) {
+			settle();
+			return;
+		}
+		for (const { span, record, signature, animation } of updates) {
+			if (!record || now - record.startedAt >= record.durationMs) {
+				finishSpan(span);
+				continue;
+			}
+			if (signature === configured.get(span)) continue;
+			const elapsed = Math.max(0, now - record.startedAt);
+			// A reused block may inherit a shorter adaptive clock. Rebase the CSS
+			// animation at commit time, never restart at opacity zero. Shrinking a
+			// duration only advances progress on the unchanged monotonic curve.
+			if (animation?.effect) {
+				// CSS puts its timing function on keyframe segments. An effect-level
+				// easing here would apply the curve a second time.
+				span.style.animationTimingFunction = options.ledger.easing;
+				animation.effect.updateTiming({
+					duration: record.durationMs,
+					delay: -elapsed,
+					fill: 'both'
+				});
+				animation.currentTime = 0;
+			} else {
+				span.style.animation = `llampart-text-reveal ${record.durationMs}ms ${options.ledger.easing} -${elapsed}ms both`;
+			}
+			configured.set(span, signature);
+		}
 	}
 	function update(next: TextRevealOptions) {
 		if (next.ledger !== options.ledger) settle();
 		options = next;
+		const current = ++revision;
 		restoreSourceSelection(node, options.ledger.leaves, options.selection);
 		restoreSourceFocus(node, options.focus);
-		// The parent action updates before Svelte's child {@html} replacement.
-		// Restore again after that synchronous DOM commit, not only into old nodes.
-		// A revision/owner guard prevents stale work after branch changes/unmount.
-		if (next.selection || next.focus)
-			queueMicrotask(() => {
-				if (destroyed || options !== next) return;
-				restoreSourceSelection(node, next.ledger.leaves, next.selection);
-				restoreSourceFocus(node, next.focus);
-			});
-		view.cancelAnimationFrame(raf);
-		if (options.active || spans.length)
-			spans = [...node.querySelectorAll<HTMLElement>('[data-motion-reveal]')];
-		if (
-			!options.active ||
-			!options.policy.allows('textReveal') ||
-			spans.length > MOTION_WORK_BUDGET.wrappers
-		)
-			settle();
-		else frame(view.performance.now());
+		// Parent actions update before Svelte replaces child {@html}.
+		queueMicrotask(() => {
+			if (destroyed || current !== revision) return;
+			restoreSourceSelection(node, next.ledger.leaves, next.selection);
+			restoreSourceFocus(node, next.focus);
+			reconcile();
+		});
 		unsubscribe?.();
-		unsubscribe = options.active
-			? options.policy.subscribe(() => {
-					if (!options.policy.allows('textReveal')) settle();
-				})
-			: undefined;
+		unsubscribe = next.policy.subscribe(() => {
+			if (!options.policy.allows('textReveal')) settle();
+		});
+		if (!next.policy.allows('textReveal')) settle();
 	}
 	update(initial);
 	return {
 		update,
 		destroy() {
 			destroyed = true;
+			revision++;
 			settle();
 			unsubscribe?.();
 		}

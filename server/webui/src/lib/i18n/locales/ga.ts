@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('ga');
 export const ga: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { other: 'Líon comharthaí: {count}' },
+		errorStatus: 'Earráid {status}',
+		errorPageTitle: 'Earráid {status} - WebUI',
+		goHome: 'An leathanach baile',
+		mcpPromptActions: 'Teachtaireacht leide MCP le gníomhartha',
+		toggleContent: 'Leathnaigh nó crap an t-ábhar',
+		connectionLog: { other: 'Loga ceangail ({count})' },
+		connectedIn: '· Ceangailte i {ms} ms',
+		details: 'sonraí',
+		errorWithMessage: 'Earráid: {message}',
+		backendCurrent: 'Tomhas reatha an chórais cúil',
+		lastReported: 'An tomhas deireanach a tuairiscíodh',
+		enterServerUrl: 'Cuir URL freastalaí isteach ar dtús.',
+		unknownSendError: 'Tharla earráid anaithnid agus an teachtaireacht á seoladh',
+		visionUnsupported: 'Ní thacaíonn an córas cúil/samhail seo le hionchur íomhánna',
+		toolImagesUnsupported:
+			'Sábháladh íomhánna thorthaí Tools sa chomhrá, ach níl tacaíocht an chórais cúil seo d’aschur ilmhódach Tools deimhnithe. Níor seoladh an t-iarratas chuig an tsamhail.',
+		resumeFailed: 'Níorbh fhéidir an sruth a atosú',
+		noResponse: 'Ní bhfuarthas freagra ón bhfreastalaí. Bain triail eile as.',
+		unknownServerError: 'Earráid anaithnid freastalaí',
+		formsDisabled: 'Tá foirmeacha díchumasaithe',
+		safeFormUnavailable: 'Níl cur isteach sábháilte na foirme ar fáil',
+		conversationBusy: 'Níl an comhrá ar fáil nó tá sé gnóthach',
+		formAlreadySending: 'Tá an fhoirm á cur isteach cheana féin nó tá an comhrá athraithe',
+		answersNotSent: 'Níor seoladh na freagraí; seol na freagraí sábháilte arís',
+		toolUnavailable: 'Níl Tool ar fáil sa chomhrá seo: {toolName}',
+		toolImagesRecordRequired:
+			'Éilíonn íomhánna thorthaí Tools taifead iomlán sábháilte Tool ina bhfuil gach íomhá; níor seoladh an chéad iarratas eile chuig an tsamhail.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Deisigh',
@@ -441,6 +471,7 @@ export const ga: TranslationDictionary = {
 		toolsCountOne: '1 uirlis amháin',
 		toolsCountMany: 'Uirlisí: {count}',
 		importExport: {
+			importSummary: { other: 'Comhráite iompórtáilte: {count}; scipeáilte: {skipped}' },
 			exportConversationsTitle: 'Easpórtáil comhráite',
 			exportConversationsDescription: 'Íoslódáil do chuid comhráite go léir mar chomhad JSON.',
 			exportConversationsButton: 'Easpórtáil comhráite',
@@ -698,6 +729,8 @@ export const ga: TranslationDictionary = {
 			'Taifead fuaim, clóscríobh teachtaireacht nó uaslódáil comhaid chun tosú'
 	},
 	chat: {
+		conversationForked: 'Cruthaíodh brainse den chomhrá',
+		failedToForkConversation: 'Níorbh fhéidir brainse den chomhrá a chruthú',
 		typeMessage: 'Clóscríobh teachtaireacht...',
 		pastedText: 'Greamaithe',
 		selectModelFirst: 'Roghnaigh samhail ar dtús',
@@ -822,6 +855,8 @@ export const ga: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Líon iomlán na gcomharthaí ginte'
 	},
 	models: {
+		failedToSaveFavorites: 'Níorbh fhéidir na samhlacha is ansa leat a shábháil sa stóras áitiúil',
+		failedToLoadFavorites: 'Níorbh fhéidir na samhlacha is ansa leat a lódáil ón stóras áitiúil',
 		addToFavorites: 'Cuir leis na ceanáin',
 		removeFromFavorites: 'Bain de na ceanáin',
 		modelInformation: 'Eolas faoin tsamhail',
@@ -919,6 +954,8 @@ export const ga: TranslationDictionary = {
 		willBeSentToModel: 'Seolfar chuig an tsamhail é'
 	},
 	mcp: {
+		resourceAttached: 'Acmhainn ceangailte: {name}',
+		resourceAlreadyAttached: 'Tá an acmhainn ceangailte cheana féin',
 		servers: 'Freastalaithe MCP',
 		prompt: 'Leid MCP',
 		resources: 'Acmhainní MCP',

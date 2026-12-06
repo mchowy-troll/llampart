@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import ChatMessageActions from '$lib/components/app/chat/ChatMessages/ChatMessageActions.svelte';
 	import ChatMessageEditForm from '$lib/components/app/chat/ChatMessages/ChatMessageEditForm.svelte';
 	import ChatMessageMcpPromptContent from '$lib/components/app/chat/ChatMessages/ChatMessageMcpPromptContent.svelte';
@@ -46,7 +47,7 @@
 </script>
 
 <div
-	aria-label="MCP Prompt message with actions"
+	aria-label={t('interfaceText.mcpPromptActions')}
 	class="group flex flex-col items-end gap-3 md:gap-2 {className}"
 	role="group"
 >

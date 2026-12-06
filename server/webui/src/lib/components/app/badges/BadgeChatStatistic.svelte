@@ -5,6 +5,7 @@
 	import type { Component, Snippet } from 'svelte';
 	import { mergeProps } from 'bits-ui';
 	import { cn } from '$lib/components/ui/utils';
+	import { numberSlot } from '$lib/actions/number-slot';
 
 	interface Props {
 		class?: string;
@@ -21,6 +22,10 @@
 	}
 </script>
 
+{#snippet statisticValue()}
+	<span use:numberSlot={value}></span>
+{/snippet}
+
 {#if tooltipLabel || tooltipContent}
 	<Tooltip.Root>
 		<Tooltip.Trigger>
@@ -34,7 +39,7 @@
 						<Icon class="h-3 w-3" />
 					{/snippet}
 
-					{value}
+					{@render statisticValue()}
 				</BadgeInfo>
 			{/snippet}
 		</Tooltip.Trigger>
@@ -52,6 +57,6 @@
 			<Icon class="h-3 w-3" />
 		{/snippet}
 
-		{value}
+		{@render statisticValue()}
 	</BadgeInfo>
 {/if}

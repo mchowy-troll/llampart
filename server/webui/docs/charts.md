@@ -73,7 +73,7 @@ Appending later prose/charts preserves completed component identity.
 
 ## Appearance and interaction
 
-LayerChart 2.8 uses the SVG-only entry point inside a lazy component. It is not
+LayerChart 2.10 uses the SVG-only entry point inside a lazy component. It is not
 loaded for ordinary conversations or invalid chart blocks. The chart frame shares
 the existing Markdown glass material. No library stylesheet or shadcn component
 set is installed.
@@ -125,7 +125,7 @@ or new JSON options are introduced. The existing schema has **no stacked mode**.
   percent-format fractions totaling 1), the tooltip shows `Category — 25%` once.
   Otherwise localized **Value** and **Share** labels distinguish them; no units are
   inferred. Hiding a category recalculates shares without altering source values.
-  LayerChart 2.8 merges `props.highlight` after the high-level highlight options;
+  LayerChart merges `props.highlight` after the high-level highlight options;
   Bar explicitly disables its points there, and Donut disables all Cartesian
   highlight marks there. Arc tooltip activation and Donut motion are independent.
 - Donut renders an ascending-value copy of the source rows; equal values retain
@@ -137,7 +137,7 @@ or new JSON options are introduced. The existing schema has **no stacked mode**.
   cannot be hidden). Tooltip rows align real values and corresponding swatches;
   the body portal avoids ancestor clipping. Tooltip positioning follows the pointer
   immediately, with a short fade (LayerChart tween positioning starts from null in
-  2.8 and is deliberately not used). Hover filters, point transitions, donut motion
+  the library and is deliberately not used). Hover filters, point transitions, donut motion
   and tooltip fade respect `prefers-reduced-motion`. There is no chart entry/replay
   animation on streaming append, glow or text shadow.
 

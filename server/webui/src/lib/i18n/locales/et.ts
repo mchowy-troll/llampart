@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('et');
 export const et: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', other: '{count} tokenit' },
+		errorStatus: 'Viga {status}',
+		errorPageTitle: 'Viga {status} - WebUI',
+		goHome: 'Avalehele',
+		mcpPromptActions: 'MCP juhise sõnum koos toimingutega',
+		toggleContent: 'Laienda või ahenda sisu',
+		connectionLog: { other: 'Ühenduse logi ({count})' },
+		connectedIn: '· Ühendatud {ms} ms jooksul',
+		details: 'üksikasjad',
+		errorWithMessage: 'Viga: {message}',
+		backendCurrent: 'Taustasüsteemi praegune mõõtmine',
+		lastReported: 'Viimati teatatud mõõtmine',
+		enterServerUrl: 'Sisesta esmalt serveri URL.',
+		unknownSendError: 'Sõnumi saatmisel tekkis tundmatu viga',
+		visionUnsupported: 'See taustasüsteem/mudel ei toeta pildisisendit',
+		toolImagesUnsupported:
+			'Tools-tulemuste pildid on vestlusse salvestatud, kuid selle taustasüsteemi multimodaalse Tools-väljundi tugi pole kinnitatud. Mudelipäringut ei saadetud.',
+		resumeFailed: 'Voo jätkamine ebaõnnestus',
+		noResponse: 'Serverilt ei saadud vastust. Proovi uuesti.',
+		unknownServerError: 'Tundmatu serveriviga',
+		formsDisabled: 'Vormid on keelatud',
+		safeFormUnavailable: 'Vormi turvaline saatmine pole saadaval',
+		conversationBusy: 'Vestlus pole saadaval või on hõivatud',
+		formAlreadySending: 'Vormi juba saadetakse või vestlus on muutunud',
+		answersNotSent: 'Vastuseid ei saadetud; saada salvestatud vastused uuesti',
+		toolUnavailable: 'Tool pole selles vestluses saadaval: {toolName}',
+		toolImagesRecordRequired:
+			'Tools-tulemuste pildid nõuavad täielikku salvestatud Tool-kirjet kõigi piltidega; järgmist mudelipäringut ei saadetud.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Paranda',
@@ -434,6 +464,7 @@ export const et: TranslationDictionary = {
 		toolsCountOne: '1 tööriist',
 		toolsCountMany: 'Tööriistade arv: {count}',
 		importExport: {
+			importSummary: { other: 'Imporditud vestlusi: {count}; vahele jäetud: {skipped}' },
 			exportConversationsTitle: 'Ekspordi vestlused',
 			exportConversationsDescription: 'Laadi kõik oma vestlused alla JSON-failina.',
 			exportConversationsButton: 'Ekspordi vestlused',
@@ -674,6 +705,8 @@ export const et: TranslationDictionary = {
 			'Alustamiseks salvesta heli, kirjuta sõnum või laadi üles faile'
 	},
 	chat: {
+		conversationForked: 'Vestlus harutatud',
+		failedToForkConversation: 'Vestluse harutamine ebaõnnestus',
 		typeMessage: 'Kirjuta sõnum...',
 		pastedText: 'Kleebitud',
 		selectModelFirst: 'Vali esmalt mudel',
@@ -794,6 +827,8 @@ export const et: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Genereeritud tokeneid kokku'
 	},
 	models: {
+		failedToSaveFavorites: 'Lemmikmudelite salvestamine kohalikku salvestusruumi ebaõnnestus',
+		failedToLoadFavorites: 'Lemmikmudelite laadimine kohalikust salvestusruumist ebaõnnestus',
 		addToFavorites: 'Lisa lemmikutesse',
 		removeFromFavorites: 'Eemalda lemmikutest',
 		modelInformation: 'Mudeli teave',
@@ -888,6 +923,8 @@ export const et: TranslationDictionary = {
 		willBeSentToModel: 'Saadetakse mudelile'
 	},
 	mcp: {
+		resourceAttached: 'Ressurss lisatud: {name}',
+		resourceAlreadyAttached: 'Ressurss on juba lisatud',
 		servers: 'MCP serverid',
 		prompt: 'MCP juhis',
 		resources: 'MCP ressursid',

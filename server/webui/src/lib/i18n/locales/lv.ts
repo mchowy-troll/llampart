@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('lv');
 export const lv: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { zero: '{count} tokenu', one: '{count} tokens', other: '{count} tokeni' },
+		errorStatus: 'Kļūda {status}',
+		errorPageTitle: 'Kļūda {status} - WebUI',
+		goHome: 'Sākumlapa',
+		mcpPromptActions: 'MCP uzvednes ziņojums ar darbībām',
+		toggleContent: 'Izvērst vai sakļaut saturu',
+		connectionLog: { other: 'Savienojuma žurnāls ({count})' },
+		connectedIn: '· Savienots {ms} ms laikā',
+		details: 'sīkāka informācija',
+		errorWithMessage: 'Kļūda: {message}',
+		backendCurrent: 'Pašreizējais backend mērījums',
+		lastReported: 'Pēdējais ziņotais mērījums',
+		enterServerUrl: 'Vispirms ievadiet servera URL.',
+		unknownSendError: 'Sūtot ziņojumu, radās nezināma kļūda',
+		visionUnsupported: 'Šis backend/modelis neatbalsta attēlu ievadi',
+		toolImagesUnsupported:
+			'Tools rezultātu attēli ir saglabāti sarunā, taču šī backend multimodālās Tools izvades atbalsts nav apstiprināts. Pieprasījums modelim netika nosūtīts.',
+		resumeFailed: 'Neizdevās atsākt straumi',
+		noResponse: 'Nav saņemta servera atbilde. Mēģiniet vēlreiz.',
+		unknownServerError: 'Nezināma servera kļūda',
+		formsDisabled: 'Veidlapas ir atspējotas',
+		safeFormUnavailable: 'Droša veidlapas iesniegšana nav pieejama',
+		conversationBusy: 'Saruna nav pieejama vai ir aizņemta',
+		formAlreadySending: 'Veidlapa jau tiek sūtīta vai saruna ir mainījusies',
+		answersNotSent: 'Atbildes netika nosūtītas; nosūtiet saglabātās atbildes vēlreiz',
+		toolUnavailable: 'Tool šajā sarunā nav pieejams: {toolName}',
+		toolImagesRecordRequired:
+			'Tools rezultātu attēliem nepieciešams pilnīgs saglabāts Tool ieraksts ar visiem attēliem; nākamais pieprasījums modelim netika nosūtīts.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Labot',
@@ -434,6 +464,7 @@ export const lv: TranslationDictionary = {
 		toolsCountOne: '1 rīks',
 		toolsCountMany: 'Rīku skaits: {count}',
 		importExport: {
+			importSummary: { other: 'Importētās sarunas: {count}; izlaistās: {skipped}' },
 			exportConversationsTitle: 'Eksportēt sarunas',
 			exportConversationsDescription: 'Lejupielādējiet visas savas sarunas kā JSON failu.',
 			exportConversationsButton: 'Eksportēt sarunas',
@@ -680,6 +711,8 @@ export const lv: TranslationDictionary = {
 			'Lai sāktu, ierakstiet audio, uzrakstiet ziņojumu vai augšupielādējiet failus'
 	},
 	chat: {
+		conversationForked: 'Izveidots sarunas atzars',
+		failedToForkConversation: 'Neizdevās izveidot sarunas atzaru',
 		typeMessage: 'Rakstiet ziņojumu...',
 		pastedText: 'Ielīmēts',
 		selectModelFirst: 'Lūdzu, vispirms izvēlieties modeli',
@@ -801,6 +834,8 @@ export const lv: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Kopā ģenerētie tokeni'
 	},
 	models: {
+		failedToSaveFavorites: 'Neizdevās saglabāt iecienītos modeļus vietējā krātuvē',
+		failedToLoadFavorites: 'Neizdevās ielādēt iecienītos modeļus no vietējās krātuves',
 		addToFavorites: 'Pievienot izlasei',
 		removeFromFavorites: 'Noņemt no izlases',
 		modelInformation: 'Informācija par modeli',
@@ -896,6 +931,8 @@ export const lv: TranslationDictionary = {
 		willBeSentToModel: 'Tiks nosūtīts modelim'
 	},
 	mcp: {
+		resourceAttached: 'Pievienots resurss: {name}',
+		resourceAlreadyAttached: 'Resurss jau ir pievienots',
 		servers: 'MCP serveri',
 		prompt: 'MCP uzvedne',
 		resources: 'MCP resursi',

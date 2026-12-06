@@ -10,7 +10,7 @@ const allowedExtensions = new Set(['.css', '.html', '.svelte', '.ts']);
 
 const rules = [
 	{
-		pattern: /has-frosted-glass-theme|has-frosted-glass-wallpaper-milk|--llampart-frosted-/,
+		pattern: /has-frosted-glass-theme|--llampart-frosted-/,
 		isAllowed: (filePath) =>
 			filePath.startsWith(frostedThemeRoot) || filePath === resolve(sourceRoot, 'app.html'),
 		message: 'Frosted Glass selectors and variables must stay inside its theme module.'

@@ -111,10 +111,10 @@
 			if (content) {
 				templatePreviewContent = content;
 			} else {
-				templatePreviewError = 'Failed to read resource';
+				templatePreviewError = t('mcp.failedToLoadResourceContent');
 			}
 		} catch (error) {
-			templatePreviewError = error instanceof Error ? error.message : 'Unknown error';
+			templatePreviewError = error instanceof Error ? error.message : t('common.unknownError');
 		} finally {
 			templatePreviewLoading = false;
 		}
@@ -138,10 +138,12 @@
 					await mcpStore.attachResource(knownResource.uri);
 				}
 
-				toast.success(`Resource attached: ${knownResource.title || knownResource.name}`);
+				toast.success(
+					t('mcp.resourceAttached').replace('{name}', knownResource.title || knownResource.name)
+				);
 			} else {
 				if (mcpResourceStore.isAttached(templatePreviewUri)) {
-					toast.info('Resource already attached');
+					toast.info(t('mcp.resourceAlreadyAttached'));
 					handleOpenChange(false);
 					return;
 				}
@@ -155,7 +157,7 @@
 				const attachment = mcpResourceStore.addAttachment(resourceInfo);
 				mcpResourceStore.updateAttachmentContent(attachment.id, templatePreviewContent);
 
-				toast.success(`Resource attached: ${resourceInfo.name}`);
+				toast.success(t('mcp.resourceAttached').replace('{name}', resourceInfo.name));
 			}
 
 			handleOpenChange(false);

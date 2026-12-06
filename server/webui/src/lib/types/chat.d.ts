@@ -192,7 +192,6 @@ export interface LiveProcessingStats {
  */
 export interface LiveGenerationStats {
 	tokensGenerated: number;
-	timeMs: number;
 	tokensPerSecond: number;
 }
 

@@ -22,6 +22,7 @@ import { goto } from '$app/navigation';
 import { browser } from '$app/env';
 import { toast } from 'svelte-sonner';
 import { t } from '$lib/i18n';
+import { formatPluralizedTranslation } from '$lib/i18n/plural';
 import { DatabaseService } from '$lib/services/database.service';
 import { config } from '$lib/stores/settings.svelte';
 import { filterByLeafNodeId, findLeafNode } from '$lib/utils/branching';
@@ -350,6 +351,12 @@ class ConversationsStore {
 	}
 	/** Invalidates an uncommitted send on navigation, including A → B → A. */
 	selectionRevision = $state(0);
+	/** Published atomically with the visible projection, never at the start of IO. */
+	entry = $state<{ key: string; origin: 'restored' | 'created' | 'branch' } | null>(null);
+	private entryRevision = 0;
+	private publishEntry(conversationId: string, origin: 'restored' | 'created' | 'branch') {
+		this.entry = { key: `${conversationId}:${++this.entryRevision}`, origin };
+	}
 	/** Draft branch anchor changes on selection, not when a send extends its path. */
 	composerBranchId = $state<string | null>(null);
 	private nameUpdateVersions = new Map<string, number>();
@@ -610,6 +617,7 @@ class ConversationsStore {
 		this.activeConversation = conversation;
 		this.activeMessages = [];
 		this.composerBranchId = null;
+		this.publishEntry(conversation.id, 'created');
 		activation?.onActivated(conversation.id);
 
 		await goto(`#/chat/${conversation.id}`);
@@ -655,6 +663,7 @@ class ConversationsStore {
 				this.activeConversation = conversation;
 				this.activeMessages = projection;
 				this.composerBranchId = conversation.currNode || null;
+				this.publishEntry(convId, 'restored');
 				this.messagePublished(convId);
 				return true;
 			}
@@ -674,6 +683,7 @@ class ConversationsStore {
 		this.activeConversation = null;
 		this.activeMessages = [];
 		this.composerBranchId = null;
+		this.entry = null;
 		// reload defaults so new chats inherit persisted state
 		this.pendingMcpServerOverrides = ConversationsStore.loadMcpDefaults();
 	}
@@ -803,9 +813,12 @@ class ConversationsStore {
 	 */
 
 	/**
-	 * Refreshes active messages based on currNode after branch navigation.
+	 * Refreshes the projection, publishing an entry only for explicit branch navigation.
 	 */
-	async refreshActiveMessages(convId = this.activeConversation?.id): Promise<void> {
+	async refreshActiveMessages(
+		convId = this.activeConversation?.id,
+		entryOrigin?: 'branch'
+	): Promise<void> {
 		if (!convId || this.activeConversation?.id !== convId) return;
 		const generation = this.loadGeneration;
 		const selection = this.captureBranchSelection(convId);
@@ -836,6 +849,7 @@ class ConversationsStore {
 				)
 			);
 			this.activeMessages = this.restoreProjection(path, revision);
+			if (entryOrigin) this.publishEntry(convId, entryOrigin);
 			this.activeConversation = {
 				...this.activeConversation,
 				currNode: conversation.currNode,
@@ -1063,11 +1077,15 @@ class ConversationsStore {
 	 */
 	async updateCurrentNode(nodeId: string): Promise<void> {
 		if (!this.activeConversation) return;
-		await this.updateConversationCurrentNode(this.activeConversation.id, nodeId);
+		await this.updateConversationCurrentNode(this.activeConversation.id, nodeId, 'branch');
 	}
 
 	/** Persists a branch selection for its owner, independently of the current view. */
-	async updateConversationCurrentNode(convId: string, nodeId: string): Promise<void> {
+	async updateConversationCurrentNode(
+		convId: string,
+		nodeId: string,
+		entryOrigin?: 'branch'
+	): Promise<void> {
 		this.invalidateBranchSelection(convId);
 		const inView = this.activeConversation?.id === convId;
 		if (inView) this.selectionRevision += 1;
@@ -1076,14 +1094,16 @@ class ConversationsStore {
 		await this.persistBranchSelection(
 			convId,
 			nodeId,
-			() => selection.isCurrent() && (!inView || generation === this.loadGeneration)
+			() => selection.isCurrent() && (!inView || generation === this.loadGeneration),
+			entryOrigin
 		);
 	}
 
 	private async persistBranchSelection(
 		convId: string,
 		nodeId: string,
-		isCurrent: () => boolean
+		isCurrent: () => boolean,
+		entryOrigin?: 'branch'
 	): Promise<void> {
 		this.messagePublished(convId);
 		if (!(await DatabaseService.selectCurrentNode(convId, nodeId, isCurrent)) || !isCurrent())
@@ -1092,7 +1112,7 @@ class ConversationsStore {
 		this.conversations = this.conversations.map((conversation) =>
 			conversation.id === convId ? { ...conversation, currNode: nodeId } : conversation
 		);
-		await this.refreshActiveMessages(convId);
+		await this.refreshActiveMessages(convId, entryOrigin);
 	}
 
 	/**
@@ -1129,7 +1149,7 @@ class ConversationsStore {
 
 		const currentLeafNodeId = findLeafNode(allMessages, siblingId);
 
-		await this.persistBranchSelection(convId, currentLeafNodeId, isCurrent);
+		await this.persistBranchSelection(convId, currentLeafNodeId, isCurrent, 'branch');
 		if (!isCurrent()) return;
 		this.composerBranchId = currentLeafNodeId;
 
@@ -1328,12 +1348,12 @@ class ConversationsStore {
 
 			await goto(`#/chat/${newConv.id}`);
 
-			toast.success('Conversation forked');
+			toast.success(t('chat.conversationForked'));
 
 			return newConv.id;
 		} catch (error) {
 			console.error('Failed to fork conversation:', error);
-			toast.error('Failed to fork conversation');
+			toast.error(t('chat.failedToForkConversation'));
 
 			return null;
 		}
@@ -1479,7 +1499,11 @@ class ConversationsStore {
 					const importedData = parseConversationImport(JSON.parse(text));
 
 					const result = await DatabaseService.importConversations(importedData);
-					toast.success(`Imported ${result.imported} conversation(s), skipped ${result.skipped}`);
+					toast.success(
+						formatPluralizedTranslation('settings.importExport.importSummary', result.imported, {
+							skipped: result.skipped
+						})
+					);
 
 					await this.loadConversations();
 
@@ -1489,9 +1513,11 @@ class ConversationsStore {
 
 					resolve(importedConversations);
 				} catch (err: unknown) {
-					const message = err instanceof Error ? err.message : 'Unknown error';
+					const message = err instanceof Error ? err.message : t('common.unknownError');
 					console.error('Failed to import conversations:', err);
-					toast.error('Import failed', { description: message });
+					toast.error(t('settings.importExport.failedToImportConversations'), {
+						description: message
+					});
 					reject(new Error(`Import failed: ${message}`));
 				}
 			};

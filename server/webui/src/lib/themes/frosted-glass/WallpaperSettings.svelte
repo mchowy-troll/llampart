@@ -42,6 +42,7 @@
 	let isCustomWallpaperSelected = $derived(selectedWallpaper === CUSTOM_FROSTED_GLASS_WALLPAPER_ID);
 	let wallpaperValidationDialog = $state<WallpaperValidationDialog | undefined>(undefined);
 	let mounted = true;
+	let selectionRevision = 0;
 	onDestroy(() => {
 		mounted = false;
 	});
@@ -99,10 +100,12 @@
 	}
 
 	function selectBundledWallpaper(wallpaperId: string) {
+		selectionRevision++;
 		onWallpaperChange(wallpaperId);
 	}
 
 	function handleCustomWallpaperSelect() {
+		selectionRevision++;
 		if (customWallpaperSrc) {
 			onWallpaperChange(CUSTOM_FROSTED_GLASS_WALLPAPER_ID);
 			return;
@@ -116,6 +119,7 @@
 	}
 
 	function handleRemoveCustomWallpaper() {
+		selectionRevision++;
 		clearCustomFrostedGlassWallpaperSrc();
 		customWallpaperSrc = undefined;
 
@@ -135,6 +139,7 @@
 		input.value = '';
 
 		if (!file) return;
+		const revision = ++selectionRevision;
 
 		if (!isAcceptedCustomFrostedGlassWallpaperType(file.type)) {
 			showWallpaperValidationDialog(t('settings.frostedGlassWallpaperUploadInvalidType'));
@@ -149,7 +154,12 @@
 		const session = getCustomWallpaperPreviewSession();
 		try {
 			const src = await readFileAsDataUrl(file);
-			if (!mounted || session !== getCustomWallpaperPreviewSession()) return;
+			if (
+				!mounted ||
+				revision !== selectionRevision ||
+				session !== getCustomWallpaperPreviewSession()
+			)
+				return;
 			const saved = setCustomFrostedGlassWallpaperSrc(src);
 
 			if (!saved) {
@@ -177,6 +187,8 @@
 			aria-label={t(wallpaper.labelKey)}
 			aria-pressed={isSelected}
 			data-llampart-wallpaper-preview
+			data-llampart-decorative-transition
+			data-llampart-decorative-transform
 			data-selected={isSelected ? 'true' : undefined}
 		>
 			<img
@@ -208,6 +220,8 @@
 			aria-label={t('settings.frostedGlassWallpaperUser')}
 			aria-pressed={isCustomWallpaperSelected}
 			data-llampart-wallpaper-preview
+			data-llampart-decorative-transition
+			data-llampart-decorative-transform
 			data-llampart-user-wallpaper-preview
 			data-selected={isCustomWallpaperSelected ? 'true' : undefined}
 		>
@@ -218,6 +232,7 @@
 			<button
 				type="button"
 				class="llampart-settings-wallpaper-user-action"
+				data-llampart-decorative-transition
 				onclick={handleCustomWallpaperAddOrReplaceClick}
 			>
 				{t(
@@ -231,6 +246,7 @@
 				<button
 					type="button"
 					class="llampart-settings-wallpaper-user-action llampart-settings-wallpaper-user-action-muted"
+					data-llampart-decorative-transition
 					onclick={handleRemoveCustomWallpaper}
 				>
 					{t('settings.frostedGlassWallpaperRemove')}

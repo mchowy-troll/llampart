@@ -21,8 +21,7 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 		[data-slot='dropdown-menu-content'].llampart-composer-mcp-selector,
 		[data-slot='dropdown-menu-content'].llampart-model-selector-menu,
 		[data-slot='popover-content'].llampart-composer-menu-content,
-		[data-slot='sheet-content'].llampart-composer-menu-content,
-		.llampart-model-selector-sheet
+		[data-slot='sheet-content'].llampart-composer-menu-content
 	) {
 	border: 1px solid var(--llampart-frosted-glass-composer-menu-border) !important;
 	border-radius: var(--llampart-frosted-glass-composer-radius) !important;
@@ -102,7 +101,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 		.llampart-composer-menu-content [data-slot='dropdown-menu-item'],
 		.llampart-composer-menu-content [data-slot='dropdown-menu-sub-trigger'],
 		.llampart-model-selector-menu [role='option'],
-		.llampart-model-selector-sheet [role='option'],
 		.llampart-mcp-server-item
 	) {
 	border-radius: var(--llampart-frosted-glass-composer-item-radius) !important;
@@ -116,12 +114,8 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 		.llampart-composer-menu-content [data-slot='dropdown-menu-item'][data-highlighted],
 		.llampart-composer-menu-content [data-slot='dropdown-menu-sub-trigger']:hover,
 		.llampart-composer-menu-content [data-slot='dropdown-menu-sub-trigger'][data-highlighted],
-		.llampart-reasoning-effort-option:hover,
-		.llampart-reasoning-effort-option[aria-selected='true'],
 		.llampart-model-selector-menu [role='option']:hover,
 		.llampart-model-selector-menu [role='option'][aria-selected='true'],
-		.llampart-model-selector-sheet [role='option']:hover,
-		.llampart-model-selector-sheet [role='option'][aria-selected='true'],
 		.llampart-mcp-server-item:hover
 	) {
 	background: var(--llampart-glass-white-420, rgba(255, 255, 255, 0.42)) !important;
@@ -409,14 +403,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	backdrop-filter: var(--llampart-glass-filter-28-132, blur(28px) saturate(132%)) !important;
 }
 
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-plus-trigger,
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-plus-trigger * {
-	background: transparent !important;
-	box-shadow: none !important;
-	outline: none !important;
-}
-
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-plus-trigger,
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-attachments-trigger,
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-attachments-trigger > *,
 html[data-theme='frosted-glass'].has-frosted-glass-theme
@@ -440,16 +426,10 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	.llampart-composer-action-button,
 html[data-theme='frosted-glass'].has-frosted-glass-theme
 	.conversation-chat-form
-	.file-upload-button,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
 	.llampart-model-selector-trigger,
 html[data-theme='frosted-glass'].has-frosted-glass-theme
 	.llampart-empty-chat-form
 	.llampart-composer-action-button,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button,
 html[data-theme='frosted-glass'].has-frosted-glass-theme
 	.llampart-empty-chat-form
 	.llampart-model-selector-trigger {
@@ -471,7 +451,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 }
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-action-button:hover,
-html[data-theme='frosted-glass'].has-frosted-glass-theme .file-upload-button:hover,
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-selector-trigger:hover {
 	background: var(--llampart-glass-white-660, rgba(255, 255, 255, 0.66)) !important;
 }
@@ -670,157 +649,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	color: #111111 !important;
 }
 
-/* llampart-frosted-glass-plus-half-milk-final */
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button {
-	box-sizing: border-box !important;
-	width: 2rem !important;
-	height: 2rem !important;
-	min-width: 2rem !important;
-	min-height: 2rem !important;
-	max-width: 2rem !important;
-	max-height: 2rem !important;
-	padding: 0 !important;
-	border: 0 !important;
-	outline: 0 !important;
-	border-radius: 9999px !important;
-	background: var(--llampart-glass-grey-290, rgba(137, 148, 146, 0.29)) !important;
-	background-color: var(--llampart-glass-grey-290, rgba(137, 148, 146, 0.29)) !important;
-	background-image: none !important;
-	color: #111111 !important;
-	opacity: 1 !important;
-	box-shadow: none !important;
-	filter: none !important;
-	transform: none !important;
-	transition:
-		background-color 160ms ease,
-		opacity 160ms ease !important;
-	--tw-ring-offset-shadow: 0 0 #0000 !important;
-	--tw-ring-shadow: 0 0 #0000 !important;
-	--tw-shadow: 0 0 #0000 !important;
-	--tw-shadow-colored: 0 0 #0000 !important;
-	-webkit-backdrop-filter: var(--llampart-glass-filter-8-104, blur(8px) saturate(104%)) !important;
-	backdrop-filter: var(--llampart-glass-filter-8-104, blur(8px) saturate(104%)) !important;
-}
-
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button:hover,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button:focus,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button:focus-visible,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button:active,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button:hover,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button:focus,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button:focus-visible,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button:active,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button:hover,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button:focus,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button:focus-visible,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button:active,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button:hover,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button:focus,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button:focus-visible,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button:active {
-	border: 0 !important;
-	outline: 0 !important;
-	background: var(--llampart-glass-grey-340, rgba(137, 148, 146, 0.34)) !important;
-	background-color: var(--llampart-glass-grey-340, rgba(137, 148, 146, 0.34)) !important;
-	background-image: none !important;
-	box-shadow: none !important;
-	filter: none !important;
-	transform: none !important;
-	--tw-ring-offset-shadow: 0 0 #0000 !important;
-	--tw-ring-shadow: 0 0 #0000 !important;
-	--tw-shadow: 0 0 #0000 !important;
-	--tw-shadow-colored: 0 0 #0000 !important;
-}
-
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button::before,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button::after,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button::before,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button::after,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button::before,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button::after,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button::before,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button::after {
-	content: none !important;
-	display: none !important;
-	background: transparent !important;
-	box-shadow: none !important;
-	opacity: 0 !important;
-}
-
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.conversation-chat-form
-	.file-upload-button
-	svg,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-empty-chat-form
-	.file-upload-button
-	svg,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-chat-input-frame
-	.file-upload-button
-	svg,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.file-upload-button.llampart-composer-action-button
-	svg {
-	width: 1.125rem !important;
-	height: 1.125rem !important;
-	color: #111111 !important;
-	stroke: currentColor !important;
-	stroke-width: 1.85 !important;
-}
-
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-empty-chat-title {
 	color: #050505 !important;
 }
@@ -843,7 +671,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-empty-chat-su
 	);
 	transform: none !important;
 	overflow: hidden;
-	contain: paint;
 	background-color: var(--llampart-composer-fade-background, var(--background));
 	background-image: none;
 	-webkit-mask-image: linear-gradient(
@@ -870,44 +697,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-empty-chat-su
 	);
 }
 
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-composer-fade-curtain {
-	background-color: var(--background);
-	background-image: var(--llampart-theme-wallpaper);
-	background-position: center;
-	background-size: cover;
-	background-repeat: no-repeat;
-	background-attachment: fixed;
-}
-
-html[data-theme='frosted-glass'].has-frosted-glass-theme.has-frosted-glass-wallpaper-milk
-	.llampart-composer-fade-curtain {
-	background-color: transparent !important;
-	background-image: none !important;
-	isolation: isolate;
-}
-
-html[data-theme='frosted-glass'].has-frosted-glass-theme.has-frosted-glass-wallpaper-milk
-	.llampart-composer-fade-curtain::before {
-	content: '';
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 100vh;
-	z-index: 0;
-	pointer-events: none;
-	background-image: var(--llampart-theme-wallpaper);
-	background-position: center;
-	background-size: cover;
-	background-repeat: no-repeat;
-	transform-origin: center bottom;
-}
-
-/* ModelsSelector.svelte */
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-trigger-loading-icon {
-	animation: none !important;
-}
-
 /* llampart-frosted-glass-model-trigger-regular-icon-and-name */
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-selector-trigger,
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-selector-trigger * {
@@ -918,15 +707,6 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-selecto
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-selector-trigger svg,
 html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-selector-trigger svg * {
 	stroke-width: 1.65 !important;
-}
-
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-trigger-loading-icon {
-	border: 0 !important;
-	background: transparent !important;
-	background-color: transparent !important;
-	background-image: none !important;
-	box-shadow: none !important;
-	filter: none !important;
 }
 
 /* ModelsSelectorList.svelte */
@@ -995,8 +775,7 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 	animation: none !important;
 }
 
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-loading-icon,
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-trigger-loading-icon {
+html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-loading-icon {
 	background: transparent !important;
 	background-color: transparent !important;
 	background-image: none !important;
@@ -1006,9 +785,7 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-trigger
 }
 
 /* Prawdziwy spinner ładowania ma się kręcić tylko wtedy, kiedy ta ikona faktycznie jest renderowana. */
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-loading-icon.animate-spin,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-model-trigger-loading-icon.animate-spin {
+html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-model-loading-icon.animate-spin {
 	animation: spin 1s linear infinite !important;
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { entryReady, getConversationEntry } from '$lib/motion/conversation-entry.svelte';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
 	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
 	import VisualizationLoading from './VisualizationLoading.svelte';
@@ -35,6 +36,7 @@
 	} = $props();
 	let title = $derived(diagramTitle(source) || contextTitle || t('diagrams.title'));
 	const motionPolicy = getMotionPolicy();
+	const conversationEntry = getConversationEntry();
 	const entranceReceipts = getMessagePresentation()?.contentEntrances ?? new Set<string>();
 	let contentReady = $state(false);
 	let frame: HTMLDivElement;
@@ -148,7 +150,12 @@
 	}}
 />
 
-<div bind:this={frame} use:observeWidth class="diagram-typography">
+<div
+	bind:this={frame}
+	use:observeWidth
+	use:entryReady={{ entry: conversationEntry, ready: contentReady || !!problem }}
+	class="diagram-typography"
+>
 	{#if problem}
 		<VisualizationFallback {source} {title} kind="diagram" {problem} />
 	{:else if svg || (historical && allowed)}
@@ -181,7 +188,7 @@
 						ready: contentReady,
 						kind: 'diagram',
 						seen: entranceReceipts,
-						historical
+						historical: conversationEntry?.suppress(historical) ?? historical
 					}}
 				></div>
 			{:else}

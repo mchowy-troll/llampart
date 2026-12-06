@@ -4,6 +4,25 @@
 :root {
 	--llampart-decoration-factor: 1;
 }
+@keyframes llampart-text-reveal {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+html[data-llampart-motion='off'] [data-motion-reveal] {
+	animation: none !important;
+	opacity: 1 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-motion-reveal] {
+		animation: none !important;
+		opacity: 1 !important;
+	}
+}
 html[data-llampart-motion='off'] {
 	--llampart-decoration-factor: 0;
 	--llampart-sidebar-columns-duration: 0ms;
@@ -16,13 +35,15 @@ html[data-llampart-motion='off'] {
 	}
 }
 
-/* Bits UI owns presence, Escape, focus and portals. The root's phase animation
- * holds its exit lifecycle without transforming/fading a glass surface. Only
- * plain text leaves participate in the decorative fade. No wrapper is inserted. */
+/* Bits waits for root animations only. Keep a phase on the root even when
+ * navigation fades safe leaves. Dialogs (and overlays) fade the entire root. */
 :is(
 	[data-slot='dialog-content'],
 	[data-slot='alert-dialog-content'],
 	[data-slot='sheet-content'],
+	[data-slot='dialog-overlay'],
+	[data-slot='alert-dialog-overlay'],
+	[data-slot='sheet-overlay'],
 	[data-slot='popover-content'],
 	[data-slot='tooltip-content'],
 	[data-slot='dropdown-menu-content'],
@@ -32,18 +53,29 @@ html[data-llampart-motion='off'] {
 	[data-slot='hover-card-content']
 ) {
 	animation: llampart-portal-phase
-		calc(var(--llampart-decoration-factor) * var(--llampart-motion-menu)) ease-out !important;
+		calc(var(--llampart-decoration-factor) * var(--llampart-motion-menu))
+		var(--llampart-motion-easing) !important;
 	transition-duration: 0s !important;
 }
-:is([data-slot='dialog-content'], [data-slot='alert-dialog-content'], [data-slot='sheet-content']) {
+:is(
+	[data-slot='dialog-content'],
+	[data-slot='alert-dialog-content'],
+	[data-slot='sheet-content'],
+	[data-slot='dialog-overlay'],
+	[data-slot='alert-dialog-overlay'],
+	[data-slot='sheet-overlay']
+) {
 	animation-duration: calc(
-		var(--llampart-decoration-factor) * var(--llampart-motion-content)
+		var(--llampart-decoration-factor) * var(--llampart-motion-dialog)
 	) !important;
 }
 :is(
 	[data-slot='dialog-content'],
 	[data-slot='alert-dialog-content'],
 	[data-slot='sheet-content'],
+	[data-slot='dialog-overlay'],
+	[data-slot='alert-dialog-overlay'],
+	[data-slot='sheet-overlay'],
 	[data-slot='popover-content'],
 	[data-slot='tooltip-content'],
 	[data-slot='dropdown-menu-content'],
@@ -79,7 +111,6 @@ html:root[data-llampart-motion='off']
 		.animate-bounce,
 		.animate-ping,
 		.llampart-model-loading-icon.animate-spin,
-		.llampart-model-trigger-loading-icon.animate-spin,
 		[class*='animate-in'],
 		[class*='animate-out'],
 		.llampart-inline-processing-status__symbol--animated,
@@ -107,23 +138,10 @@ html:root[data-llampart-motion='off']
 html:root[data-llampart-motion='off']
 	:is(
 		[class*='transition-'],
-		[data-slot='button'],
-		[data-slot='sidebar'],
-		[data-slot='sidebar-inner'],
-		[data-sidebar='sidebar'],
+		[data-llampart-decorative-transition],
 		[data-slot='sheet-content'],
 		[data-slot='popover-content'],
 		[data-slot='tooltip-content'],
-		.llampart-settings-wallpaper-preview,
-		.llampart-settings-wallpaper-user-action,
-		.llampart-sidebar-delete-button,
-		.llampart-conversation-grid-item,
-		.agentic-turn,
-		.llampart-sidebar-selection-close,
-		.llampart-sidebar-bulk-action,
-		.llampart-sidebar-conversations-frame,
-		.llampart-model-info-template-chevron,
-		.file-upload-button,
 		.llampart-model-selector-option button,
 		.llampart-model-selector-option [role='button'],
 		.llampart-markdown-content a,
@@ -132,7 +150,6 @@ html:root[data-llampart-motion='off']
 		.llampart-markdown-content img,
 		.llampart-markdown-content .llampart-image-frame,
 		.llampart-markdown-content .image-load-error,
-		.llampart-markdown-content .image-error-link,
 		.chart-plot circle,
 		.chart-plot .chart-slice,
 		.chart-plot .lc-bars-bar
@@ -146,22 +163,9 @@ html:root[data-llampart-motion='off']
 		.llampart-markdown-content blockquote:hover,
 		.llampart-markdown-content img:hover,
 		.llampart-markdown-content .llampart-image-frame:hover,
-		.llampart-settings-wallpaper-preview.is-selected
+		[data-llampart-decorative-transform][aria-pressed='true']
 	) {
 	transform: none !important;
-}
-
-.llampart-chat-scroll-container {
-	overscroll-behavior: contain;
-}
-
-/* Embedded content owns horizontal overflow, not the conversation's vertical
- * wheel. Native vertical chaining also hands off at a local scrollport's edge. */
-.streaming-code-scroll-container,
-.llampart-markdown-content pre,
-.markdown-rendered-code-scroll-container,
-.llampart-markdown-content .table-wrapper {
-	overscroll-behavior-x: contain;
 }
 
 /* Focus, validation and accessibility feedback are never decorative tweens. */
@@ -176,24 +180,6 @@ html:root[data-llampart-motion='off']
 	transition: none !important;
 }
 
-/* Image material stays on the static frame; only decoded image pixels fade. */
-.llampart-markdown-content .llampart-image-frame {
-	display: block;
-	width: fit-content;
-	max-width: 100%;
-	margin-block: 1.5rem;
-	border-radius: var(--llampart-content-frame-radius);
-}
-.llampart-markdown-content .llampart-image-frame > img {
-	margin: 0 !important;
-	padding: 0 !important;
-	border: 0 !important;
-	background: none !important;
-	box-shadow: none !important;
-	-webkit-backdrop-filter: none !important;
-	backdrop-filter: none !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
 	/* Before hydration (and independently of the preference switch). */
 	:is(
@@ -202,7 +188,6 @@ html:root[data-llampart-motion='off']
 		.animate-bounce,
 		.animate-ping,
 		.llampart-model-loading-icon.animate-spin,
-		.llampart-model-trigger-loading-icon.animate-spin,
 		.llampart-inline-processing-status__symbol--animated,
 		[class*='animate-in'],
 		[class*='animate-out']

@@ -9,14 +9,12 @@ import {
 	resolveCustomWallpaperDisplaySrc
 } from './wallpapers';
 import { GLASS_STYLE_PROPERTIES, resolveGlassMaterials } from './materials';
-import {
-	FALLBACK_WALLPAPER_ACCENT,
-	resolveWallpaperAccent,
-	WALLPAPER_ACCENT_EVENT
-} from './wallpaper-accent';
+import { getCachedWallpaperAccent, prepareWallpaper } from './wallpaper-accent';
+import { WALLPAPER_PROPERTIES } from '$lib/motion/wallpaper';
 import { CHART_STYLE_PROPERTIES, resolveChartPalette } from './chart-palette';
 import {
 	BUNDLED_WALLPAPER_CACHE_EVENT,
+	BUNDLED_WALLPAPER_CACHE_VERSION,
 	resolveBundledWallpaperSrc
 } from './bundled-wallpaper-cache';
 
@@ -26,22 +24,15 @@ export const frostedGlassTheme = {
 	icon: Sparkles,
 	colorScheme: 'light',
 	rootClass: 'has-frosted-glass-theme',
-	ownedClasses: [
-		'has-frosted-glass-theme',
-		'has-frosted-glass-wallpaper-milk',
-		'has-frosted-glass-opaque'
-	],
+	ownedClasses: ['has-frosted-glass-theme', 'has-frosted-glass-opaque'],
 	ownedStyleProperties: [
 		'--llampart-theme-wallpaper',
+		...WALLPAPER_PROPERTIES,
 		'--llampart-frosted-glass-accent',
 		...CHART_STYLE_PROPERTIES,
 		...GLASS_STYLE_PROPERTIES
 	],
-	runtimeRefreshEvents: [
-		CUSTOM_FROSTED_GLASS_WALLPAPER_EVENT,
-		WALLPAPER_ACCENT_EVENT,
-		BUNDLED_WALLPAPER_CACHE_EVENT
-	],
+	runtimeRefreshEvents: [CUSTOM_FROSTED_GLASS_WALLPAPER_EVENT, BUNDLED_WALLPAPER_CACHE_EVENT],
 	beginSettingsPreview: beginWallpaperSettingsPreview,
 	motion: {
 		textReveal: true,
@@ -62,20 +53,28 @@ export const frostedGlassTheme = {
 				? resolveCustomWallpaperDisplaySrc(selected.src)
 				: resolveBundledWallpaperSrc(selected.src)
 		};
-		const accent = wallpaper.src ? resolveWallpaperAccent(wallpaper) : FALLBACK_WALLPAPER_ACCENT;
-
+		// Initial presentation must not wait for Cache Storage, fetch or decode.
+		// Later user selections still keep the previous wallpaper until prepared.
+		const initialSrc = wallpaper.src || `${selected.src}?v=${BUNDLED_WALLPAPER_CACHE_VERSION}`;
+		const accent = getCachedWallpaperAccent(selected);
 		return {
-			// This legacy class now enables ONLY the protected composer fade layers.
-			// global.css renders the unmodified wallpaper with no milk overlay.
-			classes: [
-				'has-frosted-glass-wallpaper-milk',
-				...(config.frostedGlassOpaque ? ['has-frosted-glass-opaque'] : [])
-			],
+			wallpaper: {
+				key: `${selected.id}:${selected.src}`,
+				source: wallpaper.src,
+				colorProperty: '--llampart-frosted-glass-accent',
+				initial: () => {
+					const image = new Image();
+					image.src = initialSrc;
+					return { src: initialSrc, image, color: accent, release: () => {} };
+				},
+				prepare: () => prepareWallpaper(wallpaper, selected)
+			},
+			classes: config.frostedGlassOpaque ? ['has-frosted-glass-opaque'] : [],
 			styles: {
 				...resolveChartPalette(),
 				...resolveGlassMaterials(config),
 				'--llampart-frosted-glass-accent': accent,
-				'--llampart-theme-wallpaper': wallpaper.src ? `url("${wallpaper.src}")` : 'none'
+				'--llampart-theme-wallpaper': `url("${initialSrc}")`
 			}
 		};
 	}

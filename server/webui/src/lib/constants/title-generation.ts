@@ -71,7 +71,6 @@ export function isBuiltInTitleGenerationPrompt(value: unknown): boolean {
 
 export const TITLE_GENERATION = {
 	MIN_LENGTH: 3,
-	FALLBACK: 'New Chat',
 	DEFAULT_PROMPT: TITLE_GENERATION_PROMPTS.en,
 	PREFIX_PATTERN: /^(Title:|Subject:|Topic:|Tytuł:|Titel:|Titre:|Titolo:)\s*/i,
 	QUOTE_PATTERN: /^["'“”‘’]|["'“”‘’]$/g

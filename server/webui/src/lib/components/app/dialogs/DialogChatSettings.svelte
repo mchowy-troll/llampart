@@ -17,7 +17,7 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class="llampart-solid-dialog-content llampart-proportional-dialog-content llampart-chat-settings-dialog-content z-[999999] flex flex-col gap-0 rounded-none p-0 md:rounded-lg"
+		class="llampart-solid-dialog-content llampart-proportional-dialog-content llampart-chat-settings-dialog-content flex flex-col gap-0 rounded-none p-0 md:rounded-lg"
 	>
 		<div class="llampart-chat-settings-scroll-shell">
 			<ChatSettings active={open} onSave={handleSave} {initialSection} />

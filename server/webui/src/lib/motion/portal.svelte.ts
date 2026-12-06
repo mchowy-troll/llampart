@@ -16,11 +16,7 @@ export function bindPortalMotion(
 		const readState = () => (node.dataset.state === 'closed' ? 'closed' : 'open');
 		let state = readState();
 		let revision = 0;
-		const duration = readMotionDuration(
-			node,
-			kind === 'dialog' ? 'content' : 'menu',
-			kind === 'dialog' ? 180 : 100
-		);
+		const duration = readMotionDuration(node, kind === 'dialog' ? 'dialog' : 'menu');
 		const options = (direction: 'in' | 'out') => ({
 			policy,
 			identity: `portal:${++revision}`,

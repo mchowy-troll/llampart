@@ -37,33 +37,29 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Portal>
-		<Dialog.Overlay class="z-[1000000]" />
+	<Dialog.Content class="llampart-solid-dialog-content max-w-2xl">
+		<Dialog.Header>
+			<Dialog.Title>
+				{mode === 'export'
+					? t('dialogs.selectConversationsToExport')
+					: t('dialogs.selectConversationsToImport')}
+			</Dialog.Title>
+			<Dialog.Description>
+				{#if mode === 'export'}
+					{t('dialogs.chooseConversationsToExport')}
+				{:else}
+					{t('dialogs.chooseConversationsToImport')}
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
 
-		<Dialog.Content class="llampart-solid-dialog-content z-[1000001] max-w-2xl">
-			<Dialog.Header>
-				<Dialog.Title>
-					{mode === 'export'
-						? t('dialogs.selectConversationsToExport')
-						: t('dialogs.selectConversationsToImport')}
-				</Dialog.Title>
-				<Dialog.Description>
-					{#if mode === 'export'}
-						{t('dialogs.chooseConversationsToExport')}
-					{:else}
-						{t('dialogs.chooseConversationsToImport')}
-					{/if}
-				</Dialog.Description>
-			</Dialog.Header>
-
-			<ConversationSelection
-				bind:this={conversationSelectionRef}
-				{conversations}
-				{messageCountMap}
-				{mode}
-				{onCancel}
-				{onConfirm}
-			/>
-		</Dialog.Content>
-	</Dialog.Portal>
+		<ConversationSelection
+			bind:this={conversationSelectionRef}
+			{conversations}
+			{messageCountMap}
+			{mode}
+			{onCancel}
+			{onConfirm}
+		/>
+	</Dialog.Content>
 </Dialog.Root>

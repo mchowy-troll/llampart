@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatPluralizedTranslation } from '$lib/i18n/plural';
 	import { FolderOpen, ChevronDown, ChevronRight, Loader2, Braces } from '@lucide/svelte';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Collapsible from '$lib/components/ui/collapsible';
@@ -222,7 +223,9 @@
 		<div class="ml-4 flex flex-col gap-0.5 border-l border-border/50 pl-2">
 			{#if serverRes.error}
 				<div class="py-1 text-xs text-red-500">
-					Error: {serverRes.error}
+					{formatPluralizedTranslation('interfaceText.errorWithMessage', 0, {
+						message: serverRes.error
+					})}
 				</div>
 			{:else if !hasContent}
 				<div class="py-1 text-xs text-muted-foreground">{t('mcp.noResources')}</div>

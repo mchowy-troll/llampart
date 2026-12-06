@@ -7,3 +7,4 @@ export const DISABLED_TOOLS_LOCALSTORAGE_KEY = 'LlamaCppWebui.disabledTools';
 export const DISABLED_TOOL_KEYS_LOCALSTORAGE_KEY = 'LlamaCppWebui.disabledToolKeys';
 export const ALWAYS_ALLOWED_TOOLS_LOCALSTORAGE_KEY = 'LlamaCppWebui.alwaysAllowedTools';
 export const RESUMABLE_STREAMS_LOCALSTORAGE_KEY = 'LlamaCppWebui.resumableStreams';
+export const WALLPAPER_ACCENT_LOCALSTORAGE_PREFIX = 'llampart:frosted-glass:wallpaper-accent:';

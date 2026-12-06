@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('hr');
 export const hr: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', few: '{count} tokena', other: '{count} tokena' },
+		errorStatus: 'Pogreška {status}',
+		errorPageTitle: 'Pogreška {status} - WebUI',
+		goHome: 'Početna stranica',
+		mcpPromptActions: 'Poruka MCP upita s radnjama',
+		toggleContent: 'Proširi ili sažmi sadržaj',
+		connectionLog: { other: 'Dnevnik povezivanja ({count})' },
+		connectedIn: '· Povezano za {ms} ms',
+		details: 'pojedinosti',
+		errorWithMessage: 'Pogreška: {message}',
+		backendCurrent: 'Trenutačno mjerenje backenda',
+		lastReported: 'Posljednje prijavljeno mjerenje',
+		enterServerUrl: 'Najprije unesite URL poslužitelja.',
+		unknownSendError: 'Nepoznata pogreška pri slanju poruke',
+		visionUnsupported: 'Ovaj backend/model ne podržava slikovni unos',
+		toolImagesUnsupported:
+			'Slike iz rezultata Tools spremljene su u razgovoru, ali podrška ovog backenda za multimodalne izlaze Tools nije potvrđena. Zahtjev modelu nije poslan.',
+		resumeFailed: 'Nastavak toka nije uspio',
+		noResponse: 'Nije primljen odgovor poslužitelja. Pokušajte ponovno.',
+		unknownServerError: 'Nepoznata pogreška poslužitelja',
+		formsDisabled: 'Obrasci su onemogućeni',
+		safeFormUnavailable: 'Sigurno slanje obrasca nije dostupno',
+		conversationBusy: 'Razgovor nije dostupan ili je zauzet',
+		formAlreadySending: 'Obrazac se već šalje ili se razgovor promijenio',
+		answersNotSent: 'Odgovori nisu poslani; ponovno pošaljite spremljene odgovore',
+		toolUnavailable: 'Tool nije dostupan u ovom razgovoru: {toolName}',
+		toolImagesRecordRequired:
+			'Slike iz rezultata Tools zahtijevaju potpun spremljeni zapis Tool sa svakom slikom; sljedeći zahtjev modelu nije poslan.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Popravi',
@@ -440,6 +470,7 @@ export const hr: TranslationDictionary = {
 		toolsCountMany: 'Broj alata: {count}',
 
 		importExport: {
+			importSummary: { other: 'Uvezeni razgovori: {count}; preskočeni: {skipped}' },
 			exportConversationsTitle: 'Izvoz razgovora',
 			exportConversationsDescription: 'Preuzmite sve svoje razgovore kao JSON datoteku.',
 			exportConversationsButton: 'Izvezi razgovore',
@@ -686,6 +717,8 @@ export const hr: TranslationDictionary = {
 			'Za početak snimite zvuk, upišite poruku ili prenesite datoteke'
 	},
 	chat: {
+		conversationForked: 'Razgovor razgranat',
+		failedToForkConversation: 'Razgovor nije moguće razgranati',
 		typeMessage: 'Upišite poruku...',
 		pastedText: 'Zalijepljeno',
 		selectModelFirst: 'Najprije odaberite model',
@@ -809,6 +842,8 @@ export const hr: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Ukupno generiranih tokena'
 	},
 	models: {
+		failedToSaveFavorites: 'Omiljene modele nije moguće spremiti u lokalnu pohranu',
+		failedToLoadFavorites: 'Omiljene modele nije moguće učitati iz lokalne pohrane',
 		addToFavorites: 'Dodaj u omiljene',
 		removeFromFavorites: 'Ukloni iz omiljenih',
 		modelInformation: 'Informacije o modelu',
@@ -905,6 +940,8 @@ export const hr: TranslationDictionary = {
 		willBeSentToModel: 'Poslat će se modelu'
 	},
 	mcp: {
+		resourceAttached: 'Resurs priložen: {name}',
+		resourceAlreadyAttached: 'Resurs je već priložen',
 		servers: 'MCP poslužitelji',
 		prompt: 'MCP upit',
 		resources: 'MCP resursi',

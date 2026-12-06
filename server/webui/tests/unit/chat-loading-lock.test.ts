@@ -24,14 +24,14 @@ describe('per-conversation chat operation lock', () => {
 		const firstMessage = Promise.reject(new Error('stop after lock assertion'));
 		const addMessage = vi.spyOn(chatStore, 'addMessage').mockReturnValue(firstMessage);
 
-		const first = chatStore.sendMessage('first');
-		const second = chatStore.sendMessage('second');
+		const first = chatStore.beginSendMessage('first').completion;
+		const second = chatStore.beginSendMessage('second').completion;
 
 		await second;
 		expect(addMessage).toHaveBeenCalledTimes(1);
 		await first;
 
-		await chatStore.sendMessage('retry');
+		await chatStore.beginSendMessage('retry').completion;
 		expect(addMessage.mock.calls.map(([, content]) => content)).toEqual(['first', 'retry']);
 	});
 
@@ -49,8 +49,8 @@ describe('per-conversation chat operation lock', () => {
 				return 'conversation-created';
 			});
 
-		const first = chatStore.sendMessage('first');
-		const second = chatStore.sendMessage('second');
+		const first = chatStore.beginSendMessage('first').completion;
+		const second = chatStore.beginSendMessage('second').completion;
 
 		await second;
 		expect(createConversation).toHaveBeenCalledTimes(1);

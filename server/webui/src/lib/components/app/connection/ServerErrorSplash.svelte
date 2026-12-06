@@ -12,7 +12,7 @@
 	import { validateConnectionSettings, normalizeServerBaseUrl } from '$lib/utils';
 	import { policyTransitions } from '$lib/motion/transitions';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
-	const { fade, fly, scale } = policyTransitions(getMotionPolicy());
+	const { fade } = policyTransitions(getMotionPolicy());
 	import { KeyboardKey } from '$lib/enums';
 
 	interface Props {
@@ -105,7 +105,7 @@
 
 <div class="flex h-full items-center justify-center {className}">
 	<div class="w-full max-w-md px-4 text-center">
-		<div class="mb-6" in:fade={{ duration: 300 }}>
+		<div class="mb-6" in:fade={{ durationToken: 'splash' }}>
 			<div
 				class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10"
 			>
@@ -120,7 +120,7 @@
 		</div>
 
 		{#if !showConnectionSettings}
-			<div in:fly={{ y: 10, duration: 300, delay: 200 }} class="mb-4">
+			<div in:fade={{ durationToken: 'splash', delayToken: 'splash-delay' }} class="mb-4">
 				<Button onclick={handleShowConnectionSettings} variant="outline" class="w-full">
 					<Key class="h-4 w-4" />
 					{#if isAccessDeniedError}
@@ -133,7 +133,10 @@
 		{/if}
 
 		{#if showConnectionSettings}
-			<div in:fly={{ y: 10, duration: 300, delay: 200 }} class="mb-4 space-y-3 text-left">
+			<div
+				in:fade={{ durationToken: 'splash', delayToken: 'splash-delay' }}
+				class="mb-4 space-y-3 text-left"
+			>
 				<div class="space-y-2">
 					<Label for="server-address-input" class="text-sm font-medium"
 						>{t('settings.serverAddress')}</Label
@@ -176,14 +179,14 @@
 						{:else if connectionState === 'success'}
 							<div
 								class="absolute top-1/2 right-3 -translate-y-1/2"
-								in:scale={{ duration: 200, start: 0.8 }}
+								in:fade={{ durationToken: 'splash-short' }}
 							>
 								<CheckCircle class="h-4 w-4 text-green-500" />
 							</div>
 						{:else if connectionState === 'error'}
 							<div
 								class="absolute top-1/2 right-3 -translate-y-1/2"
-								in:scale={{ duration: 200, start: 0.8 }}
+								in:fade={{ durationToken: 'splash-short' }}
 							>
 								<XCircle class="h-4 w-4 text-destructive" />
 							</div>
@@ -191,13 +194,13 @@
 					</div>
 
 					{#if connectionError}
-						<p class="text-sm text-destructive" in:fly={{ y: -10, duration: 200 }}>
+						<p class="text-sm text-destructive" in:fade={{ durationToken: 'splash-short' }}>
 							{connectionError}
 						</p>
 					{/if}
 
 					{#if connectionState === 'success'}
-						<p class="text-sm text-green-600" in:fly={{ y: -10, duration: 200 }}>
+						<p class="text-sm text-green-600" in:fade={{ durationToken: 'splash-short' }}>
 							{t('server.connectionSettingsValidated')}
 						</p>
 					{/if}
@@ -235,7 +238,7 @@
 		{/if}
 
 		{#if showRetry}
-			<div in:fly={{ y: 10, duration: 300, delay: 200 }}>
+			<div in:fade={{ durationToken: 'splash', delayToken: 'splash-delay' }}>
 				<Button onclick={handleRetryConnection} disabled={isServerLoading} class="w-full">
 					{#if isServerLoading}
 						<RefreshCw class="h-4 w-4 animate-spin" />
@@ -249,7 +252,10 @@
 		{/if}
 
 		{#if showTroubleshooting}
-			<div class="mt-4 text-left" in:fly={{ y: 10, duration: 300, delay: 400 }}>
+			<div
+				class="mt-4 text-left"
+				in:fade={{ durationToken: 'splash', delayToken: 'splash-long-delay' }}
+			>
 				<details class="text-sm">
 					<summary class="cursor-pointer text-muted-foreground hover:text-foreground">
 						{t('server.troubleshooting')}

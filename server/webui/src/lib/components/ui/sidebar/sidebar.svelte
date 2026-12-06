@@ -40,6 +40,7 @@
 		data-variant={variant}
 		data-side={side}
 		data-slot="sidebar"
+		data-llampart-decorative-transition
 	>
 		<!-- This is what handles the sidebar gap on desktop -->
 		<div
@@ -71,6 +72,7 @@
 			<div
 				data-sidebar="sidebar"
 				data-slot="sidebar-inner"
+				data-llampart-decorative-transition
 				class="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm"
 			>
 				{@render children?.()}

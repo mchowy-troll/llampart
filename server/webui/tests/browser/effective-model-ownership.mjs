@@ -552,9 +552,9 @@ try {
 					await h.conversations.loadConversations();
 					await h.conversations.loadConversation(conversation.id);
 					h.chat.syncLoadingStateForChat(conversation.id);
-					await h.chat.sendMessage('OWN006 protocol tools');
+					await h.chat.beginSendMessage('OWN006 protocol tools').completion;
 					const first = await h.db.getConversationMessages(conversation.id);
-					await h.chat.sendMessage('OWN006 protocol followup');
+					await h.chat.beginSendMessage('OWN006 protocol followup').completion;
 					const rows = await h.db.getConversationMessages(conversation.id),
 						saved = await h.db.getConversation(conversation.id);
 					h.validateConversationGraph(saved, rows);
@@ -680,7 +680,7 @@ try {
 										)
 									: operation === 'edit-branch'
 										? h.chat.editMessageWithBranching(user.id, 'BRANCHED')
-										: h.chat.sendMessage('ENTRY FOLLOWUP');
+										: h.chat.beginSendMessage('ENTRY FOLLOWUP').completion;
 					await Promise.race([
 						ready,
 						pending.then(() => {
@@ -756,7 +756,7 @@ try {
 			await h.conversations.loadConversations();
 			await h.conversations.loadConversation(a.id);
 			h.chat.syncLoadingStateForChat(a.id);
-			const aPending = h.chat.sendMessage('PARALLEL_A');
+			const aPending = h.chat.beginSendMessage('PARALLEL_A').completion;
 			await Promise.race([
 				aReady,
 				aPending.then(() => {
@@ -766,7 +766,7 @@ try {
 			await h.models.selectModelById('model-B');
 			await h.conversations.loadConversation(b.id);
 			h.chat.syncLoadingStateForChat(b.id);
-			const bPending = h.chat.sendMessage('PARALLEL_B');
+			const bPending = h.chat.beginSendMessage('PARALLEL_B').completion;
 			await Promise.race([
 				bReady,
 				bPending.then(() => {

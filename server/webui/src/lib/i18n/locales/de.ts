@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('de');
 export const de: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { other: '{count} Token' },
+		errorStatus: 'Fehler {status}',
+		errorPageTitle: 'Fehler {status} - WebUI',
+		goHome: 'Zur Startseite',
+		mcpPromptActions: 'MCP-Prompt-Nachricht mit Aktionen',
+		toggleContent: 'Inhalt ein- oder ausklappen',
+		connectionLog: { other: 'Verbindungsprotokoll ({count})' },
+		connectedIn: '· Verbunden in {ms} ms',
+		details: 'Details',
+		errorWithMessage: 'Fehler: {message}',
+		backendCurrent: 'Aktuelle Backend-Messung',
+		lastReported: 'Zuletzt gemeldete Messung',
+		enterServerUrl: 'Gib zuerst eine Server-URL ein.',
+		unknownSendError: 'Unbekannter Fehler beim Senden der Nachricht',
+		visionUnsupported: 'Dieses Backend/Modell unterstützt keine Bildeingaben',
+		toolImagesUnsupported:
+			'Bilder aus Tool-Ergebnissen sind im Gespräch gespeichert, aber die Unterstützung multimodaler Tool-Ausgaben durch dieses Backend ist nicht bestätigt. Die Modellanfrage wurde nicht gesendet.',
+		resumeFailed: 'Fortsetzen des Streams fehlgeschlagen',
+		noResponse: 'Keine Antwort vom Server erhalten. Bitte versuche es erneut.',
+		unknownServerError: 'Unbekannter Serverfehler',
+		formsDisabled: 'Formulare sind deaktiviert',
+		safeFormUnavailable: 'Sicheres Absenden des Formulars ist nicht verfügbar',
+		conversationBusy: 'Gespräch nicht verfügbar oder beschäftigt',
+		formAlreadySending: 'Das Formular wird bereits gesendet oder das Gespräch wurde gewechselt',
+		answersNotSent: 'Antworten nicht gesendet; sende die gespeicherten Antworten erneut',
+		toolUnavailable: 'Tool im Gespräch nicht verfügbar: {toolName}',
+		toolImagesRecordRequired:
+			'Bilder aus Tool-Ergebnissen erfordern einen vollständigen gespeicherten Tool-Datensatz mit jedem Bild; die nächste Modellanfrage wurde nicht gesendet.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Reparieren',
@@ -438,6 +468,7 @@ export const de: TranslationDictionary = {
 		toolsCountMany: '{count} Tools',
 
 		importExport: {
+			importSummary: { other: 'Importierte Unterhaltungen: {count}; übersprungen: {skipped}' },
 			exportConversationsTitle: 'Unterhaltungen exportieren',
 			exportConversationsDescription: 'Lade alle deine Unterhaltungen als JSON-Datei herunter.',
 			exportConversationsButton: 'Unterhaltungen exportieren',
@@ -689,6 +720,8 @@ export const de: TranslationDictionary = {
 			'Nehmen Sie Audio auf, geben Sie eine Nachricht ein oder laden Sie Dateien hoch, um zu beginnen'
 	},
 	chat: {
+		conversationForked: 'Unterhaltung verzweigt',
+		failedToForkConversation: 'Unterhaltung konnte nicht verzweigt werden',
 		typeMessage: 'Nachricht eingeben...',
 		pastedText: 'Eingefügter Text',
 		selectModelFirst: 'Bitte wählen Sie zuerst ein Modell aus',
@@ -815,6 +848,10 @@ export const de: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Generierte Token gesamt'
 	},
 	models: {
+		failedToSaveFavorites:
+			'Favorisierte Modelle konnten nicht im lokalen Speicher gespeichert werden',
+		failedToLoadFavorites:
+			'Favorisierte Modelle konnten nicht aus dem lokalen Speicher geladen werden',
 		addToFavorites: 'Zu Favoriten hinzufügen',
 		removeFromFavorites: 'Aus Favoriten entfernen',
 		modelInformation: 'Modellinformationen',
@@ -914,6 +951,8 @@ export const de: TranslationDictionary = {
 		willBeSentToModel: 'Wird an das Modell gesendet'
 	},
 	mcp: {
+		resourceAttached: 'Ressource angehängt: {name}',
+		resourceAlreadyAttached: 'Ressource bereits angehängt',
 		servers: 'MCP-Server',
 		prompt: 'MCP-Prompt',
 		resources: 'MCP-Ressourcen',

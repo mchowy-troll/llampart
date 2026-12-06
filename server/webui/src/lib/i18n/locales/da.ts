@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('da');
 export const da: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', other: '{count} tokens' },
+		errorStatus: 'Fejl {status}',
+		errorPageTitle: 'Fejl {status} - WebUI',
+		goHome: 'Til forsiden',
+		mcpPromptActions: 'MCP Prompt-besked med handlinger',
+		toggleContent: 'Udvid eller skjul indhold',
+		connectionLog: { other: 'Forbindelseslog ({count})' },
+		connectedIn: '· Forbundet på {ms} ms',
+		details: 'detaljer',
+		errorWithMessage: 'Fejl: {message}',
+		backendCurrent: 'Aktuel måling fra backend',
+		lastReported: 'Senest rapporterede måling',
+		enterServerUrl: 'Indtast først en server-URL.',
+		unknownSendError: 'Ukendt fejl ved afsendelse af beskeden',
+		visionUnsupported: 'Denne backend/model understøtter ikke billedinput',
+		toolImagesUnsupported:
+			'Billeder fra Tool-resultater er gemt i samtalen, men denne backends understøttelse af multimodale Tool-output er ikke bekræftet. Modelanmodningen blev ikke sendt.',
+		resumeFailed: 'Genoptagelse af strømmen mislykkedes',
+		noResponse: 'Intet svar modtaget fra serveren. Prøv igen.',
+		unknownServerError: 'Ukendt serverfejl',
+		formsDisabled: 'Formularer er deaktiveret',
+		safeFormUnavailable: 'Sikker indsendelse af formularen er ikke tilgængelig',
+		conversationBusy: 'Samtalen er utilgængelig eller optaget',
+		formAlreadySending: 'Formularen sendes allerede, eller samtalen er ændret',
+		answersNotSent: 'Svarene blev ikke sendt; prøv at sende de gemte svar igen',
+		toolUnavailable: 'Tool er ikke tilgængeligt i denne samtale: {toolName}',
+		toolImagesRecordRequired:
+			'Billeder fra Tool-resultater kræver en fuldstændig gemt Tool-post med alle billeder; den næste modelanmodning blev ikke sendt.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Reparer',
@@ -437,6 +467,7 @@ export const da: TranslationDictionary = {
 		toolsCountMany: '{count} værktøjer',
 
 		importExport: {
+			importSummary: { other: 'Importerede samtaler: {count}; sprunget over: {skipped}' },
 			exportConversationsTitle: 'Eksportér samtaler',
 			exportConversationsDescription: 'Download alle dine samtaler som en JSON-fil.',
 			exportConversationsButton: 'Eksportér samtaler',
@@ -685,6 +716,8 @@ export const da: TranslationDictionary = {
 			'Optag lyd, skriv en besked, eller upload filer for at komme i gang'
 	},
 	chat: {
+		conversationForked: 'Samtalen er forgrenet',
+		failedToForkConversation: 'Samtalen kunne ikke forgrenes',
 		typeMessage: 'Skriv en besked...',
 		pastedText: 'Indsat',
 		selectModelFirst: 'Vælg først en model',
@@ -807,6 +840,8 @@ export const da: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Samlet antal genererede tokens'
 	},
 	models: {
+		failedToSaveFavorites: 'Favoritmodeller kunne ikke gemmes i det lokale lager',
+		failedToLoadFavorites: 'Favoritmodeller kunne ikke indlæses fra det lokale lager',
 		addToFavorites: 'Føj til favoritter',
 		removeFromFavorites: 'Fjern fra favoritter',
 		modelInformation: 'Modeloplysninger',
@@ -904,6 +939,8 @@ export const da: TranslationDictionary = {
 		willBeSentToModel: 'Sendes til modellen'
 	},
 	mcp: {
+		resourceAttached: 'Ressource vedhæftet: {name}',
+		resourceAlreadyAttached: 'Ressourcen er allerede vedhæftet',
 		servers: 'MCP-servere',
 		prompt: 'MCP-prompt',
 		resources: 'MCP-ressourcer',

@@ -113,10 +113,11 @@ export function normalizeOpenAiUsage(source: unknown): ProviderUsage | undefined
 
 export function parseChatStream(
 	data: string,
-	hasVerifiedBackendRate = false
+	hasVerifiedBackendRate = false,
+	parsedData?: { value: unknown }
 ): ProviderChatCompletionStreamEvent {
 	if (data === '[DONE]') return { done: true };
-	const parsed = chunk.parse(JSON.parse(data));
+	const parsed = chunk.parse(parsedData ? parsedData.value : JSON.parse(data));
 	if (!parsed.choices.length && parsed.usage == null && !hasVerifiedBackendRate)
 		throw new Error('Empty Chat Completions event without usage');
 	const choice = parsed.choices[0];

@@ -7,6 +7,7 @@
 	import { chatStore, isLoading, isChatStreaming } from '$lib/stores/chat.svelte';
 	import { activeMessages, activeConversation } from '$lib/stores/conversations.svelte';
 	import { config } from '$lib/stores/settings.svelte';
+	import { numberSlot } from '$lib/actions/number-slot';
 
 	const processingState = useProcessingState();
 
@@ -20,13 +21,7 @@
 	let hasProcessingData = $derived(
 		supportsComposerProcessingStats && composerProcessingStats !== null
 	);
-	const contextValue = $derived(
-		composerProcessingStats?.context
-			? `${composerProcessingStats.context.used} ${t('messages.composerStatsContextOf')} ${composerProcessingStats.context.total} (${composerProcessingStats.context.percent}%)`
-			: '—'
-	);
-	const rateValue = (rate: number | null | undefined) =>
-		rate == null ? '— t/s' : `${rate.toFixed(1)} t/s`;
+	const rateValue = (rate: number | null | undefined) => (rate == null ? '—' : rate.toFixed(1));
 	let linger = $state(false);
 
 	let showProcessingInfo = $derived(
@@ -104,6 +99,10 @@
 	});
 </script>
 
+{#snippet statisticNumber(value: string | number)}
+	<span use:numberSlot={value}></span>
+{/snippet}
+
 <div class="chat-processing-info-container pointer-events-none" class:visible={showProcessingInfo}>
 	{#if showProcessingInfo && composerProcessingStats}
 		<div class="chat-processing-info-slot">
@@ -117,25 +116,40 @@
 					</dt>
 					<span class="chat-processing-info-separator" aria-hidden="true">|</span>
 					<dd class="chat-processing-info-value chat-processing-info-context-value">
-						{contextValue}
+						{#if composerProcessingStats.context}
+							{@render statisticNumber(composerProcessingStats.context.used)}
+							{t('messages.composerStatsContextOf')}
+							{composerProcessingStats.context.total}
+							({composerProcessingStats.context.percent}%)
+						{:else}
+							—
+						{/if}
 					</dd>
 				</div>
 
 				<div
 					class="chat-processing-info-item chat-processing-info-item-speed"
-					title={composerProcessingStats.prompt.current ? 'backend current' : 'last reported'}
+					title={t(
+						composerProcessingStats.prompt.current
+							? 'interfaceText.backendCurrent'
+							: 'interfaceText.lastReported'
+					)}
 				>
 					<dt class="chat-processing-info-label">
 						<Cpu class="size-3.5" aria-hidden="true" />{t('messages.composerStatsPromptProcessing')}
 					</dt>
 					<span class="chat-processing-info-separator" aria-hidden="true">|</span>
 					<dd class="chat-processing-info-value chat-processing-info-speed-value">
-						{rateValue(composerProcessingStats.prompt.tokensPerSecond)}
+						{@render statisticNumber(rateValue(composerProcessingStats.prompt.tokensPerSecond))} t/s
 					</dd>
 				</div>
 				<div
 					class="chat-processing-info-item chat-processing-info-item-speed"
-					title={composerProcessingStats.generation.current ? 'backend current' : 'last reported'}
+					title={t(
+						composerProcessingStats.generation.current
+							? 'interfaceText.backendCurrent'
+							: 'interfaceText.lastReported'
+					)}
 				>
 					<dt class="chat-processing-info-label">
 						<Gauge class="size-3.5" aria-hidden="true" />{t(
@@ -144,7 +158,7 @@
 					</dt>
 					<span class="chat-processing-info-separator" aria-hidden="true">|</span>
 					<dd class="chat-processing-info-value chat-processing-info-speed-value">
-						{rateValue(composerProcessingStats.generation.tokensPerSecond)}
+						{@render statisticNumber(rateValue(composerProcessingStats.generation.tokensPerSecond))} t/s
 					</dd>
 				</div>
 			</dl>

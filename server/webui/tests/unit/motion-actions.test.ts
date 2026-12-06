@@ -5,6 +5,7 @@ import { textReveal } from '$lib/motion/text-reveal';
 import type { MotionPolicy } from '$lib/motion/types';
 import { RenderedTextLedger } from '$lib/motion/rendered-text';
 import { AutoScrollController } from '$lib/hooks/use-auto-scroll.svelte';
+import { settleMotionClone } from '$lib/motion/serialization';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -97,6 +98,28 @@ describe('owned motion handles', () => {
 		expect(h.node.style.getPropertyValue('opacity')).toBe('0.8');
 		expect(h.animate.mock.calls.at(-1)?.[0]?.[0]).toEqual({ opacity: '0.25' });
 		action.destroy();
+	});
+	it('fades a dialog root even when it contains glass, retaining its zero through presence', async () => {
+		const h = exitHarness();
+		// If projected, this delegated child would be excluded and the full frame
+		// would remain visible. Dialogs must not inspect/project their descendants.
+		Object.assign(h.node, {
+			children: [{ tagName: 'IMG', hasAttribute: () => true }],
+			namespaceURI: 'http://www.w3.org/1999/xhtml'
+		});
+		const action = contentEntrance(h.node, { ...h.options, duration: 300 });
+		expect(h.node.dataset.motionProjection).toBe('surface');
+		expect(h.animate.mock.calls[0]?.[0]).toEqual([{ opacity: 0.25 }, { opacity: 0 }]);
+		expect(h.animate.mock.calls[0]?.[1]).toMatchObject({
+			duration: 300,
+			fill: 'forwards'
+		});
+		h.complete();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(h.node.style.getPropertyValue('opacity')).toBe('0');
+		action.destroy();
+		expect(h.node.style.getPropertyValue('opacity')).toBe('0');
 	});
 	it('moves only explicit inset-safe surfaces; historical/repeated receipts do not replay', () => {
 		const h = exitHarness();
@@ -227,11 +250,15 @@ describe('owned motion handles', () => {
 		contentEntrance(node, { ...options, ready: true }).destroy();
 		expect(animate).toHaveBeenCalledOnce();
 	});
-	it('finishes all own text immediately on terminal/OFF; no foreign getAnimations access', () => {
+	it('lets CSS finish terminal text clocks, settles OFF immediately and schedules no animation frames', async () => {
 		const motion = policy();
 		const rafs = new Map<number, FrameRequestCallback>();
 		let id = 0;
-		const span = { dataset: { motionReveal: '1' }, style: { opacity: '0' }, isConnected: true };
+		const span = {
+			dataset: { motionReveal: '1' },
+			style: { opacity: '0', animation: '' },
+			isConnected: true
+		};
 		const ledger = new RenderedTextLedger();
 		ledger.records.set('1', { key: '1', startedAt: 0, durationMs: 550 });
 		const node = {
@@ -249,14 +276,89 @@ describe('owned motion handles', () => {
 		} as unknown as HTMLElement;
 		const options = { policy: motion.value, ledger, active: true, revision: 1 };
 		const action = textReveal(node, options);
-		const opacity = Number(span.style.opacity);
-		expect(opacity).toBeGreaterThan(0);
+		await Promise.resolve();
+		expect(span.style.animation).toBe('llampart-text-reveal 550ms ease-in-out -100ms both');
+		expect(rafs.size).toBe(0);
 		action.update({ ...options, active: false, revision: 2 });
+		await Promise.resolve();
+		expect(ledger.records.size).toBe(1);
+		motion.off();
 		expect(span.style.opacity).toBe('1');
 		expect(rafs.size).toBe(0);
 		expect(ledger.records.size).toBe(0);
 		action.destroy();
 		expect(motion.listeners.size).toBe(0);
+	});
+	it('rebases only its own CSS animation to a shorter inherited clock without restarting at zero opacity', async () => {
+		const motion = policy();
+		const ledger = new RenderedTextLedger();
+		const updateTiming = vi.fn();
+		const animation = {
+			animationName: 'llampart-text-reveal',
+			effect: { updateTiming },
+			currentTime: 0
+		};
+		let now = 200;
+		const span = {
+			dataset: { motionReveal: '1' },
+			style: { animation: '', opacity: '' },
+			getAnimations: () => [animation]
+		};
+		ledger.records.set('1', { key: '1', startedAt: 100, durationMs: 550 });
+		const node = {
+			ownerDocument: { defaultView: { performance: { now: () => now } } },
+			querySelectorAll: () => [span]
+		} as unknown as HTMLElement;
+		const options = { policy: motion.value, ledger, active: true, revision: 1 };
+		const action = textReveal(node, options);
+		await Promise.resolve();
+		expect(updateTiming).toHaveBeenLastCalledWith({
+			duration: 550,
+			delay: -100,
+			fill: 'both'
+		});
+		now = 250;
+		ledger.records.get('1')!.durationMs = 300;
+		action.update({ ...options, revision: 2 });
+		await Promise.resolve();
+		expect(updateTiming).toHaveBeenLastCalledWith({
+			duration: 300,
+			delay: -150,
+			fill: 'both'
+		});
+		expect(animation.currentTime).toBe(0);
+		expect(span.style.opacity).toBe('');
+		action.destroy();
+	});
+	it('strips active and settled CSS wrappers only from the detached serialization clone', () => {
+		const active = { childNodes: ['active'], replaceWith: vi.fn() };
+		const settled = { childNodes: ['settled'], replaceWith: vi.fn() };
+		const querySelectorAll = vi.fn(() => [active, settled]);
+		const open = { data: 'llampart-source:leaf', remove: vi.fn() };
+		const close = { data: '/llampart-source', remove: vi.fn() };
+		const svelte = { data: '[', remove: vi.fn() };
+		const comments = [open, close, svelte];
+		let index = -1;
+		const clone = {
+			querySelectorAll,
+			ownerDocument: {
+				createTreeWalker: () => ({
+					nextNode: () => comments[++index],
+					get currentNode() {
+						return comments[index];
+					}
+				})
+			}
+		} as unknown as HTMLElement;
+		expect(settleMotionClone(clone)).toBe(clone);
+		expect(querySelectorAll).toHaveBeenCalledWith(
+			'[data-motion-reveal], [data-motion-settled], [data-motion-leaf]'
+		);
+		expect(active.replaceWith).toHaveBeenCalledWith('active');
+		expect(settled.replaceWith).toHaveBeenCalledWith('settled');
+		expect(open.remove).toHaveBeenCalledOnce();
+		expect(close.remove).toHaveBeenCalledOnce();
+		expect(svelte.remove).not.toHaveBeenCalled();
 	});
 });
 
@@ -265,13 +367,21 @@ describe('one layout-driven follow owner per scrollport', () => {
 		const rafs = new Map<number, FrameRequestCallback>();
 		let id = 0;
 		const observations: {
-			callback: (records: { type: string }[]) => void;
+			callback: (
+				records: { type: string; addedNodes?: unknown[]; removedNodes?: unknown[] }[]
+			) => void;
 			disconnect: ReturnType<typeof vi.fn>;
+			observe: ReturnType<typeof vi.fn>;
 		}[] = [];
 		class Observer {
 			disconnect = vi.fn();
 			observe = vi.fn();
-			constructor(public callback: (records: { type: string }[]) => void) {
+			unobserve = vi.fn();
+			constructor(
+				public callback: (
+					records: { type: string; addedNodes?: unknown[]; removedNodes?: unknown[] }[]
+				) => void
+			) {
 				observations.push(this);
 			}
 		}
@@ -306,6 +416,7 @@ describe('one layout-driven follow owner per scrollport', () => {
 			}
 		}
 		vi.stubGlobal('HTMLElement', Element);
+		vi.stubGlobal('Element', Element);
 		const element = new Element();
 		const controller = new AutoScrollController({ isColumnReverse: reverse });
 		controller.setContainer(element as unknown as HTMLElement);
@@ -335,11 +446,13 @@ describe('one layout-driven follow owner per scrollport', () => {
 			h.controller.handleScroll();
 			h.element.scrollHeight = 500;
 			resize.callback([]);
+			h.frame();
 			expect(h.element.scrollTop).toBe(reverse ? -50 : 250);
 			h.element.scrollTop = reverse ? 0 : 400;
 			h.controller.handleScroll();
 			h.element.scrollHeight = 600;
 			resize.callback([]);
+			h.frame();
 			expect(h.element.scrollTop).toBe(reverse ? 0 : 500);
 			h.controller.destroy();
 			expect(h.observations.every((observer) => observer.disconnect.mock.calls.length)).toBe(true);
@@ -352,6 +465,7 @@ describe('one layout-driven follow owner per scrollport', () => {
 		oldMutation.callback([{ type: 'childList' }]);
 		expect(h.rafs.size).toBe(1);
 		h.controller.reset('branch-B');
+		h.frame();
 		expect(h.rafs.size).toBe(0);
 		h.element.scrollTop = 10;
 		oldResize.callback([]);
@@ -367,6 +481,57 @@ describe('one layout-driven follow owner per scrollport', () => {
 		const second = new AutoScrollController();
 		expect(() => second.setContainer(h.element as unknown as HTMLElement)).toThrow('already has');
 		second.destroy();
+		h.controller.destroy();
+	});
+	it('does not rescan the conversation for character commits or added subtrees', () => {
+		const h = harness();
+		const whole = vi.spyOn(h.element, 'querySelectorAll');
+		const child = new h.Element();
+		Object.assign(child, { matches: () => true });
+		const subtree = vi.spyOn(child, 'querySelectorAll');
+		h.observations[1].callback([{ type: 'characterData' }]);
+		h.observations[1].callback([{ type: 'childList', addedNodes: [child] }]);
+		expect(whole).not.toHaveBeenCalled();
+		expect(subtree).toHaveBeenCalledOnce();
+		expect(h.observations[0].observe).toHaveBeenCalledWith(child);
+		h.controller.destroy();
+	});
+	it('accumulates manual input and does not reattach when pointer-up precedes the queued write', () => {
+		const h = harness(true);
+		h.controller.beginScrollbarDrag();
+		h.controller.scrollToProgress(0.5);
+		h.controller.endScrollbarDrag();
+		h.frame();
+		expect(h.element.scrollTop).toBe(-150);
+		expect(h.controller.autoScrollEnabled).toBe(false);
+		h.controller.scrollByPixels(-10);
+		h.controller.scrollByPixels(-10);
+		h.frame();
+		expect(h.element.scrollTop).toBe(-170);
+		h.controller.scrollToProgress(1);
+		h.frame();
+		expect(h.element.scrollTop).toBe(0);
+		expect(h.controller.autoScrollEnabled).toBe(true);
+		h.controller.destroy();
+	});
+	it('settles restored entry at bottom despite disabled follow and preserves branch anchors under its lock', () => {
+		const h = harness(true);
+		h.controller.setDisabled(true);
+		h.element.scrollTop = -150;
+		h.controller.setEntryLocked(true);
+		const bottom = h.controller.prepareEntryPosition();
+		expect(h.element.scrollTop).toBe(-150);
+		bottom.write();
+		expect(h.element.scrollTop).toBe(0);
+		h.element.scrollTop = -150;
+		const anchor = new h.Element();
+		anchor.getBoundingClientRect = () => ({ top: 50, left: 0 });
+		h.controller.setEntryLocked(true, true);
+		h.controller.prepareEntryPosition({ node: anchor as unknown as HTMLElement, top: 100 }).write();
+		expect(h.element.scrollTop).toBe(-200);
+		h.observations[0].callback([]);
+		h.frame();
+		expect(h.element.scrollTop).toBe(-200);
 		h.controller.destroy();
 	});
 	function wheelFrom(

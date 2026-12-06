@@ -1,3 +1,9 @@
+@property --llampart-theme-wallpaper-progress {
+	syntax: '<number>';
+	inherits: true;
+	initial-value: 0;
+}
+
 /* Frosted Glass pre-hydration background.
    This prevents a short flash of the regular UI before Svelte settings hydrate. */
 #llampart-theme-preload-background {
@@ -7,6 +13,7 @@
 	z-index: 0;
 	display: none;
 	background-image: var(--llampart-theme-wallpaper);
+	background-color: var(--background);
 	background-position: center;
 	background-size: cover;
 	background-repeat: no-repeat;
@@ -14,6 +21,43 @@
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme #llampart-theme-preload-background {
 	display: block;
+}
+
+/* A fixed viewport-sized replica, clipped by its decorative owner. No paint
+ * containment/transform: those would make fixed descendants use a local box. */
+html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-wallpaper-replica {
+	clip-path: inset(0);
+	isolation: isolate;
+}
+html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-wallpaper-replica::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	background-color: var(--background);
+	background-image: var(--llampart-theme-wallpaper);
+	background-position: center;
+	background-size: cover;
+	background-repeat: no-repeat;
+}
+
+/* All replicas read the same inherited, browser-animated root clock. */
+html[data-theme='frosted-glass'].has-frosted-glass-theme
+	:is(#llampart-theme-preload-background, .llampart-wallpaper-replica)::after {
+	content: '';
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	background-color: var(--background);
+	background-image: var(--llampart-theme-wallpaper-previous, none);
+	background-position: center;
+	background-size: cover;
+	background-repeat: no-repeat;
+	opacity: var(--llampart-theme-wallpaper-progress);
+}
+html[data-theme='frosted-glass'].has-frosted-glass-theme[data-llampart-wallpaper-transition]
+	:is(#llampart-theme-preload-background, .llampart-wallpaper-replica)::after {
+	will-change: opacity;
 }
 html[data-theme='frosted-glass'].has-frosted-glass-theme textarea,
 html[data-theme='frosted-glass'].has-frosted-glass-theme [contenteditable='true'],
@@ -26,14 +70,11 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme input::placeholder {
 	color: var(--llampart-frosted-input-placeholder-color, rgba(0, 0, 0, 0.48)) !important;
 }
 
-html[data-theme='frosted-glass'].has-frosted-glass-theme h1 + p,
-html[data-theme='frosted-glass'].has-frosted-glass-theme [data-llampart-new-chat-subtitle],
-html[data-theme='frosted-glass'].has-frosted-glass-theme .llampart-new-chat-subtitle {
+html[data-theme='frosted-glass'].has-frosted-glass-theme h1 + p {
 	color: #3d3d3d !important;
 }
 /* The wallpaper is rendered directly, without a global milk overlay.
-   The legacy wallpaper-milk class is retained ONLY by the protected composer
-   fade layers in composer.css; it no longer styles the page background. */
+   Both decorative curtains use the same viewport-sized replica above. */
 /* llampart-frosted-glass-shared-checkbox-checked-state */
 html[data-theme='frosted-glass'].has-frosted-glass-theme
 	[data-slot='checkbox'][data-state='checked'],

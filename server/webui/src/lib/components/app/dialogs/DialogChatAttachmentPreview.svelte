@@ -48,7 +48,7 @@
 
 <Dialog.Root bind:open {onOpenChange}>
 	<Dialog.Content
-		class="llampart-attachment-preview-dialog-content z-[999999] !max-h-[80dvh] !w-auto !max-w-[80vw] gap-0"
+		class="llampart-attachment-preview-dialog-content !max-h-[80dvh] !w-auto !max-w-[80vw] gap-0"
 	>
 		<div class="table-preview-dialog llampart-attachment-preview-dialog-shell">
 			<div class="table-preview-header llampart-attachment-preview-dialog-header">

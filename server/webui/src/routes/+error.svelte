@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
+	import { formatPluralizedTranslation } from '$lib/i18n/plural';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { ServerErrorSplash } from '$lib/components/app';
@@ -23,7 +24,7 @@
 </script>
 
 <svelte:head>
-	<title>Error {status} - WebUI</title>
+	<title>{formatPluralizedTranslation('interfaceText.errorPageTitle', status, { status })}</title>
 </svelte:head>
 
 {#if isApiKeyError}
@@ -55,7 +56,9 @@
 						/>
 					</svg>
 				</div>
-				<h1 class="mb-2 text-2xl font-bold">Error {status}</h1>
+				<h1 class="mb-2 text-2xl font-bold">
+					{formatPluralizedTranslation('interfaceText.errorStatus', status, { status })}
+				</h1>
 				<p class="text-muted-foreground">
 					{error?.message || t('common.somethingWentWrong')}
 				</p>
@@ -64,7 +67,7 @@
 				onclick={() => goto('#/')}
 				class="rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90"
 			>
-				Go Home
+				{t('interfaceText.goHome')}
 			</button>
 		</div>
 	</div>

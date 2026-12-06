@@ -201,8 +201,6 @@
 		textareaRef?.focus();
 	}
 
-	export function resetTextareaHeight() {}
-
 	export function openModelSelector() {
 		chatFormActionsRef?.openModelSelector();
 	}

@@ -110,10 +110,6 @@
 	}
 
 	function changeSidebarDragMode(mode: SidebarDragMode) {
-		if (mode === 'hidden') {
-			sidebar.setOpen(false);
-			return true;
-		}
 		const compactSidebar = mode === 'compact';
 		if (Boolean(config().compactSidebar) === compactSidebar) return true;
 		try {
@@ -435,11 +431,13 @@
 	use:sidebarDrag={{
 		enabled: sidebar.open && !isSelectionModeActive,
 		getMode: getSidebarDragMode,
-		onModeChange: changeSidebarDragMode
+		onModeChange: changeSidebarDragMode,
+		onClose: () => sidebar.setOpen(false)
 	}}
 >
 	<div
 		class="llampart-sidebar-conversations-frame mx-4 mt-3 mb-4 flex min-h-0 flex-1 flex-col rounded-xl border border-border bg-background shadow-none"
+		data-llampart-decorative-transition
 	>
 		<div class="llampart-sidebar-conversations-layout flex min-h-0 flex-1 flex-col">
 			<div
@@ -537,6 +535,7 @@
 						<Tooltip.Trigger class="min-w-0">
 							<button
 								class="llampart-sidebar-bulk-action w-full"
+								data-llampart-decorative-transition
 								type="button"
 								aria-label={t('sidebar.selectAllVisible')}
 								onclick={handleSelectAllVisible}
@@ -554,6 +553,7 @@
 						<Tooltip.Trigger class="min-w-0">
 							<button
 								class="llampart-sidebar-bulk-action w-full"
+								data-llampart-decorative-transition
 								type="button"
 								aria-label={t('sidebar.clearSelection')}
 								onclick={handleClearSelection}
@@ -571,6 +571,7 @@
 						<Tooltip.Trigger class="min-w-0">
 							<button
 								class="llampart-sidebar-bulk-action w-full"
+								data-llampart-decorative-transition
 								type="button"
 								aria-label={t('sidebar.pinSelected')}
 								disabled={!hasSelectedConversations}
@@ -589,6 +590,7 @@
 						<Tooltip.Trigger class="min-w-0">
 							<button
 								class="llampart-sidebar-bulk-action w-full"
+								data-llampart-decorative-transition
 								type="button"
 								aria-label={t('sidebar.unpinSelected')}
 								disabled={!hasSelectedConversations}
@@ -607,6 +609,7 @@
 						<Tooltip.Trigger class="min-w-0">
 							<button
 								class="llampart-sidebar-bulk-action w-full"
+								data-llampart-decorative-transition
 								type="button"
 								aria-label={t('sidebar.exportSelected')}
 								disabled={!hasSelectedConversations}
@@ -625,6 +628,7 @@
 						<Tooltip.Trigger class="min-w-0">
 							<button
 								class="llampart-sidebar-bulk-action w-full"
+								data-llampart-decorative-transition
 								type="button"
 								aria-label={t('sidebar.deleteSelectedConversationsButton')}
 								disabled={!hasSelectedConversations}
@@ -668,7 +672,10 @@
 								{/if}
 								<Sidebar.Menu class="llampart-conversation-grid-menu">
 									{#each section.items as { conversation, depth } (conversation.id)}
-										<Sidebar.MenuItem class="llampart-conversation-grid-item p-0">
+										<Sidebar.MenuItem
+											class="llampart-conversation-grid-item p-0"
+											data-llampart-decorative-transition
+										>
 											<ChatSidebarConversationItem
 												conversation={{
 													id: conversation.id,
@@ -998,14 +1005,6 @@
 
 	:global(.llampart-sidebar-frame-header button) {
 		color: var(--llampart-sidebar-action-foreground);
-	}
-
-	:global(.llampart-sidebar-delete-button) {
-		border: 0;
-		background-color: transparent;
-		box-shadow: none;
-		color: var(--llampart-sidebar-action-foreground);
-		transition: color 150ms ease-out;
 	}
 
 	:global(.llampart-sidebar-delete-button:hover),

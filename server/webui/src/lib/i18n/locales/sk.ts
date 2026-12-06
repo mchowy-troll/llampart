@@ -3,6 +3,41 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('sk');
 export const sk: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: {
+			one: '{count} token',
+			few: '{count} tokeny',
+			many: '{count} tokenu',
+			other: '{count} tokenov'
+		},
+		errorStatus: 'Chyba {status}',
+		errorPageTitle: 'Chyba {status} - WebUI',
+		goHome: 'Úvodná stránka',
+		mcpPromptActions: 'Správa s pokynom MCP a akciami',
+		toggleContent: 'Rozbaliť alebo zbaliť obsah',
+		connectionLog: { other: 'Denník pripojenia ({count})' },
+		connectedIn: '· Pripojené za {ms} ms',
+		details: 'podrobnosti',
+		errorWithMessage: 'Chyba: {message}',
+		backendCurrent: 'Aktuálne meranie backendu',
+		lastReported: 'Posledné hlásené meranie',
+		enterServerUrl: 'Najprv zadajte URL servera.',
+		unknownSendError: 'Neznáma chyba pri odosielaní správy',
+		visionUnsupported: 'Tento backend/model nepodporuje obrazové vstupy',
+		toolImagesUnsupported:
+			'Obrázky z výsledkov Tools sú uložené v konverzácii, ale podpora multimodálnych výstupov Tools týmto backendom nie je potvrdená. Požiadavka modelu nebola odoslaná.',
+		resumeFailed: 'Obnovenie streamu zlyhalo',
+		noResponse: 'Server neodpovedal. Skúste to znova.',
+		unknownServerError: 'Neznáma chyba servera',
+		formsDisabled: 'Formuláre sú vypnuté',
+		safeFormUnavailable: 'Bezpečné odoslanie formulára nie je dostupné',
+		conversationBusy: 'Konverzácia nie je dostupná alebo je zaneprázdnená',
+		formAlreadySending: 'Formulár sa už odosiela alebo sa zmenila konverzácia',
+		answersNotSent: 'Odpovede neboli odoslané; odošlite uložené odpovede znova',
+		toolUnavailable: 'Tool nie je v tejto konverzácii dostupný: {toolName}',
+		toolImagesRecordRequired:
+			'Obrázky z výsledkov Tools vyžadujú úplný uložený záznam Tool so všetkými obrázkami; ďalšia požiadavka modelu nebola odoslaná.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Opraviť',
@@ -433,6 +468,7 @@ export const sk: TranslationDictionary = {
 		toolsCountOne: 'Počet nástrojov: 1',
 		toolsCountMany: 'Počet nástrojov: {count}',
 		importExport: {
+			importSummary: { other: 'Importované konverzácie: {count}; preskočené: {skipped}' },
 			exportConversationsTitle: 'Export konverzácií',
 			exportConversationsDescription: 'Stiahnite všetky svoje konverzácie ako súbor JSON.',
 			exportConversationsButton: 'Exportovať konverzácie',
@@ -675,6 +711,8 @@ export const sk: TranslationDictionary = {
 			'Začnite nahraním zvuku, napísaním správy alebo nahraním súborov'
 	},
 	chat: {
+		conversationForked: 'Vetva konverzácie vytvorená',
+		failedToForkConversation: 'Nepodarilo sa vytvoriť vetvu konverzácie',
 		typeMessage: 'Napíšte správu...',
 		pastedText: 'Vložený text',
 		selectModelFirst: 'Najprv vyberte model',
@@ -798,6 +836,8 @@ export const sk: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Celkový počet vygenerovaných tokenov'
 	},
 	models: {
+		failedToSaveFavorites: 'Obľúbené modely sa nepodarilo uložiť do miestneho úložiska',
+		failedToLoadFavorites: 'Obľúbené modely sa nepodarilo načítať z miestneho úložiska',
 		addToFavorites: 'Pridať medzi obľúbené',
 		removeFromFavorites: 'Odstrániť z obľúbených',
 		modelInformation: 'Informácie o modeli',
@@ -894,6 +934,8 @@ export const sk: TranslationDictionary = {
 		willBeSentToModel: 'Odošle sa modelu'
 	},
 	mcp: {
+		resourceAttached: 'Zdroj pripojený: {name}',
+		resourceAlreadyAttached: 'Zdroj je už pripojený',
 		servers: 'Servery MCP',
 		prompt: 'Pokyn MCP',
 		resources: 'Zdroje MCP',

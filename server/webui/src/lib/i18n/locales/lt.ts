@@ -3,6 +3,41 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('lt');
 export const lt: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: {
+			one: '{count} žetonas',
+			few: '{count} žetonai',
+			many: '{count} žetono',
+			other: '{count} žetonų'
+		},
+		errorStatus: 'Klaida {status}',
+		errorPageTitle: 'Klaida {status} - WebUI',
+		goHome: 'Pradinis puslapis',
+		mcpPromptActions: 'MCP užklausos pranešimas su veiksmais',
+		toggleContent: 'Išskleisti arba suskleisti turinį',
+		connectionLog: { other: 'Ryšio žurnalas ({count})' },
+		connectedIn: '· Prisijungta per {ms} ms',
+		details: 'išsami informacija',
+		errorWithMessage: 'Klaida: {message}',
+		backendCurrent: 'Dabartinis backend matavimas',
+		lastReported: 'Paskutinis pateiktas matavimas',
+		enterServerUrl: 'Pirmiausia įveskite serverio URL.',
+		unknownSendError: 'Siunčiant pranešimą įvyko nežinoma klaida',
+		visionUnsupported: 'Šis backend/modelis nepalaiko vaizdų įvesties',
+		toolImagesUnsupported:
+			'Tools rezultatų vaizdai išsaugoti pokalbyje, tačiau šio backend multimodalinės Tools išvesties palaikymas nepatvirtintas. Užklausa modeliui neišsiųsta.',
+		resumeFailed: 'Nepavyko tęsti srauto',
+		noResponse: 'Negautas serverio atsakymas. Bandykite dar kartą.',
+		unknownServerError: 'Nežinoma serverio klaida',
+		formsDisabled: 'Formos išjungtos',
+		safeFormUnavailable: 'Saugus formos pateikimas nepasiekiamas',
+		conversationBusy: 'Pokalbis nepasiekiamas arba užimtas',
+		formAlreadySending: 'Forma jau siunčiama arba pokalbis pasikeitė',
+		answersNotSent: 'Atsakymai neišsiųsti; išsiųskite išsaugotus atsakymus dar kartą',
+		toolUnavailable: 'Tool nepasiekiamas šiame pokalbyje: {toolName}',
+		toolImagesRecordRequired:
+			'Tools rezultatų vaizdams reikia viso išsaugoto Tool įrašo su kiekvienu vaizdu; kita užklausa modeliui neišsiųsta.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Taisyti',
@@ -436,6 +471,7 @@ export const lt: TranslationDictionary = {
 		toolsCountOne: '1 įrankis',
 		toolsCountMany: 'Įrankių skaičius: {count}',
 		importExport: {
+			importSummary: { other: 'Importuota pokalbių: {count}; praleista: {skipped}' },
 			exportConversationsTitle: 'Eksportuoti pokalbius',
 			exportConversationsDescription: 'Atsisiųskite visus savo pokalbius kaip JSON failą.',
 			exportConversationsButton: 'Eksportuoti pokalbius',
@@ -679,6 +715,8 @@ export const lt: TranslationDictionary = {
 			'Norėdami pradėti, įrašykite garsą, parašykite žinutę arba įkelkite failus'
 	},
 	chat: {
+		conversationForked: 'Sukurta pokalbio šaka',
+		failedToForkConversation: 'Nepavyko sukurti pokalbio šakos',
 		typeMessage: 'Rašykite žinutę...',
 		pastedText: 'Įklijuota',
 		selectModelFirst: 'Pirmiausia pasirinkite modelį',
@@ -803,6 +841,8 @@ export const lt: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Iš viso sugeneruota žetonų'
 	},
 	models: {
+		failedToSaveFavorites: 'Nepavyko išsaugoti mėgstamų modelių vietinėje saugykloje',
+		failedToLoadFavorites: 'Nepavyko įkelti mėgstamų modelių iš vietinės saugyklos',
 		addToFavorites: 'Pridėti prie mėgstamų',
 		removeFromFavorites: 'Pašalinti iš mėgstamų',
 		modelInformation: 'Modelio informacija',
@@ -900,6 +940,8 @@ export const lt: TranslationDictionary = {
 		willBeSentToModel: 'Bus siunčiama modeliui'
 	},
 	mcp: {
+		resourceAttached: 'Pridėtas išteklius: {name}',
+		resourceAlreadyAttached: 'Išteklius jau pridėtas',
 		servers: 'MCP serveriai',
 		prompt: 'MCP užklausa',
 		resources: 'MCP ištekliai',

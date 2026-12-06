@@ -4,7 +4,7 @@ import {
 	type TextLeaf,
 	type TextTemplate
 } from '$lib/markdown/text-provenance';
-import { MOTION_WORK_BUDGET, RevealTiming, revealOpacity } from './timing';
+import { MOTION_DURATION, MOTION_EASING, MOTION_WORK_BUDGET, RevealTiming } from './timing';
 import type { RevealRecord } from './types';
 
 /** Same source template ⇒ the committed block HTML may be reused verbatim. Value
@@ -48,30 +48,34 @@ export class RenderedTextLedger {
 	private sequence = 0;
 	private commitKey = '';
 	private now = 0;
-	private duration = 550;
+	private duration: number = MOTION_DURATION['text-reveal'];
+	easing: string = MOTION_EASING['text-easing'];
 	private enabled = false;
 	private wrappers = 0;
 	private mode: 'active' | 'selection' | 'static' = 'active';
-	setBaseDuration(value: number) {
-		this.timing.setBaseDuration(value);
+	setBaseDuration(value: number, minimum?: number) {
+		this.timing.setBaseDuration(value, minimum);
 	}
 
 	begin(
 		now: number,
 		enabled: boolean,
 		size: number,
-		mode: 'active' | 'selection' | 'static' = 'active'
+		mode: 'active' | 'selection' | 'static' = 'active',
+		retainActive = false
 	) {
 		this.mode = mode;
 		this.now = now;
 		this.enabled = enabled;
 		this.wrappers = 0;
-		this.duration = enabled && size > 0 ? this.timing.next(now, size) : 550;
+		this.duration =
+			enabled && size > 0 ? this.timing.next(now, size) : MOTION_DURATION['text-reveal'];
 		this.commitKey = String(++this.sequence);
 		this.leaves.clear();
 		for (const [key, record] of this.records) {
 			record.durationMs = Math.min(record.durationMs, this.duration);
-			if (!enabled || now - record.startedAt >= record.durationMs) this.records.delete(key);
+			if ((!enabled && !retainActive) || now - record.startedAt >= record.durationMs)
+				this.records.delete(key);
 		}
 		this.active = this.active.filter((range) => this.records.has(range.key));
 		// Budget applies to overlapping clocks, not response length. Finish oldest
@@ -316,8 +320,8 @@ export class RenderedTextLedger {
 				}
 				const record = this.records.get(g.key)!;
 				if (!record) return escapeText(g.text);
-				const opacity = revealOpacity((this.now - record.startedAt) / record.durationMs);
-				return `<span data-motion-reveal="${g.key}" data-motion-source-start="${g.start}" data-motion-source-end="${g.end}" style="opacity:${opacity}">${escapeText(g.text)}</span>`;
+				const elapsed = Math.max(0, this.now - record.startedAt);
+				return `<span data-motion-reveal="${g.key}" data-motion-source-start="${g.start}" data-motion-source-end="${g.end}" style="animation:llampart-text-reveal ${record.durationMs}ms ${this.easing} -${elapsed}ms both">${escapeText(g.text)}</span>`;
 			})
 			.join('');
 		const text = `${escapeText(leaf.displayedText.slice(0, prefixLength))}${html}`;

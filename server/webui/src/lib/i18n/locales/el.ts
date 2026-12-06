@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('el');
 export const el: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { other: '{count} token' },
+		errorStatus: 'Σφάλμα {status}',
+		errorPageTitle: 'Σφάλμα {status} - WebUI',
+		goHome: 'Αρχική σελίδα',
+		mcpPromptActions: 'Μήνυμα προτροπής MCP με ενέργειες',
+		toggleContent: 'Ανάπτυξη ή σύμπτυξη περιεχομένου',
+		connectionLog: { other: 'Αρχείο καταγραφής σύνδεσης ({count})' },
+		connectedIn: '· Σύνδεση σε {ms} ms',
+		details: 'λεπτομέρειες',
+		errorWithMessage: 'Σφάλμα: {message}',
+		backendCurrent: 'Τρέχουσα μέτρηση του backend',
+		lastReported: 'Τελευταία αναφερθείσα μέτρηση',
+		enterServerUrl: 'Εισαγάγετε πρώτα τη διεύθυνση URL του διακομιστή.',
+		unknownSendError: 'Παρουσιάστηκε άγνωστο σφάλμα κατά την αποστολή του μηνύματος',
+		visionUnsupported: 'Αυτό το backend/μοντέλο δεν υποστηρίζει είσοδο εικόνων',
+		toolImagesUnsupported:
+			'Οι εικόνες από τα αποτελέσματα των Tools αποθηκεύτηκαν στη συνομιλία, αλλά η υποστήριξη πολυτροπικής εξόδου Tools από αυτό το backend δεν έχει επιβεβαιωθεί. Το αίτημα προς το μοντέλο δεν στάλθηκε.',
+		resumeFailed: 'Αποτυχία συνέχισης της ροής',
+		noResponse: 'Δεν ελήφθη απάντηση από τον διακομιστή. Δοκιμάστε ξανά.',
+		unknownServerError: 'Άγνωστο σφάλμα διακομιστή',
+		formsDisabled: 'Οι φόρμες είναι απενεργοποιημένες',
+		safeFormUnavailable: 'Η ασφαλής υποβολή φόρμας δεν είναι διαθέσιμη',
+		conversationBusy: 'Η συνομιλία δεν είναι διαθέσιμη ή είναι απασχολημένη',
+		formAlreadySending: 'Η υποβολή της φόρμας είναι ήδη σε εξέλιξη ή η συνομιλία άλλαξε',
+		answersNotSent: 'Οι απαντήσεις δεν στάλθηκαν· υποβάλετε ξανά τις αποθηκευμένες απαντήσεις',
+		toolUnavailable: 'Το Tool δεν είναι διαθέσιμο σε αυτήν τη συνομιλία: {toolName}',
+		toolImagesRecordRequired:
+			'Οι εικόνες από τα αποτελέσματα των Tools απαιτούν πλήρη αποθηκευμένη εγγραφή Tool με κάθε εικόνα· το επόμενο αίτημα προς το μοντέλο δεν στάλθηκε.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Διόρθωση',
@@ -440,6 +470,7 @@ export const el: TranslationDictionary = {
 		toolsCountOne: '1 εργαλείο',
 		toolsCountMany: 'Εργαλεία: {count}',
 		importExport: {
+			importSummary: { other: 'Συνομιλίες που εισήχθησαν: {count}· παραλείφθηκαν: {skipped}' },
 			exportConversationsTitle: 'Εξαγωγή συνομιλιών',
 			exportConversationsDescription: 'Κατεβάστε όλες τις συνομιλίες σας ως αρχείο JSON.',
 			exportConversationsButton: 'Εξαγωγή συνομιλιών',
@@ -701,6 +732,8 @@ export const el: TranslationDictionary = {
 			'Ηχογραφήστε, πληκτρολογήστε ένα μήνυμα ή ανεβάστε αρχεία για να ξεκινήσετε'
 	},
 	chat: {
+		conversationForked: 'Δημιουργήθηκε κλάδος συνομιλίας',
+		failedToForkConversation: 'Αποτυχία δημιουργίας κλάδου συνομιλίας',
 		typeMessage: 'Πληκτρολογήστε ένα μήνυμα...',
 		pastedText: 'Επικολλημένο κείμενο',
 		selectModelFirst: 'Επιλέξτε πρώτα ένα μοντέλο',
@@ -823,6 +856,8 @@ export const el: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Συνολικά παραχθέντα token'
 	},
 	models: {
+		failedToSaveFavorites: 'Αποτυχία αποθήκευσης των αγαπημένων μοντέλων στην τοπική αποθήκευση',
+		failedToLoadFavorites: 'Αποτυχία φόρτωσης των αγαπημένων μοντέλων από την τοπική αποθήκευση',
 		addToFavorites: 'Προσθήκη στα αγαπημένα',
 		removeFromFavorites: 'Αφαίρεση από τα αγαπημένα',
 		modelInformation: 'Πληροφορίες μοντέλου',
@@ -922,6 +957,8 @@ export const el: TranslationDictionary = {
 		willBeSentToModel: 'Θα αποσταλεί στο μοντέλο'
 	},
 	mcp: {
+		resourceAttached: 'Επισυνάφθηκε πόρος: {name}',
+		resourceAlreadyAttached: 'Ο πόρος έχει ήδη επισυναφθεί',
 		servers: 'Διακομιστές MCP',
 		prompt: 'Προτροπή MCP',
 		resources: 'Πόροι MCP',

@@ -17,7 +17,7 @@
 <!-- Same Dialog, dimensions, glass classes, focus handling and scroll pattern as tables. -->
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class="table-preview-dialog-content {kind}-preview-dialog-content z-[999999] flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
+		class="table-preview-dialog-content {kind}-preview-dialog-content flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
 	>
 		<div class="table-preview-dialog visualization-preview-dialog">
 			<div class="table-preview-header visualization-preview-header">

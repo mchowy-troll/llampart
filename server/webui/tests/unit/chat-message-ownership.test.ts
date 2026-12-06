@@ -141,6 +141,128 @@ afterEach(() => {
 });
 
 describe('serialized operation ownership', () => {
+	it.each(['restored', 'branch'] as const)(
+		'marks a sent user live only until the next %s entry',
+		async (origin) => {
+			settingsStore.config = {
+				...originalConfig,
+				preEncodeConversation: false,
+				titleGenerationUseLLM: false
+			};
+			modelsStore.selectedModelName = 'synthetic-model';
+			const entry = { ...conversationsStore.entry! };
+			const { admission } = await chatStore.beginSendMessage('New user message').completion;
+			expect(admission.status).toBe('accepted');
+			const user = rows.find((item) => item.content === 'New user message')!;
+			expect(user.role).toBe(MessageRole.USER);
+			expect(conversationsStore.activeMessages.some((item) => item.id === user.id)).toBe(true);
+			expect(conversationsStore.entry).toEqual(entry);
+			expect(chatStore.isLiveMessage(user.id)).toBe(true);
+			expect(chatStore.isLiveMessage('A-user')).toBe(false);
+			await conversationsStore.refreshActiveMessages('A');
+			expect(conversationsStore.entry).toEqual(entry);
+			expect(chatStore.isLiveMessage(user.id)).toBe(true);
+			if (origin === 'restored') {
+				await conversationsStore.loadConversation('B');
+				await conversationsStore.loadConversation('A');
+			} else {
+				await conversationsStore.updateCurrentNode('A-user');
+				await conversationsStore.updateCurrentNode(user.id);
+			}
+			expect(conversationsStore.entry?.origin).toBe(origin);
+			expect(conversationsStore.entry?.key).not.toBe(entry.key);
+			expect(conversationsStore.activeMessages.some((item) => item.id === user.id)).toBe(true);
+			expect(chatStore.isLiveMessage(user.id)).toBe(false);
+		}
+	);
+
+	it('marks a new user branch live without marking its edited historical sibling', async () => {
+		settingsStore.config = {
+			...originalConfig,
+			preEncodeConversation: false,
+			titleGenerationUseLLM: false
+		};
+		modelsStore.selectedModelName = 'synthetic-model';
+		await chatStore.addMessage(MessageRole.ASSISTANT, 'Old response');
+		vi.spyOn(conversationsStore, 'updateConversationTitleWithConfirmation').mockResolvedValue(true);
+		const entry = { ...conversationsStore.entry! };
+		await chatStore.editMessageWithBranching('A-user', 'Edited user branch');
+		const user = rows.find((item) => item.content === 'Edited user branch')!;
+		expect(user.role).toBe(MessageRole.USER);
+		expect(user.id).not.toBe('A-user');
+		expect(user.parent).toBe('A-root');
+		expect(conversationsStore.activeMessages.some((item) => item.id === user.id)).toBe(true);
+		expect(conversationsStore.entry).toEqual(entry);
+		expect(chatStore.isLiveMessage(user.id)).toBe(true);
+		expect(chatStore.isLiveMessage('A-user')).toBe(false);
+		await conversationsStore.navigateToSibling('A-user');
+		await conversationsStore.navigateToSibling(user.id);
+		expect(conversationsStore.entry?.origin).toBe('branch');
+		expect(conversationsStore.activeMessages.some((item) => item.id === user.id)).toBe(true);
+		expect(chatStore.isLiveMessage(user.id)).toBe(false);
+	});
+
+	it('marks only locally generated assistants/results in this published view', async () => {
+		expect(chatStore.isLiveMessage('A-user')).toBe(false);
+		const assistant = await chatStore.addMessage(MessageRole.ASSISTANT, 'new');
+		const result = await chatStore.addMessage(MessageRole.TOOL, 'result');
+		expect(chatStore.isLiveMessage(assistant.id)).toBe(true);
+		expect(chatStore.isLiveMessage(result.id)).toBe(true);
+		const entry = { ...conversationsStore.entry! };
+		await conversationsStore.refreshActiveMessages('A');
+		expect(conversationsStore.entry).toEqual(entry);
+		expect(chatStore.isLiveMessage(assistant.id)).toBe(true);
+		expect(chatStore.isLiveMessage(result.id)).toBe(true);
+		const next = await chatStore.addMessage(MessageRole.ASSISTANT, 'next');
+		expect(chatStore.isLiveMessage(next.id)).toBe(true);
+		await conversationsStore.loadConversation('B');
+		await conversationsStore.loadConversation('A');
+		expect(chatStore.isLiveMessage(next.id)).toBe(false);
+	});
+
+	it('preserves entry and live messages after editing an assistant', async () => {
+		const assistant = await chatStore.addMessage(MessageRole.ASSISTANT, 'new');
+		const result = await chatStore.addMessage(MessageRole.TOOL, 'result');
+		const entry = { ...conversationsStore.entry! };
+		vi.spyOn(DatabaseService, 'updateConversationMessage').mockImplementation(
+			async (convId, id, updates) => {
+				Object.assign(
+					rows.find((item) => item.convId === convId && item.id === id)!,
+					updates
+				);
+			}
+		);
+		await chatStore.editAssistantMessage(assistant.id, 'edited', false);
+		expect(
+			conversationsStore.activeMessages.find((item) => item.id === assistant.id)?.content
+		).toBe('edited');
+		expect(conversationsStore.entry).toEqual(entry);
+		expect(chatStore.isLiveMessage(assistant.id)).toBe(true);
+		expect(chatStore.isLiveMessage(result.id)).toBe(true);
+	});
+
+	it.each(['navigateToSibling', 'updateCurrentNode'] as const)(
+		'publishes a new branch entry for explicit selection via %s',
+		async (navigate) => {
+			const assistant = await chatStore.addMessage(MessageRole.ASSISTANT, 'new');
+			const entry = { ...conversationsStore.entry! };
+			const sibling = {
+				...message('A-sibling', 'A', 'A-user'),
+				role: MessageRole.ASSISTANT
+			};
+			rows.push(sibling);
+			rows.find((item) => item.id === 'A-user')!.children.push(sibling.id);
+			await conversationsStore[navigate](sibling.id);
+			expect(conversationsStore.activeMessages.at(-1)?.id).toBe(sibling.id);
+			expect(conversationsStore.entry?.key).not.toBe(entry.key);
+			expect(conversationsStore.entry?.origin).toBe('branch');
+			expect(chatStore.isLiveMessage(assistant.id)).toBe(false);
+			const branchEntry = { ...conversationsStore.entry! };
+			await conversationsStore.refreshActiveMessages('A');
+			expect(conversationsStore.entry).toEqual(branchEntry);
+		}
+	);
+
 	// Ownership is provider-independent; one serialized request covers this persistence race.
 	it('keeps the A request snapshot when navigation and settings change during persistence', async () => {
 		vi.mocked(ChatService.sendMessage).mockRestore();
@@ -190,7 +312,7 @@ describe('serialized operation ownership', () => {
 			}
 			return created;
 		});
-		const pending = chatStore.sendMessage('Synthetic operation A');
+		const pending = chatStore.beginSendMessage('Synthetic operation A').completion;
 		await ready.promise;
 		await conversationsStore.loadConversation('B');
 		modelsStore.selectedModelName = 'model-B';
@@ -281,7 +403,7 @@ describe('conversation-owned MCP operation snapshot', () => {
 			}
 			return created;
 		});
-		const pending = chatStore.sendMessage('Synthetic MCP ownership');
+		const pending = chatStore.beginSendMessage('Synthetic MCP ownership').completion;
 		await ready.promise;
 		await conversationsStore.loadConversation('B');
 		gate.resolve();
@@ -299,7 +421,7 @@ describe('conversation-owned MCP operation snapshot', () => {
 		'keeps the A snapshot during model props preparation (%s)',
 		async (navigation) => {
 			const { ready, gate } = pauseModelProps();
-			const pending = chatStore.sendMessage('Synthetic MCP ownership');
+			const pending = chatStore.beginSendMessage('Synthetic MCP ownership').completion;
 			await ready.promise;
 			if (navigation === 'clear') conversationsStore.clearActiveConversation();
 			else {
@@ -314,7 +436,7 @@ describe('conversation-owned MCP operation snapshot', () => {
 
 	it('copies override entries before awaiting so later edits do not mutate the operation', async () => {
 		const { ready, gate } = pauseModelProps();
-		const pending = chatStore.sendMessage('Synthetic MCP snapshot');
+		const pending = chatStore.beginSendMessage('Synthetic MCP snapshot').completion;
 		await ready.promise;
 		conversationsStore.activeConversation!.mcpServerOverrides![0].enabled = false;
 		conversationsStore.activeConversation!.mcpServerOverrides!.push(...overridesB);
@@ -378,7 +500,7 @@ describe('conversation-owned MCP operation snapshot', () => {
 		vi.spyOn(toolsStore, 'fetchBuiltinTools').mockResolvedValue();
 		vi.spyOn(toolsStore, 'getEnabledToolEntriesForLLM').mockReturnValue([]);
 		const { ready, gate } = pauseModelProps();
-		const pending = chatStore.sendMessage('Synthetic orchestration');
+		const pending = chatStore.beginSendMessage('Synthetic orchestration').completion;
 		await ready.promise;
 		await conversationsStore.loadConversation('B');
 		gate.resolve();
@@ -400,7 +522,7 @@ describe('conversation-owned MCP operation snapshot', () => {
 		// The active A view is authoritative, including undefined; its sidebar entry may be older.
 		conversationsStore.activeConversation!.mcpServerOverrides = overrides;
 		const { ready, gate } = pauseModelProps();
-		const pending = chatStore.sendMessage('Synthetic MCP disabled');
+		const pending = chatStore.beginSendMessage('Synthetic MCP disabled').completion;
 		await ready.promise;
 		await conversationsStore.loadConversation('B');
 		gate.resolve();
@@ -479,7 +601,7 @@ describe('single-pass forms and normal generation statistics', () => {
 			});
 			options?.onTimings?.({ ...timings, predicted_per_second: 999 });
 		});
-		await chatStore.sendMessage('Collect answers');
+		await chatStore.beginSendMessage('Collect answers').completion;
 		expect(ChatService.sendMessage).toHaveBeenCalledOnce();
 		const saved = rows.find((m) => m.interactiveForm)!;
 		expect(saved).toMatchObject({
@@ -546,7 +668,7 @@ describe('single-pass forms and normal generation statistics', () => {
 				);
 			});
 			vi.stubGlobal('fetch', fetch);
-			await chatStore.sendMessage('Collect answers');
+			await chatStore.beginSendMessage('Collect answers').completion;
 			expect(chatStore.errorDialogState).toBeNull();
 			expect(fetch).toHaveBeenCalledOnce();
 			expect(rows.find((m) => m.interactiveForm)?.interactiveForm?.status).toBe('draft');
@@ -599,7 +721,7 @@ describe('single-pass forms and normal generation statistics', () => {
 				});
 			await options?.onComplete?.(content, undefined, timings);
 		});
-		await chatStore.sendMessage('Collect answers');
+		await chatStore.beginSendMessage('Collect answers').completion;
 		expect(ChatService.sendMessage).toHaveBeenCalledOnce();
 		expect(rows.some((m) => m.interactiveForm)).toBe(false);
 		if (outcome === 'legacy') expect(rows.at(-1)?.content).toBe('Old questions');
@@ -621,7 +743,7 @@ describe('single-pass forms and normal generation statistics', () => {
 				options?.onTimings?.({ ...timings, predicted_per_second: 999 });
 				await options?.onComplete?.(raw, undefined, timings);
 			});
-			const pending = chatStore.sendMessage('Collect answers');
+			const pending = chatStore.beginSendMessage('Collect answers').completion;
 			await ready.promise;
 			if (outcome === 'stop') await chatStore.stopGenerationForChat('A');
 			gate.resolve();
@@ -639,7 +761,7 @@ describe('single-pass forms and normal generation statistics', () => {
 			expect(chatStore.getProcessingState('A')?.tokensPerSecond).toBe(40);
 			await options?.onComplete?.('Ordinary text', undefined, timings);
 		});
-		await chatStore.sendMessage('Explain');
+		await chatStore.beginSendMessage('Explain').completion;
 		expect(rows.at(-1)?.content).toBe('Ordinary text');
 		expect(rows.at(-1)?.interactiveForm).toBeUndefined();
 	});
@@ -657,7 +779,7 @@ describe('single-pass forms and normal generation statistics', () => {
 				options?.onProviderResult?.({ finishReason: 'stop' });
 				await options?.onComplete?.(raw, undefined, terminal);
 			});
-			await chatStore.sendMessage('Collect answers');
+			await chatStore.beginSendMessage('Collect answers').completion;
 			const saved = rows.find((m) => m.interactiveForm)!;
 			chatStore.restoreProcessingStateFromMessages([saved], 'A');
 			expect(chatStore.getProcessingState('A')).toMatchObject({
@@ -752,7 +874,7 @@ describe('single-pass forms and normal generation statistics', () => {
 			options?.onProviderResult?.({ finishReason: 'stop' });
 			await options?.onComplete?.(raw, undefined, timings);
 		});
-		await chatStore.sendMessage('Collect answers');
+		await chatStore.beginSendMessage('Collect answers').completion;
 		const saved = rows.find((m) => m.interactiveForm)!;
 		const original = structuredClone(saved);
 		chatStore.chatStreamingStates.set('A', { response: raw, messageId: saved.id });
@@ -828,7 +950,9 @@ describe('conversation-owned asynchronous message writes', () => {
 					updates
 				);
 			});
-			await expect(chatStore.sendMessage('First question')).resolves.toMatchObject({
+			await expect(
+				chatStore.beginSendMessage('First question').completion.then((result) => result.admission)
+			).resolves.toMatchObject({
 				status: 'rejected',
 				reason: 'context-changed'
 			});
@@ -879,6 +1003,7 @@ describe('conversation-owned asynchronous message writes', () => {
 		gate.resolve();
 		const created = await adding;
 		assertOwned('A');
+		expect(chatStore.isLiveMessage(created.id)).toBe(false);
 		expect(conversationsStore.activeMessages.filter((item) => item.id === created.id)).toHaveLength(
 			1
 		);

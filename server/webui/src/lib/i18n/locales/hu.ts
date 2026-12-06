@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('hu');
 export const hu: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { other: '{count} token' },
+		errorStatus: 'Hiba: {status}',
+		errorPageTitle: 'Hiba: {status} - WebUI',
+		goHome: 'Kezdőlap',
+		mcpPromptActions: 'MCP-utasítás üzenete műveletekkel',
+		toggleContent: 'Tartalom kibontása vagy összecsukása',
+		connectionLog: { other: 'Kapcsolati napló ({count})' },
+		connectedIn: '· Csatlakozva {ms} ms alatt',
+		details: 'részletek',
+		errorWithMessage: 'Hiba: {message}',
+		backendCurrent: 'A backend aktuális mérése',
+		lastReported: 'Legutóbb jelentett mérés',
+		enterServerUrl: 'Először adja meg a szerver URL-címét.',
+		unknownSendError: 'Ismeretlen hiba történt az üzenet küldésekor',
+		visionUnsupported: 'Ez a backend/modell nem támogatja a képi bemenetet',
+		toolImagesUnsupported:
+			'A Tools eredményeiből származó képek a beszélgetésben vannak mentve, de a backend multimodális Tools-kimeneti támogatása nem igazolt. A modellnek szóló kérés nem lett elküldve.',
+		resumeFailed: 'Az adatfolyam folytatása sikertelen',
+		noResponse: 'Nem érkezett válasz a szervertől. Próbálja újra.',
+		unknownServerError: 'Ismeretlen szerverhiba',
+		formsDisabled: 'Az űrlapok le vannak tiltva',
+		safeFormUnavailable: 'Az űrlap biztonságos beküldése nem érhető el',
+		conversationBusy: 'A beszélgetés nem érhető el vagy foglalt',
+		formAlreadySending: 'Az űrlap beküldése már folyamatban van, vagy a beszélgetés megváltozott',
+		answersNotSent: 'A válaszok nem lettek elküldve; küldje el újra a mentett válaszokat',
+		toolUnavailable: 'A Tool nem érhető el ebben a beszélgetésben: {toolName}',
+		toolImagesRecordRequired:
+			'A Tools eredményeiből származó képekhez minden képet tartalmazó teljes mentett Tool-rekord szükséges; a következő modellkérés nem lett elküldve.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Javítás',
@@ -442,6 +472,7 @@ export const hu: TranslationDictionary = {
 		toolsCountMany: '{count} eszköz',
 
 		importExport: {
+			importSummary: { other: 'Importált beszélgetések: {count}; kihagyott: {skipped}' },
 			exportConversationsTitle: 'Beszélgetések exportálása',
 			exportConversationsDescription: 'Az összes beszélgetésed letöltése JSON-fájlként.',
 			exportConversationsButton: 'Beszélgetések exportálása',
@@ -698,6 +729,8 @@ export const hu: TranslationDictionary = {
 			'A kezdéshez rögzíts hangot, írj üzenetet, vagy tölts fel fájlokat'
 	},
 	chat: {
+		conversationForked: 'Beszélgetés elágaztatva',
+		failedToForkConversation: 'Nem sikerült elágaztatni a beszélgetést',
 		typeMessage: 'Írj üzenetet…',
 		pastedText: 'Beillesztett szöveg',
 		selectModelFirst: 'Először válassz modellt',
@@ -818,6 +851,8 @@ export const hu: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Összes generált token'
 	},
 	models: {
+		failedToSaveFavorites: 'Nem sikerült menteni a kedvenc modelleket a helyi tárhelyre',
+		failedToLoadFavorites: 'Nem sikerült betölteni a kedvenc modelleket a helyi tárhelyről',
 		addToFavorites: 'Hozzáadás a kedvencekhez',
 		removeFromFavorites: 'Eltávolítás a kedvencek közül',
 		modelInformation: 'Modelladatok',
@@ -913,6 +948,8 @@ export const hu: TranslationDictionary = {
 		willBeSentToModel: 'El lesz küldve a modellnek'
 	},
 	mcp: {
+		resourceAttached: 'Erőforrás csatolva: {name}',
+		resourceAlreadyAttached: 'Az erőforrás már csatolva van',
 		servers: 'MCP-szerverek',
 		prompt: 'MCP-utasítás',
 		resources: 'MCP-erőforrások',

@@ -1,4 +1,5 @@
 import { toast } from 'svelte-sonner';
+import { t } from '$lib/i18n';
 import { AttachmentType } from '$lib/enums';
 import type {
 	DatabaseMessageExtra,
@@ -22,8 +23,8 @@ import type {
  */
 export async function copyToClipboard(
 	text: string,
-	successMessage = 'Copied to clipboard',
-	errorMessage = 'Failed to copy to clipboard'
+	successMessage = t('common.copiedToClipboard'),
+	errorMessage = t('common.failedToCopyToClipboard')
 ): Promise<boolean> {
 	let textArea: HTMLTextAreaElement | null = null;
 

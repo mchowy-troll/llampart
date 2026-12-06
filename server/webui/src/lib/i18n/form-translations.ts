@@ -463,20 +463,8 @@ export const formTranslations = {
 } as const;
 
 export function formLocale(language: keyof typeof formTranslations) {
-	const [
-		group,
-		label,
-		help,
-		privacy,
-		invalid,
-		value,
-		required,
-		email,
-		option,
-		step,
-		limit,
-		choose
-	] = formTranslations[language];
+	const [group, label, help, , invalid, value, required, email, option, step, limit, choose] =
+		formTranslations[language];
 	return {
 		group,
 		label,
@@ -485,7 +473,6 @@ export function formLocale(language: keyof typeof formTranslations) {
 			...formControlLocale(language),
 			...formProposalLocale(language),
 			value,
-			privacy,
 			invalid,
 			required,
 			email,

@@ -3,6 +3,41 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('csb');
 export const csb: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: {
+			one: '{count} token',
+			few: '{count} tokenë',
+			many: '{count} tokenów',
+			other: '{count} tokena'
+		},
+		errorStatus: 'Fela {status}',
+		errorPageTitle: 'Fela {status} - WebUI',
+		goHome: 'Przédnô strona',
+		mcpPromptActions: 'Wiadomòsc z pòlétã MCP ë akcëjama',
+		toggleContent: 'Rozwiń abò zwiń zamkłosc',
+		connectionLog: { other: 'Dzénnik pòłączeniô ({count})' },
+		connectedIn: '· Pòłączono w {ms} ms',
+		details: 'detale',
+		errorWithMessage: 'Fela: {message}',
+		backendCurrent: 'Terôźny pòmier backendu',
+		lastReported: 'Òstatno zgłoszony pòmier',
+		enterServerUrl: 'Nôpierwi wpisz adresã URL serwera.',
+		unknownSendError: 'Nieznónô fela przë sélanim wiadomòscë',
+		visionUnsupported: 'Nen backend/model nie òbsłëgùje òbrôzkòwëch wéńdzeniów',
+		toolImagesUnsupported:
+			'Òbrôzczi z wëników Tools są zapisóné w rozmòwie, ale nen backend ni mô pòcwierdzony òbsłëdżi multimòdalnëch wëńdzeniów Tools. Żądanié do modelu nie òstało wësłóné.',
+		resumeFailed: 'Nie dało sã wznowic strëmiénia',
+		noResponse: 'Nie dostóno òdpòwiescë serwera. Spróbùjë znowa.',
+		unknownServerError: 'Nieznónô fela serwera',
+		formsDisabled: 'Fòrmùlarze są wëłączoné',
+		safeFormUnavailable: 'Bezpieczné wësłanié fòrmùlarza je niedostãpné',
+		conversationBusy: 'Rozmòwa je niedostãpnô abò zajãtô',
+		formAlreadySending: 'Fòrmùlarz je ju sélóny abò rozmòwa sã zmieniła',
+		answersNotSent: 'Òdpòwiescë nie są wësłóné; pònowi wësłanié zapisónëch òdpòwiesców',
+		toolUnavailable: 'Tool je niedostãpny w òbjimie rozmòwë: {toolName}',
+		toolImagesRecordRequired:
+			'Òbrôzczi z wëników Tools wëmagają całownégò zapisónégò rekòrdu Tool z kòżdim òbrôzkã; pòstãpné żądanié do modelu nie òstało wësłóné.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Naprawi',
@@ -432,6 +467,7 @@ export const csb: TranslationDictionary = {
 		toolsCountOne: '1 nôrzãdło',
 		toolsCountMany: 'Lëczba nôrzãdłów: {count}',
 		importExport: {
+			importSummary: { other: 'Wielëna zaimpòrtowónëch rozmów: {count}; òminiãtëch: {skipped}' },
 			exportConversationsTitle: 'Ekspòrt rozmòwów',
 			exportConversationsDescription: 'Zladëjë wszëtczé Twòje rozmòwë jakno lopk JSON.',
 			exportConversationsButton: 'Ekspòrtëjë rozmòwë',
@@ -674,6 +710,8 @@ export const csb: TranslationDictionary = {
 			'Nagrajë zwãk, wpiszë wiadomòsc abò wladëjë lopczi, żebë zacząc'
 	},
 	chat: {
+		conversationForked: 'Rozmòwa rozwidlónô',
+		failedToForkConversation: 'Nie dało sã rozwidlic rozmòwë',
 		typeMessage: 'Wpiszë wiadomòsc...',
 		pastedText: 'Wklejoné',
 		selectModelFirst: 'Wpierwë wëbierzë mòdel',
@@ -796,6 +834,8 @@ export const csb: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Całownô lëczba wëgenerowónëch tokenów'
 	},
 	models: {
+		failedToSaveFavorites: 'Nie dało sã zapisac ùlubionëch mòdelów w lokalny pamiãcë',
+		failedToLoadFavorites: 'Nie dało sã òdczëtac ùlubionëch mòdelów z lokalny pamiãcë',
 		addToFavorites: 'Dodôj do ùlubionëch',
 		removeFromFavorites: 'Ùsëń z ùlubionëch',
 		modelInformation: 'Wëdowiédzô ò mòdelu',
@@ -891,6 +931,8 @@ export const csb: TranslationDictionary = {
 		willBeSentToModel: 'Bãdze wësłóné do mòdela'
 	},
 	mcp: {
+		resourceAttached: 'Przëłączono zasób: {name}',
+		resourceAlreadyAttached: 'Zasób je ju przëłączony',
 		servers: 'Serwerë MCP',
 		prompt: 'Pòlét MCP',
 		resources: 'Zasobë MCP',

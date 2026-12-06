@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
 	import ChatForm from '$lib/components/app/chat/ChatForm/ChatForm.svelte';
-	import { onMount } from 'svelte';
+	import { composerFocus } from '$lib/motion/focus';
 	import { toast } from 'svelte-sonner';
 	import { t } from '$lib/i18n';
 	import type {
@@ -35,7 +34,6 @@
 	}: Props = $props();
 
 	let chatFormRef: ChatForm | undefined = $state(undefined);
-	let previousIsLoading = $derived(isLoading);
 
 	function handleSystemPromptClick() {
 		onSystemPromptAdd?.();
@@ -56,9 +54,7 @@
 
 		try {
 			const result = await onSend?.();
-			if (result?.status === 'accepted') {
-				chatFormRef?.resetTextareaHeight();
-			} else if (result?.status === 'rejected' && result.reason !== 'cancelled') {
+			if (result?.status === 'rejected' && result.reason !== 'cancelled') {
 				showRejection(result.reason, result.error);
 			}
 		} catch (error) {
@@ -88,25 +84,12 @@
 	function handleUploadedFileRemove(fileId: string) {
 		onFileRemove?.(fileId);
 	}
-
-	onMount(() => {
-		setTimeout(() => chatFormRef?.focus(), 10);
-	});
-
-	afterNavigate(() => {
-		setTimeout(() => chatFormRef?.focus(), 10);
-	});
-
-	$effect(() => {
-		if (previousIsLoading && !isLoading) {
-			setTimeout(() => chatFormRef?.focus(), 10);
-		}
-
-		previousIsLoading = isLoading;
-	});
 </script>
 
-<div class="llampart-chat-composer-width relative mx-auto">
+<div
+	class="llampart-chat-composer-width relative mx-auto"
+	use:composerFocus={{ identity: draft.id, busy: isLoading, disabled }}
+>
 	<ChatForm
 		bind:this={chatFormRef}
 		bind:value={draft.message}

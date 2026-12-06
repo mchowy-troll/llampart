@@ -4,12 +4,10 @@ import { VLLM_PROVIDER_CAPABILITIES } from '$lib/constants/provider-capabilities
 import type {
 	ProviderChatCompletionInput,
 	ProviderMetric,
-	ProviderUsage,
-	ProviderConnectionContext
+	ProviderUsage
 } from '$lib/types/provider';
 import { customParameters } from './openai-chat.protocol';
 import { createOpenAiProvider } from './openai-provider';
-import { fetchProviderEndpoint } from './provider-transport';
 
 export const vllmParameters = {
 	top_k: z.number().int().min(-1),
@@ -136,20 +134,6 @@ export function normalizeVllmUsage(
 		};
 	});
 	return usage || root.metrics ? { ...usage, metrics } : undefined;
-}
-
-/** Server-wide Prometheus telemetry is intentionally not mapped to a chat result. */
-export async function readVllmTelemetry(
-	context: ProviderConnectionContext,
-	signal?: AbortSignal
-): Promise<string> {
-	if (context.providerId !== API_PROVIDER_IDS.VLLM) throw new Error('Telemetry requires vLLM');
-	const response = await fetchProviderEndpoint(context, '/metrics', {
-		signal,
-		headers: { Accept: 'text/plain' }
-	});
-	if (!response.ok) throw new Error(`vLLM telemetry unavailable (${response.status})`);
-	return response.text();
 }
 
 export const vllmProvider = createOpenAiProvider(

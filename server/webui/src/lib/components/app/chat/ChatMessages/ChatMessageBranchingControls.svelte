@@ -38,6 +38,7 @@
 	<div
 		aria-label={`${t('messages.messageVersionLabel')} ${siblingInfo.currentIndex + 1} ${t('messages.of')} ${siblingInfo.totalSiblings}`}
 		class="flex items-center gap-1 text-xs text-muted-foreground {className}"
+		data-conversation-branch-anchor
 		role="navigation"
 	>
 		<Tooltip.Root>

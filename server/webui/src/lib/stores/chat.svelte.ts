@@ -41,13 +41,16 @@ import {
 	findMessageById
 } from '$lib/utils/branching';
 import { normalizeModelName } from '$lib/utils/model-names';
+import {
+	checkpointToMessageUpdate,
+	serializeToolCalls
+} from '$lib/services/chat-stream-persistence';
+import { isSuccessfulFinishReason } from '$lib/services/providers/provider-capabilities';
 import { modelInfoForResponse } from '$lib/utils/message-model-info';
 import { uuid } from '$lib/utils/uuid';
 import type { AgenticMessageIdentity } from '$lib/types/agentic';
 import { generateConversationTitle } from '$lib/utils/text';
 import {
-	MAX_INACTIVE_CONVERSATION_STATES,
-	INACTIVE_CONVERSATION_STATE_MAX_AGE_MS,
 	SYSTEM_MESSAGE_PLACEHOLDER,
 	TITLE_GENERATION,
 	getLocalizedTitleGenerationPrompt
@@ -239,10 +242,38 @@ class ChatStore {
 
 	private publishOperationBranch(
 		branch: CommittedMessageBranch,
-		selection: ConversationBranchSelection
+		selection: ConversationBranchSelection,
+		entryKey?: string
 	): void {
+		// Mark before publishing the user/placeholder/result. A route remount is still
+		// this view; a restored projection or branch choice is a new presentation.
+		if (
+			entryKey &&
+			entryKey === conversationsStore.entry?.key &&
+			conversationsStore.activeConversation?.id === branch.message.convId &&
+			branch.selected &&
+			selection.isCurrent() &&
+			(branch.message.role === MessageRole.USER ||
+				branch.message.role === MessageRole.ASSISTANT ||
+				branch.message.role === MessageRole.TOOL)
+		) {
+			if (this.generatedEntryKey !== entryKey) {
+				this.generatedMessageIds.clear();
+				this.generatedEntryKey = entryKey;
+			}
+			this.generatedMessageIds.add(branch.message.id);
+		}
 		conversationsStore.publishCommittedBranch(branch, selection);
 		if (branch.selected && selection.isCurrent()) selection.expectedCurrentNode = branch.message.id;
+	}
+	private generatedEntryKey: string | undefined = $state();
+	private generatedMessageIds = new SvelteSet<string>();
+
+	isLiveMessage(messageId: string): boolean {
+		return (
+			this.generatedEntryKey === conversationsStore.entry?.key &&
+			this.generatedMessageIds.has(messageId)
+		);
 	}
 	private composerDrafts = new Map<string, ChatComposerDraft>();
 	/** Last minimal-mode omitted option list announced per conversation in this session. */
@@ -254,8 +285,6 @@ class ChatStore {
 	private isEditModeActive = $state(false);
 	private addFilesHandler: ((files: File[]) => void) | null = $state(null);
 	pendingEditMessageId = $state<string | null>(null);
-	private messageUpdateCallback:
-		((messageId: string, updates: Partial<DatabaseMessage>) => void) | null = null;
 
 	private composerOwnerKey(): string {
 		return JSON.stringify([
@@ -424,14 +453,6 @@ class ChatStore {
 		if (conversationId === this.activeConversationId) this.activeProcessingState = null;
 	}
 
-	getActiveProcessingState(): ApiProcessingState | null {
-		return this.activeProcessingState;
-	}
-
-	getCurrentProcessingStateSync(): ApiProcessingState | null {
-		return this.activeProcessingState;
-	}
-
 	private setStreamingActive(active: boolean): void {
 		this.isStreamingActive = active;
 	}
@@ -519,7 +540,7 @@ class ChatStore {
 	}
 
 	private getErrorMessage(error: unknown): string {
-		return error instanceof Error ? error.message : 'Unknown error';
+		return error instanceof Error ? error.message : t('common.unknownError');
 	}
 
 	dismissErrorDialog(): void {
@@ -552,10 +573,6 @@ class ChatStore {
 		return Array.from(this.chatLoadingStates.keys());
 	}
 
-	getAllStreamingChats(): string[] {
-		return Array.from(this.chatStreamingStates.keys());
-	}
-
 	getChatStreamingPublic(convId: string): { response: string; messageId: string } | undefined {
 		return this.getChatStreaming(convId);
 	}
@@ -570,60 +587,6 @@ class ChatStore {
 
 	private touchConversationState(convId: string): void {
 		this.conversationStateTimestamps.set(convId, { lastAccessed: Date.now() });
-	}
-
-	cleanupOldConversationStates(activeConversationIds?: string[]): number {
-		const now = Date.now();
-		const activeIdsList = activeConversationIds ?? [];
-		const preserveIds = this.activeConversationId
-			? [...activeIdsList, this.activeConversationId]
-			: activeIdsList;
-		const allConvIds = [
-			...new Set([
-				...this.chatLoadingStates.keys(),
-				...this.chatStreamingStates.keys(),
-				...this.abortControllers.keys(),
-				...this.processingStates.keys(),
-				...this.conversationStateTimestamps.keys()
-			])
-		];
-		const cleanupCandidates: Array<{ convId: string; lastAccessed: number }> = [];
-		for (const convId of allConvIds) {
-			if (preserveIds.includes(convId)) continue;
-			if (this.chatLoadingStates.get(convId)) continue;
-			if (this.chatStreamingStates.has(convId)) continue;
-			const ts = this.conversationStateTimestamps.get(convId);
-			cleanupCandidates.push({ convId, lastAccessed: ts?.lastAccessed ?? 0 });
-		}
-		cleanupCandidates.sort((a, b) => a.lastAccessed - b.lastAccessed);
-		let cleanedUp = 0;
-		for (const { convId, lastAccessed } of cleanupCandidates) {
-			if (
-				cleanupCandidates.length - cleanedUp > MAX_INACTIVE_CONVERSATION_STATES ||
-				now - lastAccessed > INACTIVE_CONVERSATION_STATE_MAX_AGE_MS
-			) {
-				this.cleanupConversationState(convId);
-				cleanedUp++;
-			}
-		}
-		return cleanedUp;
-	}
-	private cleanupConversationState(convId: string): void {
-		const c = this.abortControllers.get(convId);
-		if (c && !c.signal.aborted) c.abort();
-		this.chatLoadingStates.delete(convId);
-		this.chatStreamingStates.delete(convId);
-		this.abortControllers.delete(convId);
-		this.processingStates.delete(convId);
-		this.conversationStateTimestamps.delete(convId);
-	}
-	getTrackedConversationCount(): number {
-		return new Set([
-			...this.chatLoadingStates.keys(),
-			...this.chatStreamingStates.keys(),
-			...this.abortControllers.keys(),
-			...this.processingStates.keys()
-		]).size;
 	}
 
 	private getMessageByIdWithRole(
@@ -649,6 +612,7 @@ class ChatStore {
 		selection = conversationsStore.captureBranchSelection(convId ?? '')
 	): Promise<DatabaseMessage> {
 		if (!convId) throw new Error('No active conversation');
+		const entryKey = conversationsStore.entry?.key;
 		let parentId: string | null;
 		if (parent === '-1') {
 			const am =
@@ -686,7 +650,7 @@ class ChatStore {
 		// createMessageBranch has committed. Later projection/metadata failures must
 		// never turn this durable user into a rejected intent.
 		onPersisted?.(message);
-		this.publishOperationBranch(branch, selection);
+		this.publishOperationBranch(branch, selection, entryKey);
 		return message;
 	}
 
@@ -845,6 +809,7 @@ class ChatStore {
 		operationId = uuid()
 	): Promise<DatabaseMessage> {
 		const operationController = controller ?? new AbortController();
+		const entryKey = conversationsStore.entry?.key;
 		if (!controller) this.abortControllers.set(convId, operationController);
 		const operationSelection = {
 			...selection,
@@ -880,17 +845,10 @@ class ChatStore {
 		});
 		if (this.abortControllers.get(convId) === operationController)
 			this.trackAssistantOperation(branch.message, operationId, operationController);
-		this.publishOperationBranch(branch, operationSelection);
+		this.publishOperationBranch(branch, operationSelection, entryKey);
 		if (branch.selected && operationSelection.isCurrent())
 			selection.expectedCurrentNode = branch.message.id;
 		return branch.message;
-	}
-
-	/** Legacy callers still await completion; the return value is the durable admission. */
-	async sendMessage(content: string, extras?: DatabaseMessageExtra[]): Promise<ChatSendAdmission> {
-		const operation = this.beginSendMessage(content, extras);
-		await operation.completion;
-		return operation.admission;
 	}
 
 	beginSendMessage(content: string, extras?: DatabaseMessageExtra[]): ChatSendOperation {
@@ -1123,12 +1081,13 @@ class ChatStore {
 
 	/** Same controlled send owner as the composer; no renderer-owned network or tools. */
 	async submitInteractiveForm(messageId: string, formId: string): Promise<void> {
-		if (config().interactiveFormsEnabled !== true) throw new Error('Forms disabled');
+		if (config().interactiveFormsEnabled !== true)
+			throw new Error(t('interfaceText.formsDisabled'));
 		const conversationId = conversationsStore.activeConversation?.id;
 		if (!conversationId || !globalThis.navigator?.locks)
-			throw new Error('Safe form submission is unavailable');
+			throw new Error(t('interfaceText.safeFormUnavailable'));
 		if (this.isSendPending() || this.isChatLoadingInternal(conversationId))
-			throw new Error('Conversation unavailable or busy');
+			throw new Error(t('interfaceText.conversationBusy'));
 		const selectionRevision = conversationsStore.selectionRevision;
 		const parentId = conversationsStore.activeMessages.at(-1)?.id;
 		const generationModel = this.captureGenerationModel();
@@ -1142,7 +1101,7 @@ class ChatStore {
 					conversationsStore.selectionRevision !== selectionRevision ||
 					conversationsStore.activeMessages.at(-1)?.id !== parentId
 				)
-					throw new Error('Form submission is already in progress or the conversation changed');
+					throw new Error(t('interfaceText.formAlreadySending'));
 				const operation = this.startSendMessage(
 					'',
 					undefined,
@@ -1156,7 +1115,7 @@ class ChatStore {
 				);
 				const result = await operation.completion;
 				if (result.status !== 'completed')
-					throw result.error ?? new Error('Answers not sent; retry the saved submission');
+					throw result.error ?? new Error(t('interfaceText.answersNotSent'));
 			}
 		);
 	}
@@ -1223,9 +1182,7 @@ class ChatStore {
 				})
 			});
 		}
-		const perChatOverrides = currentConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
-			...override
-		}));
+		const perChatOverrides = $state.snapshot(currentConv.mcpServerOverrides);
 		this.showErrorDialog(null);
 		this.setChatLoading(currentConv.id, true);
 		this.clearChatStreaming(currentConv.id);
@@ -1251,6 +1208,7 @@ class ChatStore {
 			// Once the transaction starts, a committed user always means accepted,
 			// even if navigation/Stop happens while IndexedDB finishes that commit.
 			reservation.assertCurrent();
+			const entryKey = conversationsStore.entry?.key;
 			const preparedForm = formSubmission
 				? await DatabaseService.prepareInteractiveFormSubmission(
 						currentConv.id,
@@ -1269,7 +1227,8 @@ class ChatStore {
 							interactiveForm: preparedForm.owner.interactiveForm
 						});
 				}
-				if (preparedForm.branch) this.publishOperationBranch(preparedForm.branch, branchSelection);
+				if (preparedForm.branch)
+					this.publishOperationBranch(preparedForm.branch, branchSelection, entryKey);
 			}
 			const userMessage =
 				preparedForm?.user ??
@@ -1347,7 +1306,7 @@ class ChatStore {
 					(m) => m.id === formSubmission.messageId
 				);
 				if (owner?.interactiveForm?.status !== 'submitted')
-					throw new Error('Answers not sent; retry the saved submission');
+					throw new Error(t('interfaceText.answersNotSent'));
 			}
 			return {
 				status: reservation.controller.signal.aborted
@@ -1722,11 +1681,12 @@ class ChatStore {
 		};
 		const publishBranch = (
 			branch: CommittedMessageBranch,
-			selection: ConversationBranchSelection
+			selection: ConversationBranchSelection,
+			entryKey: string | undefined
 		): void => {
 			if (!ownsOperation()) return;
 			const advancesFormBranch = isFormPreparationCurrent();
-			this.publishOperationBranch(branch, selection);
+			this.publishOperationBranch(branch, selection, entryKey);
 			if (
 				advancesFormBranch &&
 				conversationsStore.activeConversation?.currNode === branch.message.id
@@ -1854,7 +1814,7 @@ class ChatStore {
 				},
 				onToolCallsStreaming: (toolCalls) => {
 					if (!acceptsCallbacks()) return;
-					streamedToolCalls = JSON.stringify(toolCalls);
+					streamedToolCalls = serializeToolCalls(toolCalls, '[]');
 					updateActiveMessage(currentAssistantMessageId, { toolCalls: streamedToolCalls });
 				},
 				onStreamCheckpoint: async (checkpoint: ChatStreamCheckpoint) => {
@@ -1871,24 +1831,9 @@ class ChatStore {
 					recognizeForm();
 					streamedReasoningContent = checkpoint.reasoningContent;
 					const persistedTimings = withContextTotal(checkpoint.timings);
-					const toolCalls =
-						checkpoint.toolCalls.length > 0 ? JSON.stringify(checkpoint.toolCalls) : '';
+					const toolCalls = serializeToolCalls(checkpoint.toolCalls);
 					streamedToolCalls = toolCalls;
-					const update: Partial<DatabaseMessage> = {
-						...(checkpoint.streamIdentity
-							? {
-									streamCheckpoint: {
-										streamIdentity: checkpoint.streamIdentity,
-										bytesReceived: checkpoint.bytesReceived
-									}
-								}
-							: {}),
-						providerContinuation: checkpoint.providerContinuation,
-						content: checkpoint.content,
-						reasoningContent: checkpoint.reasoningContent || undefined,
-						toolCalls
-					};
-					if (persistedTimings) update.timings = persistedTimings;
+					const update = checkpointToMessageUpdate(checkpoint, persistedTimings);
 					if (resolvedModel) update.model = resolvedModel;
 					if (currentModelInfo) update.modelInfo = currentModelInfo;
 
@@ -1953,7 +1898,7 @@ class ChatStore {
 						providerContinuation,
 						content,
 						reasoningContent: reasoningContent || undefined,
-						toolCalls: toolCalls ? JSON.stringify(toolCalls) : '',
+						toolCalls: serializeToolCalls(toolCalls, '[]'),
 						timings: persistedTimings
 					};
 					await modelWrites;
@@ -1979,7 +1924,7 @@ class ChatStore {
 						providerContinuation,
 						content,
 						reasoningContent: reasoningContent || undefined,
-						toolCalls: toolCalls ? JSON.stringify(toolCalls) : ''
+						toolCalls: serializeToolCalls(toolCalls, '[]')
 					};
 					if (persistedTimings) uiUpdate.timings = persistedTimings;
 					if (resolvedModel) uiUpdate.model = resolvedModel;
@@ -1988,6 +1933,7 @@ class ChatStore {
 				},
 				onToolCallState: async (identity, toolCallId, outcome) => {
 					assertIdentity(identity);
+					const entryKey = conversationsStore.entry?.key;
 					// Confirmed tool results may drain after Stop, but never select for a replacement flow.
 					const branchSelection = conversationsStore.captureBranchSelection(convId, branchTailId);
 					const selection = {
@@ -2007,7 +1953,7 @@ class ChatStore {
 							children: assistant.children
 						});
 					if (result) {
-						if (!flowFinalized && branch) publishBranch(branch, selection);
+						if (!flowFinalized && branch) publishBranch(branch, selection, entryKey);
 						if (
 							!flowFinalized &&
 							!persistedResultIds.includes(result.id) &&
@@ -2024,6 +1970,7 @@ class ChatStore {
 					return result;
 				},
 				createAssistantMessage: async () => {
+					const entryKey = conversationsStore.entry?.key;
 					if (!acceptsCallbacks()) throw new DOMException('Generation cancelled', 'AbortError');
 					formDecisionCompleted = false;
 					formDecisionRefused = false;
@@ -2069,7 +2016,7 @@ class ChatStore {
 							branchTailId: msg.id,
 							controller: abortController
 						});
-					publishBranch(branch, selection);
+					publishBranch(branch, selection, entryKey);
 					currentAssistantMessageId = msg.id;
 					branchTailId = msg.id;
 					assistants.set(msg.id, msg);
@@ -2177,8 +2124,7 @@ class ChatStore {
 							if (event.refusal || event.toolCalls?.length) formDecisionRefused = true;
 							if (event.finishReason)
 								formDecisionCompleted =
-									['stop', 'end_turn', 'completed'].includes(event.finishReason) &&
-									!formDecisionRefused;
+									isSuccessfulFinishReason(event.finishReason) && !formDecisionRefused;
 						},
 						providerRequestContext
 					},
@@ -2208,8 +2154,7 @@ class ChatStore {
 						if (event.refusal || event.toolCalls?.length) formDecisionRefused = true;
 						if (event.finishReason)
 							formDecisionCompleted =
-								['stop', 'end_turn', 'completed'].includes(event.finishReason) &&
-								!formDecisionRefused;
+								isSuccessfulFinishReason(event.finishReason) && !formDecisionRefused;
 					},
 					onChunk: streamCallbacks.onChunk,
 					onReasoningChunk: streamCallbacks.onReasoningChunk,
@@ -2348,23 +2293,14 @@ class ChatStore {
 					...(streamedToolCalls ? { toolCalls: streamedToolCalls } : {})
 				};
 				if (checkpoint)
-					Object.assign(partial, {
-						providerContinuation: checkpoint.providerContinuation,
-						timings: withContextTotal(
-							mergeGenerationTimings(lastGenerationTimings, checkpoint.timings)
-						),
-						content: checkpoint.content,
-						reasoningContent: checkpoint.reasoningContent || undefined,
-						toolCalls: checkpoint.toolCalls.length ? JSON.stringify(checkpoint.toolCalls) : '',
-						...(checkpoint.streamIdentity
-							? {
-									streamCheckpoint: {
-										streamIdentity: checkpoint.streamIdentity,
-										bytesReceived: checkpoint.bytesReceived
-									}
-								}
-							: {})
-					});
+					Object.assign(
+						partial,
+						checkpointToMessageUpdate(
+							checkpoint,
+							withContextTotal(mergeGenerationTimings(lastGenerationTimings, checkpoint.timings)),
+							true
+						)
+					);
 				if (Object.keys(partial).length) {
 					try {
 						await DatabaseService.updateMessage(
@@ -2438,7 +2374,7 @@ class ChatStore {
 							firstLine.trim(),
 							Boolean(currentConfig.titleGenerationUseFirstLine)
 						)
-					: TITLE_GENERATION.FALLBACK;
+					: t('sidebar.newChat');
 			}
 
 			if (
@@ -2689,8 +2625,7 @@ class ChatStore {
 							if (!acceptsCallbacks()) return;
 							if (event.refusal || event.toolCalls?.length) formRefused = true;
 							if (event.finishReason)
-								formCompleted =
-									!formRefused && ['stop', 'end_turn', 'completed'].includes(event.finishReason);
+								formCompleted = !formRefused && isSuccessfulFinishReason(event.finishReason);
 						},
 						resumeSeed: {
 							content: assistantMessage.content,
@@ -2755,24 +2690,10 @@ class ChatStore {
 							if (!acceptsCallbacks())
 								throw new DOMException('Stale checkpoint owner', 'AbortError');
 							const update: Partial<DatabaseMessage> = {
-								...(checkpoint.streamIdentity
-									? {
-											streamCheckpoint: {
-												streamIdentity: checkpoint.streamIdentity,
-												bytesReceived: checkpoint.bytesReceived
-											}
-										}
-									: {}),
-								content: checkpoint.content,
-								reasoningContent: checkpoint.reasoningContent || undefined,
-								toolCalls:
-									checkpoint.toolCalls.length > 0 ? JSON.stringify(checkpoint.toolCalls) : '',
+								...checkpointToMessageUpdate(checkpoint, withContextTotal(checkpoint.timings)),
 								...(assistantMessage.model ? { model: assistantMessage.model } : {}),
 								...(assistantMessage.modelInfo ? { modelInfo: assistantMessage.modelInfo } : {})
 							};
-							const timings = withContextTotal(checkpoint.timings);
-							update.providerContinuation = checkpoint.providerContinuation;
-							if (timings) update.timings = timings;
 							await DatabaseService.updateMessage(assistantMessage.id, update, acceptsCallbacks);
 							if (!acceptsCallbacks())
 								throw new DOMException('Stale checkpoint owner', 'AbortError');
@@ -2841,23 +2762,13 @@ class ChatStore {
 							timings: withContextTotal(resumeTimings),
 							...(acceptedCheckpoint
 								? {
-										content: acceptedCheckpoint.content,
-										reasoningContent: acceptedCheckpoint.reasoningContent || undefined,
-										toolCalls: acceptedCheckpoint.toolCalls.length
-											? JSON.stringify(acceptedCheckpoint.toolCalls)
-											: '',
-										providerContinuation: acceptedCheckpoint.providerContinuation,
-										timings: withContextTotal(
-											mergeGenerationTimings(resumeTimings, acceptedCheckpoint.timings)
-										),
-										...(acceptedCheckpoint.streamIdentity
-											? {
-													streamCheckpoint: {
-														streamIdentity: acceptedCheckpoint.streamIdentity,
-														bytesReceived: acceptedCheckpoint.bytesReceived
-													}
-												}
-											: {})
+										...checkpointToMessageUpdate(
+											acceptedCheckpoint,
+											withContextTotal(
+												mergeGenerationTimings(resumeTimings, acceptedCheckpoint.timings)
+											),
+											true
+										)
 									}
 								: {})
 						};
@@ -2941,9 +2852,7 @@ class ChatStore {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv) return;
 		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
-		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
-			...override
-		}));
+		const perChatOverrides = $state.snapshot(activeConv.mcpServerOverrides);
 		const result = this.getMessageByIdWithRole(messageId, MessageRole.USER);
 		if (!result) return;
 		const { message: messageToUpdate, index: messageIndex } = result;
@@ -3029,9 +2938,7 @@ class ChatStore {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
 		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
-		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
-			...override
-		}));
+		const perChatOverrides = $state.snapshot(activeConv.mcpServerOverrides);
 		this.cancelPreEncode();
 		const result = this.getMessageByIdWithRole(messageId, MessageRole.ASSISTANT);
 		if (!result) return;
@@ -3099,9 +3006,7 @@ class ChatStore {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
 		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
-		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
-			...override
-		}));
+		const perChatOverrides = $state.snapshot(activeConv.mcpServerOverrides);
 		this.cancelPreEncode();
 		let controller: AbortController | undefined;
 		try {
@@ -3341,7 +3246,7 @@ class ChatStore {
 		try {
 			const updateData: Partial<DatabaseMessage> = { content: newContent };
 
-			if (newExtras !== undefined) updateData.extra = JSON.parse(JSON.stringify(newExtras));
+			if (newExtras !== undefined) updateData.extra = $state.snapshot(newExtras);
 
 			await DatabaseService.updateConversationMessage(activeConv.id, messageId, updateData);
 			conversationsStore.messagePublished(activeConv.id, messageId);
@@ -3389,9 +3294,8 @@ class ChatStore {
 		const activeConv = conversationsStore.activeConversation;
 		if (!activeConv || this.isChatLoadingInternal(activeConv.id)) return;
 		const branchSelection = conversationsStore.captureBranchSelection(activeConv.id);
-		const perChatOverrides = activeConv.mcpServerOverrides?.map((override: McpServerOverride) => ({
-			...override
-		}));
+		const entryKey = conversationsStore.entry?.key;
+		const perChatOverrides = $state.snapshot(activeConv.mcpServerOverrides);
 		let result = this.getMessageByIdWithRole(messageId, MessageRole.USER);
 		if (!result) result = this.getMessageByIdWithRole(messageId, MessageRole.SYSTEM);
 		if (!result) return;
@@ -3410,9 +3314,9 @@ class ChatStore {
 				msg.role === MessageRole.USER && rootMessage && msg.parent === rootMessage.id;
 			const extrasToUse =
 				newExtras !== undefined
-					? JSON.parse(JSON.stringify(newExtras))
+					? $state.snapshot(newExtras)
 					: msg.extra
-						? JSON.parse(JSON.stringify(msg.extra))
+						? $state.snapshot(msg.extra)
 						: undefined;
 
 			let messageIdForResponse: string;
@@ -3449,7 +3353,7 @@ class ChatStore {
 					parentId,
 					branchSelection
 				);
-				this.publishOperationBranch(branch, branchSelection);
+				this.publishOperationBranch(branch, branchSelection, entryKey);
 				messageIdForResponse = branch.message.id;
 			}
 
@@ -3542,7 +3446,7 @@ class ChatStore {
 		return null;
 	}
 
-	updateProcessingStateFromTimings(
+	private updateProcessingStateFromTimings(
 		timingData: {
 			prompt_n?: number;
 			prompt_ms?: number;

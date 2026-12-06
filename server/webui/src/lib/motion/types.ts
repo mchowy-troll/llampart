@@ -25,7 +25,6 @@ export interface RenderCommit<Block> {
 	revision: number;
 	active: boolean;
 	blocks: readonly Block[];
-	visibleSpans: readonly VisibleTextSpan[];
 }
 export interface MotionPolicy {
 	readonly enabled: boolean;

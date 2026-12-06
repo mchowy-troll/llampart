@@ -310,7 +310,7 @@ try {
 							await options.onComplete?.('FINAL_TEXT');
 						}
 					};
-					const running = chat.sendMessage('Synthetic question');
+					const running = chat.beginSendMessage('Synthetic question').completion;
 					if (['stop-permission', 'stop-after-permission', 'denied'].includes(scenario)) {
 						await until(() => agent.pendingPermissionRequest(id));
 						if (scenario === 'denied') agent.resolvePermission(id, ToolPermissionDecision.DENY);
@@ -337,7 +337,7 @@ try {
 							await c.loadConversations();
 							await c.loadConversation(b.id);
 							chat.syncLoadingStateForChat(b.id);
-							bRunning = chat.sendMessage('B question');
+							bRunning = chat.beginSendMessage('B question').completion;
 							await bReady.promise;
 						}
 						await chat.stopGenerationForChat(id);

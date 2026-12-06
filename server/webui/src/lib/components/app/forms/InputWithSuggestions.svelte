@@ -2,7 +2,7 @@
 	import { t } from '$lib/i18n';
 	import { policyTransitions } from '$lib/motion/transitions';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
-	const { fly } = policyTransitions(getMotionPolicy());
+	const { fade } = policyTransitions(getMotionPolicy());
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 
@@ -63,7 +63,7 @@
 	{#if isAutocompleteActive && suggestions.length > 0}
 		<div
 			class="absolute top-full right-0 left-0 z-10 mt-1 max-h-32 overflow-y-auto rounded-lg border border-border/50 bg-background shadow-lg"
-			transition:fly={{ y: -5, duration: 100 }}
+			transition:fade={{ durationToken: 'menu' }}
 		>
 			{#each suggestions as suggestion, i (suggestion)}
 				<button

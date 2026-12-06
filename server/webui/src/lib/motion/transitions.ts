@@ -1,7 +1,13 @@
 import type { TransitionConfig } from 'svelte/transition';
-import type { MotionPolicy } from './types';
+import type { MotionKind, MotionPolicy } from './types';
 import { onDestroy } from 'svelte';
 import { safeMotionSurfaces } from './safe-surfaces';
+import {
+	readMotionDuration,
+	readMotionEasing,
+	revealOpacity,
+	type MotionDurationToken
+} from './timing';
 
 /** Svelte retains lifecycle ownership. These finite effects own only opacity on
  * their explicit non-glass caller, never query/cancel somebody else's animations.
@@ -14,12 +20,21 @@ export function policyTransitions(policy: MotionPolicy) {
 	});
 	function fade(
 		node: Element,
-		params: { duration?: number; delay?: number; [key: string]: unknown } = {},
+		params: {
+			durationToken?: MotionDurationToken;
+			delayToken?: MotionDurationToken;
+			profile?: MotionKind;
+			duration?: number;
+			delay?: number;
+			[key: string]: unknown;
+		} = {},
 		options: { direction: 'in' | 'out' | 'both' }
 	): TransitionConfig {
 		const element = node as HTMLElement;
-		const enabled = policy.allows('navigation');
-		if (!enabled || params.duration === 0) return { duration: 0 };
+		const profile = params.profile ?? 'navigation';
+		const duration = params.duration ?? readMotionDuration(node, params.durationToken ?? 'content');
+		if (!policy.allows(profile) || duration === 0) return { duration: 0 };
+		const easing = readMotionEasing(node, 'transition-easing');
 		const surfaces = safeMotionSurfaces(element).map((surface) => ({
 			element: surface,
 			original: surface.style.opacity,
@@ -33,18 +48,15 @@ export function policyTransitions(policy: MotionPolicy) {
 			subscriptions.delete(unsub);
 		};
 		unsub = policy.subscribe(() => {
-			if (!policy.allows('screenTransitions') && !policy.allows('navigation')) finish();
+			if (!policy.allows(profile)) finish();
 		});
 		subscriptions.add(unsub);
-		if (!enabled) {
-			unsub();
-			subscriptions.delete(unsub);
-		}
 		return {
-			duration: enabled ? (params.duration ?? 180) : 0,
-			delay: enabled ? (params.delay ?? 0) : 0,
+			duration,
+			delay: params.delay ?? (params.delayToken ? readMotionDuration(node, params.delayToken) : 0),
+			easing: (progress) => revealOpacity(progress, easing),
 			tick(t) {
-				if (!policy.allows('navigation')) {
+				if (!policy.allows(profile)) {
 					finish();
 					return;
 				}
@@ -53,7 +65,5 @@ export function policyTransitions(policy: MotionPolicy) {
 			}
 		};
 	}
-	// Deliberately fade-only: suggestion/status surfaces don't reserve translation
-	// space. Layout and blur ancestors must remain at their natural geometry.
-	return { fade, fly: fade, slide: fade, scale: fade };
+	return { fade };
 }

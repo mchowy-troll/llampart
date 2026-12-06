@@ -7,6 +7,7 @@
 		code: string;
 		language: string;
 		onOpenChange?: (open: boolean) => void;
+		onOpenChangeComplete?: (open: boolean) => void;
 		sourceOnly?: boolean;
 		returnFocus?: HTMLElement | null;
 	}
@@ -16,6 +17,7 @@
 		code,
 		language,
 		onOpenChange,
+		onOpenChangeComplete,
 		sourceOnly = false,
 		returnFocus
 	}: Props = $props();
@@ -27,11 +29,7 @@
 	$effect(() => {
 		if (!iframeRef) return;
 
-		if (open) {
-			iframeRef.srcdoc = code;
-		} else {
-			iframeRef.srcdoc = '';
-		}
+		if (open) iframeRef.srcdoc = code;
 	});
 
 	function handleOpenChange(nextOpen: boolean) {
@@ -40,7 +38,7 @@
 	}
 </script>
 
-<Dialog.Root {open} onOpenChange={handleOpenChange}>
+<Dialog.Root {open} onOpenChange={handleOpenChange} {onOpenChangeComplete}>
 	<Dialog.Content
 		onCloseAutoFocus={(event) => {
 			if (returnFocus?.isConnected) {
@@ -48,7 +46,7 @@
 				returnFocus.focus();
 			}
 		}}
-		class="llampart-code-preview-dialog-content table-preview-dialog-content llampart-attachment-preview-dialog-content z-[999999] flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
+		class="llampart-code-preview-dialog-content table-preview-dialog-content llampart-attachment-preview-dialog-content flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
 	>
 		<div
 			class="table-preview-dialog llampart-attachment-preview-dialog-shell llampart-code-preview-dialog-shell"

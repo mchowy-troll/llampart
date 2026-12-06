@@ -6,8 +6,28 @@
 	--llampart-motion-text-reveal: 550ms;
 	--llampart-motion-text-easing: ease-in-out;
 	--llampart-motion-content: 180ms;
+	--llampart-motion-dialog: 300ms;
+	--llampart-motion-conversation: 700ms;
+	--llampart-motion-wallpaper: 600ms;
+	--llampart-motion-splash: 300ms;
+	--llampart-motion-splash-short: 200ms;
+	--llampart-motion-splash-delay: 200ms;
+	--llampart-motion-splash-long-delay: 400ms;
+	--llampart-motion-chart-tooltip: 90ms;
+	--llampart-motion-chart-hover: 120ms;
+	--llampart-motion-chart-slice: 140ms;
+	--llampart-motion-wallpaper-easing: ease-in-out;
+	--llampart-motion-screen-composer: 150ms;
+	--llampart-motion-screen-form: 250ms;
+	--llampart-motion-screen: 300ms;
+	--llampart-motion-screen-delay: 300ms;
+	--llampart-motion-hover: 200ms;
+	--llampart-motion-image-hover: 300ms;
+	--llampart-motion-agentic-hover: 100ms;
+	--llampart-motion-easing: ease-out;
+	--llampart-motion-hover-easing: ease;
+	--llampart-motion-transition-easing: linear;
 	--llampart-motion-layout-min: 80ms;
-	--llampart-motion-layout-max: 225ms;
 	--llampart-motion-menu: 100ms;
 	/* 1080p stays at the 12px baseline; 2560 CSS px and above now cap at 90% of the previous 16px desktop maximum. */
 	--llampart-ui-scale-min-font-size: 12px;
@@ -49,6 +69,7 @@
 	   Mermaid diagrams, interactive forms, math blocks, visualization fallbacks,
 	   images and the reasoning/tool panels. Themes own only the border color. */
 	--llampart-content-frame-radius: 0.75rem;
+	--llampart-image-frame-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
 	--llampart-content-frame-border-width: 1px;
 	--llampart-content-frame-border-color: color-mix(in oklch, var(--border) 30%, transparent);
 	/* Agentic message shell (outer bubble); reasoning/tool panels use the content frame. */
@@ -57,6 +78,8 @@
 	--llampart-message-panel-border: var(--llampart-content-frame-border-color);
 	--llampart-message-panel-border-width: var(--llampart-content-frame-border-width);
 	--llampart-message-panel-inset: 1rem;
+	/* Modal portals share a layer; DOM order keeps nested overlays above their parent. */
+	--layer-dialog: 999999;
 	--layer-popover: 1000000;
 
 	--llampart-scrollbar-size: 6px;

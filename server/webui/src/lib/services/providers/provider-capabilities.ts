@@ -12,6 +12,10 @@ import { normalizeGatewaySource } from './provider-transport';
 import { createSourceFingerprint } from '$lib/utils/resumable-stream-state';
 
 /** Request ownership is independent of any particular generation parameter. */
+export function isSuccessfulFinishReason(reason: string): boolean {
+	return ['stop', 'end_turn', 'completed'].includes(reason);
+}
+
 export function validateRequestOwnership(
 	input: ProviderChatCompletionInput,
 	providerId: ApiProviderId

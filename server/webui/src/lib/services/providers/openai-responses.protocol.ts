@@ -262,7 +262,8 @@ export function parseResponsesResponse(data: unknown): ProviderChatCompletionRes
 /** One parser per request: output indices and call IDs never leak across streams. */
 export function createResponsesStreamParser(): (
 	data: string,
-	eventType?: string
+	eventType?: string,
+	readData?: () => unknown
 ) => ProviderChatCompletionStreamEvent | null {
 	const calls = new Map<
 		number,
@@ -301,10 +302,10 @@ export function createResponsesStreamParser(): (
 			function: { name, arguments: args }
 		};
 	};
-	return (data, eventType) => {
+	return (data, eventType, readData = () => JSON.parse(data)) => {
 		if (data === '[DONE]' && terminal) return null;
 		if (terminal) throw new Error('Responses event after terminal outcome');
-		const event = object(JSON.parse(data));
+		const event = object(readData());
 		const type = string(event.type);
 		if (eventType && eventType !== type) throw new Error('Responses SSE event/type mismatch');
 		const outputIndex = () => z.number().int().nonnegative().parse(event.output_index);

@@ -24,6 +24,20 @@ const modelsSchema = z
 	.passthrough();
 
 /** Optional backend extension, not a reconstruction from standard OpenAI usage. */
+function isBackendRate(value: unknown): value is NonNullable<ProviderUsage['metrics']>[number] {
+	if (!value || typeof value !== 'object') return false;
+	const metric = value as Record<string, unknown>;
+	return (
+		(metric.name === 'promptTokensPerSecond' || metric.name === 'tokensPerSecond') &&
+		metric.unit === 'tokens/s' &&
+		metric.source === 'backend' &&
+		metric.available === true &&
+		typeof metric.value === 'number' &&
+		Number.isFinite(metric.value) &&
+		metric.value >= 0
+	);
+}
+
 function reportedMetrics(data: unknown, usage?: ProviderUsage): ProviderUsage | undefined {
 	if (!data || typeof data !== 'object') return usage;
 	const outer = data as Record<string, unknown>;
@@ -40,18 +54,7 @@ function reportedMetrics(data: unknown, usage?: ProviderUsage): ProviderUsage | 
 		: Array.isArray(rawUsage?.metrics)
 			? rawUsage.metrics
 			: [];
-	const metrics = candidates.filter(
-		(metric): metric is NonNullable<ProviderUsage['metrics']>[number] =>
-			metric &&
-			typeof metric === 'object' &&
-			['promptTokensPerSecond', 'tokensPerSecond'].includes(metric.name) &&
-			metric.unit === 'tokens/s' &&
-			metric.source === 'backend' &&
-			metric.available === true &&
-			typeof metric.value === 'number' &&
-			Number.isFinite(metric.value) &&
-			metric.value >= 0
-	);
+	const metrics = candidates.filter(isBackendRate);
 	return metrics.length ? { ...usage, metrics: [...(usage?.metrics ?? []), ...metrics] } : usage;
 }
 
@@ -69,18 +72,8 @@ export function createOpenAiProvider(
 	const parseStream = (data: string): ProviderChatCompletionStreamEvent => {
 		const raw = data === '[DONE]' ? undefined : JSON.parse(data);
 		const rateUsage = reportedMetrics(raw, extension?.mapUsage(raw));
-		const hasBackendRate =
-			rateUsage?.metrics?.some(
-				(metric) =>
-					(metric.name === 'promptTokensPerSecond' || metric.name === 'tokensPerSecond') &&
-					metric.source === 'backend' &&
-					metric.unit === 'tokens/s' &&
-					metric.available === true &&
-					typeof metric.value === 'number' &&
-					Number.isFinite(metric.value) &&
-					metric.value >= 0
-			) ?? false;
-		const parsed = parseChatStream(data, hasBackendRate);
+		const hasBackendRate = rateUsage?.metrics?.some(isBackendRate) ?? false;
+		const parsed = parseChatStream(data, hasBackendRate, { value: raw });
 		if (extension && raw) parsed.usage = extension.mapUsage(raw, parsed.usage);
 		if (raw) parsed.usage = reportedMetrics(raw, parsed.usage);
 		return parsed;
@@ -155,10 +148,18 @@ export function createOpenAiProvider(
 			if (protocol !== 'responses') return parseStream;
 			const parser = createResponsesStreamParser();
 			return (data, eventType) => {
-				const event = parser(data, eventType);
-				if (event && extension) event.usage = extension.mapUsage(JSON.parse(data), event.usage);
-				if (event && data !== '[DONE]')
-					event.usage = reportedMetrics(JSON.parse(data), event.usage);
+				let raw: unknown;
+				let parsed = false;
+				const read = () => {
+					if (!parsed) {
+						raw = JSON.parse(data);
+						parsed = true;
+					}
+					return raw;
+				};
+				const event = parser(data, eventType, read);
+				if (event && extension) event.usage = extension.mapUsage(read(), event.usage);
+				if (event && data !== '[DONE]') event.usage = reportedMetrics(read(), event.usage);
 				return event;
 			};
 		},

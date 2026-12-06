@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('it');
 export const it: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { other: '{count} token' },
+		errorStatus: 'Errore {status}',
+		errorPageTitle: 'Errore {status} - WebUI',
+		goHome: 'Pagina iniziale',
+		mcpPromptActions: 'Messaggio Prompt MCP con azioni',
+		toggleContent: 'Espandi o comprimi il contenuto',
+		connectionLog: { other: 'Registro di connessione ({count})' },
+		connectedIn: '· Connessione stabilita in {ms} ms',
+		details: 'dettagli',
+		errorWithMessage: 'Errore: {message}',
+		backendCurrent: 'Misurazione attuale del backend',
+		lastReported: 'Ultima misurazione ricevuta',
+		enterServerUrl: 'Inserisci prima un URL del server.',
+		unknownSendError: 'Errore sconosciuto durante l’invio del messaggio',
+		visionUnsupported: 'Questo backend/modello non supporta input visivi',
+		toolImagesUnsupported:
+			'Le immagini dei risultati dei Tools sono salvate nella conversazione, ma il supporto delle uscite multimodali dei Tools da parte di questo backend non è confermato. La richiesta al modello non è stata inviata.',
+		resumeFailed: 'Ripresa del flusso non riuscita',
+		noResponse: 'Nessuna risposta dal server. Riprova.',
+		unknownServerError: 'Errore sconosciuto del server',
+		formsDisabled: 'I moduli sono disattivati',
+		safeFormUnavailable: 'L’invio sicuro del modulo non è disponibile',
+		conversationBusy: 'Conversazione non disponibile o occupata',
+		formAlreadySending: 'L’invio del modulo è già in corso oppure la conversazione è cambiata',
+		answersNotSent: 'Risposte non inviate; riprova a inviare le risposte salvate',
+		toolUnavailable: 'Tool non disponibile in questa conversazione: {toolName}',
+		toolImagesRecordRequired:
+			'Le immagini dei risultati dei Tools richiedono un record completo del Tool salvato con ogni immagine; la richiesta successiva al modello non è stata inviata.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Ripara',
@@ -434,6 +464,7 @@ export const it: TranslationDictionary = {
 		toolsCountMany: '{count} tool',
 
 		importExport: {
+			importSummary: { other: 'Conversazioni importate: {count}; saltate: {skipped}' },
 			exportConversationsTitle: 'Esporta conversazioni',
 			exportConversationsDescription: 'Scarica tutte le conversazioni come file JSON.',
 			exportConversationsButton: 'Esporta conversazioni',
@@ -687,6 +718,8 @@ export const it: TranslationDictionary = {
 			'Registra audio, digita un messaggio o carica file per iniziare'
 	},
 	chat: {
+		conversationForked: 'Diramazione della conversazione creata',
+		failedToForkConversation: 'Impossibile creare una diramazione della conversazione',
 		typeMessage: 'Scrivi un messaggio...',
 		pastedText: 'Testo incollato',
 		selectModelFirst: 'Seleziona prima un modello',
@@ -809,6 +842,8 @@ export const it: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Totale token generati'
 	},
 	models: {
+		failedToSaveFavorites: 'Impossibile salvare i modelli preferiti nella memoria locale',
+		failedToLoadFavorites: 'Impossibile caricare i modelli preferiti dalla memoria locale',
 		addToFavorites: 'Aggiungi ai preferiti',
 		removeFromFavorites: 'Rimuovi dai preferiti',
 		modelInformation: 'Informazioni sul modello',
@@ -907,6 +942,8 @@ export const it: TranslationDictionary = {
 		willBeSentToModel: 'Verrà inviato al modello'
 	},
 	mcp: {
+		resourceAttached: 'Risorsa allegata: {name}',
+		resourceAlreadyAttached: 'Risorsa già allegata',
 		servers: 'Server MCP',
 		prompt: 'Prompt MCP',
 		resources: 'Risorse MCP',

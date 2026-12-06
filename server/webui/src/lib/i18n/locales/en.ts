@@ -2,12 +2,40 @@ import type { TranslationDictionary } from '../types';
 import { formControlLocale, formProposalLocale } from '../form-translations';
 
 export const en: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} token', other: '{count} tokens' },
+		errorStatus: 'Error {status}',
+		errorPageTitle: 'Error {status} - WebUI',
+		goHome: 'Go Home',
+		mcpPromptActions: 'MCP Prompt message with actions',
+		toggleContent: 'Toggle content',
+		connectionLog: { other: 'Connection Log ({count})' },
+		connectedIn: '· Connected in {ms} ms',
+		details: 'details',
+		errorWithMessage: 'Error: {message}',
+		backendCurrent: 'Current backend measurement',
+		lastReported: 'Last reported measurement',
+		enterServerUrl: 'Please enter a server URL first.',
+		unknownSendError: 'Unknown error occurred while sending message',
+		visionUnsupported: 'This backend/model explicitly does not support vision input',
+		toolImagesUnsupported:
+			'Tool result images are saved in the conversation, but this backend has no confirmed multimodal tool-output support. The model request was not sent.',
+		resumeFailed: 'Stream resume failed',
+		noResponse: 'No response received from server. Please try again.',
+		unknownServerError: 'Unknown server error',
+		formsDisabled: 'Forms disabled',
+		safeFormUnavailable: 'Safe form submission is unavailable',
+		conversationBusy: 'Conversation unavailable or busy',
+		formAlreadySending: 'Form submission is already in progress or the conversation changed',
+		answersNotSent: 'Answers not sent; retry the saved submission',
+		toolUnavailable: 'Tool unavailable in conversation scope: {toolName}',
+		toolImagesRecordRequired:
+			'Tool result images require a canonical saved tool record containing every image; the next model request was not sent.'
+	},
 	interactiveForms: {
 		...formControlLocale('en'),
 		...formProposalLocale('en'),
 		value: 'Enter a valid value within the allowed bounds.',
-		privacy:
-			'AI-generated form. Check the questions; do not enter secrets. Only your click sends answers.',
 		invalid: 'This form is unavailable or its source was edited. Saved data have not been removed.',
 		required: 'This field is required.',
 		email: 'Enter a valid email address.',
@@ -444,6 +472,7 @@ export const en: TranslationDictionary = {
 		toolsCountMany: '{count} tools',
 
 		importExport: {
+			importSummary: { other: 'Imported conversations: {count}; skipped: {skipped}' },
 			exportConversationsTitle: 'Export Conversations',
 			exportConversationsDescription: 'Download all your conversations as a JSON file.',
 			exportConversationsButton: 'Export conversations',
@@ -683,6 +712,8 @@ export const en: TranslationDictionary = {
 			'Record audio, type a message or upload files to get started'
 	},
 	chat: {
+		conversationForked: 'Conversation forked',
+		failedToForkConversation: 'Failed to fork conversation',
 		typeMessage: 'Type a message...',
 		pastedText: 'Pasted',
 		selectModelFirst: 'Please select a model first',
@@ -803,6 +834,8 @@ export const en: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Total tokens generated'
 	},
 	models: {
+		failedToSaveFavorites: 'Failed to save favorite models to local storage',
+		failedToLoadFavorites: 'Failed to load favorite models from local storage',
 		addToFavorites: 'Add to favorites',
 		removeFromFavorites: 'Remove from favorites',
 		modelInformation: 'Model information',
@@ -898,6 +931,8 @@ export const en: TranslationDictionary = {
 		willBeSentToModel: 'Will be sent to the model'
 	},
 	mcp: {
+		resourceAttached: 'Resource attached: {name}',
+		resourceAlreadyAttached: 'Resource already attached',
 		servers: 'MCP Servers',
 		prompt: 'MCP Prompt',
 		resources: 'MCP Resources',

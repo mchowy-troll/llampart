@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import * as Collapsible from '$lib/components/ui/collapsible/index.js';
 	import { buttonVariants } from '$lib/components/ui/button/index.js';
@@ -83,7 +84,7 @@
 			>
 				<ChevronsUpDownIcon class="h-4 w-4" />
 
-				<span class="sr-only">Toggle content</span>
+				<span class="sr-only">{t('interfaceText.toggleContent')}</span>
 			</div>
 		</Collapsible.Trigger>
 

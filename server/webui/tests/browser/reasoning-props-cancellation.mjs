@@ -129,7 +129,7 @@ try {
 			await page.evaluate(async () => {
 				const t = window.cancellationTest;
 				await t.models.selectModelById('test-model');
-				t.oldSend = t.chat.sendMessage('Keep this pending question');
+				t.oldSend = t.chat.beginSendMessage('Keep this pending question').completion;
 			});
 			await page.waitForFunction(() => {
 				const t = window.cancellationTest;

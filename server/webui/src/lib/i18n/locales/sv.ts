@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('sv');
 export const sv: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { other: '{count} token' },
+		errorStatus: 'Fel {status}',
+		errorPageTitle: 'Fel {status} - WebUI',
+		goHome: 'Till startsidan',
+		mcpPromptActions: 'MCP Prompt-meddelande med åtgärder',
+		toggleContent: 'Visa eller dölj innehåll',
+		connectionLog: { other: 'Anslutningslogg ({count})' },
+		connectedIn: '· Ansluten på {ms} ms',
+		details: 'detaljer',
+		errorWithMessage: 'Fel: {message}',
+		backendCurrent: 'Aktuell mätning från backend',
+		lastReported: 'Senast rapporterade mätning',
+		enterServerUrl: 'Ange först en server-URL.',
+		unknownSendError: 'Okänt fel när meddelandet skickades',
+		visionUnsupported: 'Denna backend/modell stöder inte bildinmatning',
+		toolImagesUnsupported:
+			'Bilder från Tool-resultat är sparade i konversationen, men stöd för multimodala Tool-utdata har inte bekräftats för denna backend. Modellbegäran skickades inte.',
+		resumeFailed: 'Det gick inte att återuppta strömmen',
+		noResponse: 'Inget svar från servern. Försök igen.',
+		unknownServerError: 'Okänt serverfel',
+		formsDisabled: 'Formulär är inaktiverade',
+		safeFormUnavailable: 'Säker formulärinlämning är inte tillgänglig',
+		conversationBusy: 'Konversationen är otillgänglig eller upptagen',
+		formAlreadySending: 'Formuläret skickas redan eller konversationen har ändrats',
+		answersNotSent: 'Svaren skickades inte; försök skicka de sparade svaren igen',
+		toolUnavailable: 'Tool är inte tillgängligt i denna konversation: {toolName}',
+		toolImagesRecordRequired:
+			'Bilder från Tool-resultat kräver en fullständig sparad Tool-post med varje bild; nästa modellbegäran skickades inte.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Reparera',
@@ -438,6 +468,7 @@ export const sv: TranslationDictionary = {
 		toolsCountMany: '{count} verktyg',
 
 		importExport: {
+			importSummary: { other: 'Importerade konversationer: {count}; överhoppade: {skipped}' },
 			exportConversationsTitle: 'Exportera samtal',
 			exportConversationsDescription: 'Ladda ned alla dina samtal som en JSON-fil.',
 			exportConversationsButton: 'Exportera samtal',
@@ -682,6 +713,8 @@ export const sv: TranslationDictionary = {
 			'Spela in ljud, skriv ett meddelande eller ladda upp filer för att komma igång'
 	},
 	chat: {
+		conversationForked: 'Konversationen har förgrenats',
+		failedToForkConversation: 'Det gick inte att förgrena konversationen',
 		typeMessage: 'Skriv ett meddelande...',
 		pastedText: 'Inklistrat',
 		selectModelFirst: 'Välj en modell först',
@@ -803,6 +836,8 @@ export const sv: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Totalt antal genererade token'
 	},
 	models: {
+		failedToSaveFavorites: 'Det gick inte att spara favoritmodeller i lokal lagring',
+		failedToLoadFavorites: 'Det gick inte att läsa in favoritmodeller från lokal lagring',
 		addToFavorites: 'Lägg till i favoriter',
 		removeFromFavorites: 'Ta bort från favoriter',
 		modelInformation: 'Modellinformation',
@@ -900,6 +935,8 @@ export const sv: TranslationDictionary = {
 		willBeSentToModel: 'Kommer att skickas till modellen'
 	},
 	mcp: {
+		resourceAttached: 'Resurs bifogad: {name}',
+		resourceAlreadyAttached: 'Resursen är redan bifogad',
 		servers: 'MCP-servrar',
 		prompt: 'MCP-prompt',
 		resources: 'MCP-resurser',

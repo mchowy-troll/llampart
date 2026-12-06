@@ -2,8 +2,9 @@
 
 In **Settings → Chat**, enable **Interactive AI forms** (off by default). The
 model may then choose a form when several answers or choices would help. A normal
-answer still uses one model request. A form proposal uses one additional,
-tool-free request to describe the controls. This increases latency and token use.
+answer and a form each use the normal single model request. For a form the model
+returns the reserved first-line marker followed by a complete JSON declaration;
+the application validates and compiles it locally, without another model request.
 
 Review the questions before answering. Do not enter passwords, API keys or other
 secrets. Changing a field saves a local draft; only an explicit **Send** click
@@ -11,7 +12,7 @@ sends a normal user message containing the labelled answers. The usual chat
 permissions still apply to subsequent assistant responses.
 
 The button always uses the application's localized `common.send` caption (for
-example **Wyślij** in Polish), ignoring the required legacy model label. There
+example **Wyślij** in Polish); the model does not supply a submit label. There
 are no form-level submission status notices; field-level validation remains.
 Once a durable result owns its user message, that duplicate bubble is omitted
 from chat presentation, including during generation and retry. The original
@@ -19,11 +20,21 @@ message remains in storage, exports and model context. Hiding requires the
 matching usable form to be mounted on the selected branch; otherwise the answer
 message remains accessible.
 
-The proposal declares optional introductory context separately from the questions.
-After successful form generation only that introduction accompanies the controls;
-the question list is used for the fallback, not repeated above the form. No ordinary
-Markdown is removed by content heuristics. Earlier unstructured proposals retain
-their original prose rather than guessing which explanation can be discarded.
+The declaration separates optional `intro` from `fields`. Only the introduction
+accompanies the controls; questions are not repeated above them. No ordinary
+Markdown is removed by content heuristics. Older proposals with readable questions
+remain supported as historical text; no auxiliary request reconstructs them.
+
+```text
+[[llampart-form]]
+{"intro":"Choose the details","fields":[{"type":"select","label":"Language","options":["Python","Rust"]},{"type":"number","label":"Experience in years","min":0}]}
+```
+
+Field types are `text`, `email`, `textarea`, `number`, `date`, `checkbox`, `multiple`,
+`radio`, `select` and `slider`. Each field requires a label. Optional `required`,
+`help` and `section` describe semantics; the host supplies IDs, layout and actions.
+Choice fields require 2–24 unique options. The marker must be the first line;
+there are no surrounding fences or additional text after the declaration.
 
 Disabling forms does not remove history. Saved questions and answers remain
 readable as text. Saved drafts survive reloads, and exported conversations
@@ -50,10 +61,11 @@ Editing or deleting its user-result message releases the form back to a draft.
 - `forms/form-schema.ts`, `types/interactive-forms.ts` and
   `services/interactive-forms.ts`: closed schema, types, tree/answer/history
   validation and text projection, independent of the renderer.
-- `services/chat.service.ts`: lazy catalog and bounded supplementary request;
-  only a terminal, complete, valid description can become interactive. Interrupted
-  requests and interrupted/reloaded format decisions retain readable questions;
-  there is no background reconstruction of unfinished form descriptions.
+- `forms/form-compiler.ts`: local conversion from fields to the renderer catalog.
+  Only a terminal, complete, valid description can become interactive. Interrupted
+  or invalid declarations remain readable without repair or follow-up generation.
+- `services/chat.service.ts`: normal request/stream transport and readable form
+  text in subsequent message history; no supplementary form-generation request.
 - `stores/chat.svelte.ts`: model decision and the existing send pipeline;
   `stores/conversations.svelte.ts`: draft write queue and session recovery;
   `services/database.service.ts`: transactional persistence, revision checks,
@@ -70,7 +82,7 @@ Allowed controls: text, email, number, date, textarea, checkbox, checkbox group,
 plus containers, group, heading, description and one submit button. Limits:
 96 KiB UTF-8 specification, 128 nodes, tree depth 6, 64 children per node,
 32 KiB serialized values and 24 options per choice. Shared boundaries are owned
-by `forms/form-limits.ts`. First-phase proposals allow 20,000 question characters
+by `forms/form-limits.ts`. Legacy proposals allow 20,000 question characters
 within a 64 KiB UTF-8 envelope; source text is bounded to 64 KiB. Rendered answer
 text allows 130 KiB, covering expanded choice labels as well as values. Whole
 records allow 704 KiB, accounting for JSON escaping of source text, the spec,
@@ -159,9 +171,8 @@ one selection, not every checkbox checked. Results, reload, history projection,
 fork and import/export preserve this array; the sent text lists selected labels.
 Older boolean questions are not guessed or reconstructed from their wording.
 
-Form generation has a 210-second timeout and a 12,000-token output limit. Native
-llama-server requests use JSON-object output and disable template thinking for
-this auxiliary request only; other adapters receive plain JSON instructions.
+Form generation uses the same model, provider and generation limits as the normal
+answer. There is no separate form timeout, token budget or auxiliary thinking mode.
 No automatic repair or retry request is made when a description is invalid.
 Submission requires the browser's Web Locks API (a secure context); if unavailable,
 the operation fails closed. Remote provider integration and multi-device

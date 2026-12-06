@@ -41,9 +41,7 @@ html[data-theme='frosted-glass'].has-frosted-glass-theme
 
 html[data-theme='frosted-glass'].has-frosted-glass-theme
 	.llampart-attachment-thumbnail-file.llampart-attachment-card
-	*,
-html[data-theme='frosted-glass'].has-frosted-glass-theme
-	.llampart-attachment-thumbnail-file.llampart-attachment-card-title {
+	* {
 	color: var(--llampart-frosted-surface-text) !important;
 }
 

@@ -42,12 +42,14 @@ function setup(mode: 'wide' | 'compact' = 'wide') {
 	vi.stubGlobal('Element', ElementStub);
 	const node = new ElementStub();
 	const changes: SidebarDragMode[] = [];
+	const close = vi.fn();
 	const options = {
 		enabled: true,
 		getMode: () => mode,
 		onModeChange: (next: SidebarDragMode) => {
 			changes.push(next);
-		}
+		},
+		onClose: close
 	};
 	const action = sidebarDrag(node as unknown as HTMLElement, options);
 	const dispatch = (type: string, x = 300, y = 100, extra = {}) => {
@@ -67,7 +69,7 @@ function setup(mode: 'wide' | 'compact' = 'wide') {
 		).dispatchEvent(event);
 		return event;
 	};
-	return { node, options, action, changes, dispatch };
+	return { node, options, action, changes, dispatch, close };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -87,18 +89,15 @@ describe('sidebar blank-space drag', () => {
 		expect(changes).toEqual(['compact']);
 		action.destroy();
 	});
-	it.each(['wide', 'compact'] as const)(
-		'hides from %s, consuming both stages in one move',
-		(mode) => {
-			const { changes, dispatch, node } = setup(mode);
-			dispatch('pointerdown');
-			dispatch('pointermove', 156);
-			expect(changes).toEqual(mode === 'wide' ? ['compact', 'hidden'] : ['hidden']);
-			expect(node.captured).toBe(false);
-			dispatch('pointermove', 600);
-			expect(changes.at(-1)).toBe('hidden');
-		}
-	);
+	it.each(['wide', 'compact'] as const)('never hides from %s on a long horizontal move', (mode) => {
+		const { changes, dispatch, close, action } = setup(mode);
+		dispatch('pointerdown');
+		dispatch('pointermove', 156);
+		expect(changes).toEqual(mode === 'wide' ? ['compact'] : []);
+		dispatch('pointermove', 0);
+		expect(close).not.toHaveBeenCalled();
+		action.destroy();
+	});
 	it('expands from compact and requires 88px to reverse', () => {
 		const { changes, dispatch, action } = setup('compact');
 		dispatch('pointerdown');
@@ -117,6 +116,32 @@ describe('sidebar blank-space drag', () => {
 		dispatch('pointermove', 310, 112);
 		dispatch('pointermove', 100);
 		expect(changes).toEqual([]);
+	});
+	it.each(['wide', 'compact'] as const)('closes %s once after 72px upwards', (mode) => {
+		const { changes, close, dispatch, node, action } = setup(mode);
+		dispatch('pointerdown');
+		dispatch('pointermove', 300, 91);
+		expect(node.captured).toBe(false);
+		dispatch('pointermove', 300, 90);
+		expect(node.captured).toBe(true);
+		dispatch('pointermove', 300, 29);
+		expect(close).not.toHaveBeenCalled();
+		dispatch('pointermove', 300, 28);
+		dispatch('pointermove', 300, 0);
+		expect(close).toHaveBeenCalledOnce();
+		expect(changes).toEqual([]);
+		expect(node.captured).toBe(false);
+		expect(node.selectionRules.size).toBe(0);
+		action.destroy();
+	});
+	it('ignores a downward gesture even if it later moves upwards', () => {
+		const { close, changes, dispatch, action } = setup();
+		dispatch('pointerdown');
+		dispatch('pointermove', 300, 112);
+		dispatch('pointermove', 300, 0);
+		expect(close).not.toHaveBeenCalled();
+		expect(changes).toEqual([]);
+		action.destroy();
 	});
 	it.each(['pointerup', 'pointercancel', 'lostpointercapture', 'blur', 'keydown'])(
 		'cleans up on %s and permits a fresh gesture',
@@ -146,24 +171,28 @@ describe('sidebar blank-space drag', () => {
 	it.each([{ pointerType: 'touch' }, { pointerType: 'pen' }, { button: 1 }, { button: 2 }])(
 		'ignores unsupported input %j',
 		(extra) => {
-			const { changes, dispatch } = setup();
+			const { changes, close, dispatch } = setup();
 			dispatch('pointerdown', 300, 100, extra);
 			dispatch('pointermove', 100);
+			dispatch('pointermove', 300, 0);
 			expect(changes).toEqual([]);
+			expect(close).not.toHaveBeenCalled();
 		}
 	);
 	it('does not change mode on ordinary clicks, interactive targets or scrollbars', () => {
-		const { node, changes, dispatch } = setup();
+		const { node, changes, close, dispatch } = setup();
 		dispatch('pointerdown');
 		dispatch('pointerup');
 		node.interactive = true;
 		dispatch('pointerdown');
 		dispatch('pointermove', 100);
+		dispatch('pointermove', 300, 0);
 		node.interactive = false;
 		node.scrollHeight = 1000;
 		dispatch('pointerdown', 501);
 		dispatch('pointermove', 100);
 		expect(changes).toEqual([]);
+		expect(close).not.toHaveBeenCalled();
 	});
 	it.each(['disabled', 'destroyed', 'released', 'failed'] as const)(
 		'cleans up when %s',

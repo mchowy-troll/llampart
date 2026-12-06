@@ -21,7 +21,7 @@
 		bind:ref
 		data-slot="alert-dialog-content"
 		class={cn(
-			'fixed z-[999999] grid w-full gap-4 border bg-background p-6 shadow-lg duration-200',
+			'fixed z-(--layer-dialog) grid w-full gap-4 border bg-background p-6 shadow-lg',
 			// Bottom-aligned dialog positioning behavior
 			'right-0 bottom-0 left-0 max-h-[100dvh] translate-x-0 translate-y-0 overflow-y-auto rounded-t-lg',
 			// Desktop: Centered dialog behavior

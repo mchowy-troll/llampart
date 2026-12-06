@@ -28,7 +28,7 @@ export interface UseProcessingStateReturn {
 	getProcessingMessage(): string;
 	getPromptProgressText(): string | null;
 	getLiveProcessingStats(): LiveProcessingStats | null;
-	getLiveGenerationStats(): Omit<LiveGenerationStats, 'timeMs'> | null;
+	getLiveGenerationStats(): LiveGenerationStats | null;
 	shouldShowDetails(): boolean;
 	startMonitoring(): void;
 	stopMonitoring(): void;
@@ -344,7 +344,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 	/**
 	 * Returns live generation statistics for display (token generation phase)
 	 */
-	function getLiveGenerationStats(): Omit<LiveGenerationStats, 'timeMs'> | null {
+	function getLiveGenerationStats(): LiveGenerationStats | null {
 		if (!processingState || processingState.status !== 'generating') return null;
 
 		const { tokensDecoded } = processingState;
@@ -356,7 +356,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 		// No generation duration is reported by this status API; only the backend rate is exposed.
 		return {
 			tokensGenerated: tokensDecoded,
-			tokensPerSecond: tokensPerSecond || 0
+			tokensPerSecond
 		};
 	}
 

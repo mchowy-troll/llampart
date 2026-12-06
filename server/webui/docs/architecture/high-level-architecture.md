@@ -107,8 +107,9 @@ flowchart TB
   See [models and capability selection](../flows/models-flow.md).
 - `ChatService` consumes normalized provider events. Native prompt progress/timings
   are not universal SSE fields; other providers expose usage/outcomes when supplied.
-  vLLM client speed estimates are distinct from backend timings. The diagnostic
-  `readVllmTelemetry()` helper is not a UI polling service or chat-turn metric source.
+  `normalizeVllmUsage()` maps vLLM metrics supplied in provider responses.
+  `VllmLiveStatistics` separately derives client speed estimates from streamed usage
+  counts and browser time; these are not backend timings or telemetry polling.
 
 ## Transport and persistence
 

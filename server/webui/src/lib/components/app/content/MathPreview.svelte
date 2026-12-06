@@ -36,9 +36,9 @@
 	}
 </script>
 
-<Dialog.Root bind:open onOpenChange={() => (zoom = 100)}>
+<Dialog.Root bind:open>
 	<Dialog.Content
-		class="table-preview-dialog-content math-preview-dialog z-[999999] flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
+		class="table-preview-dialog-content math-preview-dialog flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
 		onCloseAutoFocus={(event) => {
 			if (trigger?.isConnected) {
 				event.preventDefault();

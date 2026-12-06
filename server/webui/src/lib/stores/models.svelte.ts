@@ -803,7 +803,7 @@ class ModelsStore {
 
 				this.invalidateBackendMetadata();
 				this.models = [];
-				this.error = error instanceof Error ? error.message : 'Failed to load models';
+				this.error = error instanceof Error ? error.message : t('server.modelDiscoveryFailed');
 				throw error;
 			} finally {
 				if (generation === this.requestGeneration && this.fetchPromise === request.promise) {
@@ -1300,7 +1300,7 @@ class ModelsStore {
 
 			localStorage.setItem(this.getFavoriteStorageKey(), JSON.stringify([...next]));
 		} catch {
-			toast.error('Failed to save favorite models to local storage');
+			toast.error(t('models.failedToSaveFavorites'));
 		}
 	}
 
@@ -1323,7 +1323,7 @@ class ModelsStore {
 
 			return new Set();
 		} catch {
-			toast.error('Failed to load favorite models from local storage');
+			toast.error(t('models.failedToLoadFavorites'));
 
 			return new Set();
 		}

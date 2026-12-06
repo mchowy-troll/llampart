@@ -1,3 +1,9 @@
+@property --llampart-frosted-glass-accent {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #899492;
+}
+
 html[data-theme='frosted-glass'].has-frosted-glass-theme {
 	--llampart-frosted-glass-accent: #899492;
 	--llampart-sidebar-selection-accent: var(--llampart-frosted-glass-accent);

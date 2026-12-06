@@ -3,6 +3,36 @@ import type { TranslationDictionary } from '../types';
 import { formLocale } from '../form-translations';
 const forms = formLocale('bg');
 export const bg: TranslationDictionary = {
+	interfaceText: {
+		tokenCount: { one: '{count} токен', other: '{count} токена' },
+		errorStatus: 'Грешка {status}',
+		errorPageTitle: 'Грешка {status} - WebUI',
+		goHome: 'Начална страница',
+		mcpPromptActions: 'Съобщение с MCP подкана и действия',
+		toggleContent: 'Разгъване или свиване на съдържанието',
+		connectionLog: { other: 'Дневник на връзката ({count})' },
+		connectedIn: '· Свързване за {ms} ms',
+		details: 'подробности',
+		errorWithMessage: 'Грешка: {message}',
+		backendCurrent: 'Текущо измерване от backend',
+		lastReported: 'Последно отчетено измерване',
+		enterServerUrl: 'Първо въведете URL адрес на сървъра.',
+		unknownSendError: 'Неизвестна грешка при изпращане на съобщението',
+		visionUnsupported: 'Този backend/модел не поддържа входни изображения',
+		toolImagesUnsupported:
+			'Изображенията от резултатите на Tools са запазени в разговора, но поддръжката на мултимодални изходи на Tools от този backend не е потвърдена. Заявката към модела не е изпратена.',
+		resumeFailed: 'Неуспешно възобновяване на потока',
+		noResponse: 'Не е получен отговор от сървъра. Опитайте отново.',
+		unknownServerError: 'Неизвестна грешка на сървъра',
+		formsDisabled: 'Формулярите са изключени',
+		safeFormUnavailable: 'Безопасното изпращане на формуляра е недостъпно',
+		conversationBusy: 'Разговорът е недостъпен или зает',
+		formAlreadySending: 'Формулярът вече се изпраща или разговорът е променен',
+		answersNotSent: 'Отговорите не са изпратени; изпратете отново запазените отговори',
+		toolUnavailable: 'Tool е недостъпен в този разговор: {toolName}',
+		toolImagesRecordRequired:
+			'Изображенията от резултатите на Tools изискват пълен запазен запис на Tool с всяко изображение; следващата заявка към модела не е изпратена.'
+	},
 	interactiveForms: forms.strings,
 	visualizationRepair: {
 		repair: 'Поправи',
@@ -439,6 +469,7 @@ export const bg: TranslationDictionary = {
 		toolsCountOne: '1 инструмент',
 		toolsCountMany: '{count} инструмента',
 		importExport: {
+			importSummary: { other: 'Импортирани разговори: {count}; пропуснати: {skipped}' },
 			exportConversationsTitle: 'Експортиране на разговори',
 			exportConversationsDescription: 'Изтеглете всичките си разговори като JSON файл.',
 			exportConversationsButton: 'Експортиране на разговори',
@@ -694,6 +725,8 @@ export const bg: TranslationDictionary = {
 			'Запишете аудио, напишете съобщение или качете файлове, за да започнете'
 	},
 	chat: {
+		conversationForked: 'Създадено разклонение на разговора',
+		failedToForkConversation: 'Неуспешно създаване на разклонение на разговора',
 		typeMessage: 'Напишете съобщение...',
 		pastedText: 'Поставен текст',
 		selectModelFirst: 'Първо изберете модел',
@@ -817,6 +850,8 @@ export const bg: TranslationDictionary = {
 		statsTotalTokensGenerated: 'Общ брой генерирани токени'
 	},
 	models: {
+		failedToSaveFavorites: 'Неуспешно запазване на любимите модели в локалното хранилище',
+		failedToLoadFavorites: 'Неуспешно зареждане на любимите модели от локалното хранилище',
 		addToFavorites: 'Добавяне в любими',
 		removeFromFavorites: 'Премахване от любими',
 		modelInformation: 'Информация за модела',
@@ -915,6 +950,8 @@ export const bg: TranslationDictionary = {
 		willBeSentToModel: 'Ще бъде изпратено на модела'
 	},
 	mcp: {
+		resourceAttached: 'Прикачен ресурс: {name}',
+		resourceAlreadyAttached: 'Ресурсът вече е прикачен',
 		servers: 'MCP сървъри',
 		prompt: 'MCP подкана',
 		resources: 'MCP ресурси',

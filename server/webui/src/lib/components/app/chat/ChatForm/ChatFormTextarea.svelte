@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
 	import { autoResizeTextarea } from '$lib/utils';
-	import { onMount } from 'svelte';
 
 	interface Props {
 		class?: string;
@@ -27,12 +26,6 @@
 	$effect(() => {
 		void value;
 		if (textareaElement) autoResizeTextarea(textareaElement);
-	});
-
-	onMount(() => {
-		if (textareaElement) {
-			textareaElement.focus();
-		}
 	});
 
 	// Expose the textarea element for external access

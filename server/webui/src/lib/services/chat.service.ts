@@ -403,7 +403,7 @@ export class ChatService {
 					userFriendlyError = error;
 				}
 			} else {
-				userFriendlyError = new Error('Unknown error occurred while sending message');
+				userFriendlyError = new Error(t('interfaceText.unknownSendError'));
 			}
 
 			if (frozenApiKey)
@@ -438,7 +438,7 @@ export class ChatService {
 					)
 			)
 		)
-			throw new Error('This backend/model explicitly does not support vision input');
+			throw new Error(t('interfaceText.visionUnsupported'));
 		if (
 			messages.some(
 				(message) =>
@@ -449,9 +449,7 @@ export class ChatService {
 					)
 			)
 		)
-			throw new Error(
-				'Tool result images are saved in the conversation, but this backend has no confirmed multimodal tool-output support. The model request was not sent.'
-			);
+			throw new Error(t('interfaceText.toolImagesUnsupported'));
 	}
 
 	static createProviderRequestContext(): ProviderRequestContext {
@@ -794,7 +792,8 @@ export class ChatService {
 		} catch (error) {
 			if (!isAbortError(error)) {
 				if (error instanceof LlamaServerBackendError) ChatService.clearResumableState(state);
-				const normalizedError = error instanceof Error ? error : new Error('Stream resume failed');
+				const normalizedError =
+					error instanceof Error ? error : new Error(t('interfaceText.resumeFailed'));
 
 				try {
 					await options.onError?.(normalizedError);
@@ -1246,7 +1245,7 @@ export class ChatService {
 		const responseText = await response.text();
 
 		if (!responseText.trim()) {
-			const noResponseError = new Error('No response received from server. Please try again.');
+			const noResponseError = new Error(t('interfaceText.noResponse'));
 
 			throw noResponseError;
 		}
@@ -1293,7 +1292,7 @@ export class ChatService {
 				(reasoningContent?.trim() || parsedResponse.finishReason === 'length')
 			)
 		) {
-			const noResponseError = new Error('No response received from server. Please try again.');
+			const noResponseError = new Error(t('interfaceText.noResponse'));
 
 			throw noResponseError;
 		}
@@ -1687,7 +1686,7 @@ export class ChatService {
 			const errorText = await response.text();
 			const errorData: ApiErrorResponse = JSON.parse(errorText);
 
-			const message = errorData.error?.message || 'Unknown server error';
+			const message = errorData.error?.message || t('interfaceText.unknownServerError');
 			const error = new Error(message) as Error & {
 				contextInfo?: { n_prompt_tokens: number; n_ctx: number };
 			};

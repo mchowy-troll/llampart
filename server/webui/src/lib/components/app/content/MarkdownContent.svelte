@@ -57,8 +57,12 @@
 	import { RenderedTextLedger, sameTextTemplate } from '$lib/motion/rendered-text';
 	import { textReveal } from '$lib/motion/text-reveal';
 	import { markdownContentEntrance } from '$lib/motion/markdown-content';
-	import { contentEntrance } from '$lib/motion/content-entrance';
-	import { readMotionDuration } from '$lib/motion/timing';
+	import {
+		entryReady,
+		getConversationEntry,
+		entryVisualization
+	} from '$lib/motion/conversation-entry.svelte';
+	import { readMotionDuration, readMotionEasing } from '$lib/motion/timing';
 	import {
 		textTemplate,
 		mapText,
@@ -69,7 +73,11 @@
 	import { captureSourceSelection, type SourceSelection } from '$lib/motion/selection';
 	import { captureSourceFocus } from '$lib/motion/focus';
 	import { settledPresentationHtml } from '$lib/motion/serialization';
-	import { getMessagePresentation } from '$lib/contexts/message-presentation.context';
+	import {
+		getMessagePresentation,
+		isHistoricalPresentation
+	} from '$lib/contexts/message-presentation.context';
+	import { chatStore } from '$lib/stores/chat.svelte';
 	// Keep the small frame owners available immediately; their engines stay lazy.
 	import ChartBlock from './ChartBlock.svelte';
 	import DiagramBlock from './DiagramBlock.svelte';
@@ -154,6 +162,7 @@
 	let chartsActive = $derived(allowCharts && config().chartsEnabled);
 	const messagePresentation = getMessagePresentation();
 	const motionPolicy = getMotionPolicy();
+	const conversationEntry = getConversationEntry();
 	let textLedger = $state.raw(new RenderedTextLedger());
 	let timedLedger: RenderedTextLedger | undefined;
 	const provenanceCache = new TextSourceCache();
@@ -162,9 +171,18 @@
 	// Pipeline-only latch: reset on identity change, committed once per baseline.
 	// It must not schedule another render or replay baselineOnMount.
 	let baselineCommitted = false;
-	let conversationEntryRevision = $state(0);
+	let highlightReady = $state(false);
 	let revealActive = $derived(isStreaming && motionVisible && !!(motionIdentity ?? sourceContext));
-	let historical = $derived(Boolean(messagePresentation?.historical) && !isStreaming);
+	let presentationMessageId = $derived((motionIdentity ?? sourceContext)?.messageId);
+	let historical = $derived(
+		isHistoricalPresentation(messagePresentation, {
+			// A new continuation may be grouped under a restored assistant bubble.
+			live:
+				messagePresentation?.historical && presentationMessageId
+					? chatStore.isLiveMessage(presentationMessageId)
+					: undefined
+		})
+	);
 	let diagramsActive = $derived(allowDiagrams && config().diagramsEnabled);
 	setContext<VisualizationRepairContext>(VISUALIZATION_REPAIR_CONTEXT, {
 		available: () => sourceContext?.origin === 'assistant-message-content' && !isStreaming,
@@ -188,6 +206,7 @@
 		focus?: string;
 		blocks: MarkdownBlock[];
 		tail: string;
+		tailTemplate?: TextTemplate;
 		fallback: string;
 		code: IncompleteCodeBlock | null;
 		visualization: boolean;
@@ -198,7 +217,6 @@
 		identity: { conversationId: '', messageId: '', sectionId: '' },
 		ledgerKey: '',
 		active: false,
-		visibleSpans: [],
 		revision: 0,
 		blocks: [],
 		tail: '',
@@ -498,6 +516,7 @@
 		style.textContent = css;
 		document.getElementById(themeStyleId)?.remove();
 		document.head.appendChild(style);
+		highlightReady = true;
 	}
 
 	async function streamingTemplate(
@@ -544,7 +563,6 @@
 			messagePresentation?.motionLedgers?.set(key, textLedger);
 			selectedLedgerIdentity = key;
 			baselineCommitted = false;
-			conversationEntryRevision = 0;
 			previousContent = '';
 			previousRenderPolicy = '';
 			streamingAutoScroll.reset(key);
@@ -581,7 +599,11 @@
 		let focus = containerRef ? captureSourceFocus(containerRef) : undefined;
 		const { key, identity } = selectLedger();
 		if (containerRef && timedLedger !== textLedger) {
-			textLedger.setBaseDuration(readMotionDuration(containerRef, 'text-reveal', 550));
+			textLedger.setBaseDuration(
+				readMotionDuration(containerRef, 'text-reveal'),
+				readMotionDuration(containerRef, 'layout-min')
+			);
+			textLedger.easing = readMotionEasing(containerRef, 'text-easing');
 			timedLedger = textLedger;
 		}
 		if (key !== previousKey) {
@@ -607,10 +629,14 @@
 			performance.now(),
 			active,
 			size,
-			revealActive ? 'active' : selection ? 'selection' : 'static'
+			revealActive ? 'active' : selection ? 'selection' : 'static',
+			motionPolicy.allows('textReveal')
 		);
 		const previous = new Map(renderedBlocks.map((block) => [block.id, block]));
 		const reused = new SvelteSet<MarkdownBlock>();
+		const reuseTail =
+			!!tail && key === previousKey && sameTextTemplate(renderCommit.tailTemplate, tail);
+		if (reuseTail && tail) textLedger.include(tail);
 		const prepared: Snapshot = {
 			...emptySnapshot(),
 			...next,
@@ -620,7 +646,6 @@
 			identity: identity ?? emptySnapshot().identity,
 			ledgerKey: key,
 			active: revealActive,
-			visibleSpans: templates.flatMap((template) => template.leaves),
 			blocks: blocks.map((block) => {
 				if (block.kind !== 'html' || !block.template) return block;
 				const prior = previous.get(block.id);
@@ -638,7 +663,8 @@
 				}
 				return { ...block, html: textLedger.render(block.template) };
 			}),
-			tail: tail ? textLedger.render(tail) : (next.tail ?? ''),
+			tail: reuseTail ? renderCommit.tail : tail ? textLedger.render(tail) : (next.tail ?? ''),
+			tailTemplate: tail,
 			codeHtml: code ? textLedger.render(code) : (next.codeHtml ?? '')
 		};
 		renderCommit = {
@@ -648,11 +674,10 @@
 					? { ...block, html: textLedger.settleHtml(block.html) }
 					: block
 			),
-			tail: textLedger.settleHtml(prepared.tail),
+			tail: reuseTail ? prepared.tail : textLedger.settleHtml(prepared.tail),
 			codeHtml: textLedger.settleHtml(prepared.codeHtml)
 		};
 		baselineCommitted = true;
-		if (!conversationEntryRevision) conversationEntryRevision = markdownRevision;
 		provenanceCache.retain(
 			new Set(Array.from(textLedger.leaves.values(), (leaf) => leaf.sourceStart))
 		);
@@ -914,16 +939,11 @@
 
 	/**
 	 * Handles preview dialog open state changes.
-	 * Clears preview content when dialog is closed.
+	 * Retains preview content throughout the shared dialog exit.
 	 * @param open - Whether the dialog is being opened or closed
 	 */
 	function handlePreviewDialogOpenChange(open: boolean) {
 		previewDialogOpen = open;
-
-		if (!open) {
-			previewCode = '';
-			previewLanguage = 'text';
-		}
 	}
 
 	/**
@@ -972,18 +992,10 @@
 	 */
 	function handleTablePreviewDialogOpenChange(open: boolean) {
 		tablePreviewDialogOpen = open;
-
-		if (!open) {
-			tablePreviewHtml = '';
-		}
 	}
 
 	function handleMarkdownRenderedPreviewDialogOpenChange(open: boolean) {
 		markdownRenderedPreviewDialogOpen = open;
-
-		if (!open) {
-			markdownRenderedPreviewHtml = '';
-		}
 	}
 
 	/**
@@ -1574,7 +1586,9 @@
 	}
 
 	$effect(() => {
-		void loadHighlightTheme();
+		void loadHighlightTheme().catch(() => {
+			highlightReady = true;
+		});
 	});
 
 	$effect(() => {
@@ -1664,22 +1678,15 @@
 		policy: motionPolicy,
 		identity: ledgerIdentity,
 		seen: entranceReceipts,
-		historical,
+		historical: conversationEntry?.suppress(historical) ?? historical,
+		entry: conversationEntry,
 		visible: motionVisible,
 		revision: renderCommit.revision,
 		streaming: isStreaming
 	}}
-	use:contentEntrance={{
-		policy: motionPolicy,
-		identity: `${ledgerIdentity}:conversation`,
-		ready:
-			historical &&
-			renderCommit.revision > 0 &&
-			renderCommit.revision === conversationEntryRevision,
-		visible: motionVisible,
-		kind: 'conversation',
-		profile: 'conversationEntry',
-		seen: entranceReceipts
+	use:entryReady={{
+		entry: conversationEntry,
+		ready: !motionVisible || (renderCommit.revision > 0 && highlightReady)
 	}}
 	class:whitespace-pre-wrap={plainText}
 	class="llampart-markdown-content {className}{inheritTypography
@@ -1688,6 +1695,7 @@
 >
 	{#each renderedBlocks as block (block.id)}
 		<div
+			use:entryVisualization={{ entry: conversationEntry, active: block.kind === 'chart' }}
 			class="markdown-block"
 			data-motion-deferred-surface={block.kind !== 'html' ? '' : undefined}
 			data-block-id={block.id}
@@ -1834,11 +1842,23 @@
 	code={previewCode}
 	language={previewLanguage}
 	onOpenChange={handlePreviewDialogOpenChange}
+	onOpenChangeComplete={(open) => {
+		if (!open) {
+			previewCode = '';
+			previewLanguage = 'text';
+		}
+	}}
 />
 
-<Dialog.Root open={tablePreviewDialogOpen} onOpenChange={handleTablePreviewDialogOpenChange}>
+<Dialog.Root
+	open={tablePreviewDialogOpen}
+	onOpenChange={handleTablePreviewDialogOpenChange}
+	onOpenChangeComplete={(open) => {
+		if (!open) tablePreviewHtml = '';
+	}}
+>
 	<Dialog.Content
-		class="table-preview-dialog-content llampart-table-preview-dialog z-[999999] flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
+		class="table-preview-dialog-content llampart-table-preview-dialog flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
 		onCloseAutoFocus={(event) => {
 			if (tablePreviewTrigger?.isConnected) {
 				event.preventDefault();
@@ -1864,9 +1884,12 @@
 <Dialog.Root
 	open={markdownRenderedPreviewDialogOpen}
 	onOpenChange={handleMarkdownRenderedPreviewDialogOpenChange}
+	onOpenChangeComplete={(open) => {
+		if (!open) markdownRenderedPreviewHtml = '';
+	}}
 >
 	<Dialog.Content
-		class="table-preview-dialog-content markdown-rendered-preview-dialog-content z-[999999] flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
+		class="table-preview-dialog-content markdown-rendered-preview-dialog-content flex !max-h-[80dvh] !w-[80vw] !max-w-[80vw] flex-col gap-0 overflow-hidden p-0"
 	>
 		<div class="table-preview-dialog markdown-rendered-preview-dialog">
 			<div class="table-preview-header">
@@ -1883,6 +1906,33 @@
 </Dialog.Root>
 
 <style>
+	/* Embedded content owns horizontal overflow, not the conversation's wheel. */
+	:global(.streaming-code-scroll-container),
+	:global(.llampart-markdown-content pre),
+	:global(.markdown-rendered-code-scroll-container),
+	:global(.llampart-markdown-content .table-wrapper) {
+		overscroll-behavior-x: contain;
+	}
+
+	/* Image material belongs to the frame, never to its decoded pixels. */
+	:global(.llampart-markdown-content .llampart-image-frame) {
+		display: block;
+		width: fit-content;
+		max-width: 100%;
+		margin-block: 1.5rem;
+		border-radius: var(--llampart-content-frame-radius);
+		box-shadow: var(--llampart-image-frame-shadow);
+	}
+	:global(.llampart-markdown-content .llampart-image-frame > img) {
+		margin: 0 !important;
+		padding: 0 !important;
+		border: 0 !important;
+		background: none !important;
+		box-shadow: none !important;
+		-webkit-backdrop-filter: none !important;
+		backdrop-filter: none !important;
+	}
+
 	:global(.markdown-rendered-code-block .markdown-rendered-code-content) {
 		box-sizing: border-box;
 		min-height: var(--min-message-height);
@@ -2198,7 +2248,7 @@
 		color: var(--primary);
 		text-decoration: underline;
 		text-underline-offset: 2px;
-		transition: color 0.2s ease;
+		transition: color var(--llampart-motion-hover) var(--llampart-motion-hover-easing);
 		overflow-wrap: anywhere;
 		word-break: break-all;
 	}
@@ -2468,19 +2518,9 @@
 		text-decoration: underline;
 	}
 
-	div :global(.hashtag) {
-		color: hsl(var(--primary));
-		font-weight: 500;
-		text-decoration: none;
-	}
-
-	div :global(.hashtag:hover) {
-		text-decoration: underline;
-	}
-
 	/* Keep markdown tables visually stable, also for large generated tables. */
 	div :global(table) {
-		transition: border-color 0.2s ease;
+		transition: border-color var(--llampart-motion-hover) var(--llampart-motion-hover-easing);
 	}
 
 	div :global(.table-wrapper tbody tr:hover > td) {
@@ -2499,7 +2539,7 @@
 
 	/* Enhanced blockquotes */
 	div :global(blockquote) {
-		transition: all 0.2s ease;
+		transition: all var(--llampart-motion-hover) var(--llampart-motion-hover-easing);
 		position: relative;
 	}
 
@@ -2522,15 +2562,15 @@
 
 	/* Enhanced images */
 	div :global(img) {
-		transition: all 0.3s ease;
+		transition: all var(--llampart-motion-image-hover) var(--llampart-motion-hover-easing);
 		cursor: pointer;
 	}
 
 	/* A framed image grows with its frame; the frame owns the hover lift and shadow. */
 	div :global(.llampart-image-frame) {
 		transition:
-			transform 0.3s ease,
-			box-shadow 0.3s ease;
+			transform var(--llampart-motion-image-hover) var(--llampart-motion-hover-easing),
+			box-shadow var(--llampart-motion-image-hover) var(--llampart-motion-hover-easing);
 	}
 
 	div :global(:is(.llampart-image-frame, img:not(.llampart-image-frame img)):hover) {
@@ -2538,28 +2578,6 @@
 		box-shadow:
 			0 10px 15px -3px rgb(0 0 0 / 0.1),
 			0 4px 6px -4px rgb(0 0 0 / 0.1);
-	}
-
-	/* Image zoom overlay */
-	div :global(.image-zoom-overlay) {
-		position: fixed;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		background: rgba(0, 0, 0, 0.8);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 1000;
-		cursor: pointer;
-	}
-
-	div :global(.image-zoom-overlay img) {
-		max-width: 90vw;
-		max-height: 90vh;
-		border-radius: 0.5rem;
-		box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
 	}
 
 	/* Enhanced horizontal rules */
@@ -2910,29 +2928,6 @@
 		opacity: 0.5;
 	}
 
-	div :global(.image-error-text) {
-		font-size: calc(var(--llampart-text-unit, 1rem) * 0.875);
-	}
-
-	div :global(.image-error-link) {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-		padding: 0.5rem 1rem;
-		font-size: calc(var(--llampart-text-unit, 1rem) * 0.875);
-		font-weight: 500;
-		color: var(--primary);
-		background: var(--background);
-		border: 1px solid var(--border);
-		border-radius: 0.375rem;
-		text-decoration: none;
-		transition: all 0.2s ease;
-	}
-
-	div :global(.image-error-link:hover) {
-		background: var(--muted);
-		border-color: var(--primary);
-	}
 	div :global(.table-block .table-actions) {
 		top: 0.9375rem !important;
 	}
