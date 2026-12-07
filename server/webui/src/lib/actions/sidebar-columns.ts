@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { parseCssDuration } from '$lib/motion/timing';
 import type { MotionPolicy } from '$lib/motion/types';
 
 interface SidebarColumnsOptions {
@@ -74,9 +75,10 @@ export function sidebarColumns(node: HTMLElement, initialOptions: SidebarColumns
 			capture();
 			return;
 		}
-		const duration = Number.parseFloat(
-			getComputedStyle(node).getPropertyValue('--llampart-sidebar-columns-duration')
-		);
+		const duration =
+			parseCssDuration(
+				getComputedStyle(node).getPropertyValue('--llampart-sidebar-columns-duration')
+			) ?? 0;
 		if (!duration) {
 			pending = false;
 			capture();

@@ -3,7 +3,7 @@ import { sidebarColumns } from '$lib/actions/sidebar-columns';
 
 vi.mock('svelte', () => ({ tick: () => Promise.resolve() }));
 
-function setup() {
+function setup(duration = '225ms') {
 	const calls: {
 		target: string;
 		frames: Keyframe[];
@@ -58,7 +58,7 @@ function setup() {
 	}
 	vi.stubGlobal('ResizeObserver', Observer);
 	vi.stubGlobal('MutationObserver', Observer);
-	vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '225ms' }));
+	vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => duration }));
 	const action = sidebarColumns(node as unknown as HTMLElement, { compact: false, open: true });
 	for (const [id, callback] of rafs) {
 		rafs.delete(id);
@@ -93,6 +93,17 @@ describe('column-only sidebar animation', () => {
 		]);
 		action.destroy();
 		expect(calls.every((c) => c.cancel.mock.calls.length === 1)).toBe(true);
+	});
+	it('reads the minified build notation of the duration token', async () => {
+		const { action, calls, layout } = setup('.225s');
+		action.update({ compact: true, open: true });
+		layout();
+		await Promise.resolve();
+		expect(calls.map((c) => c.timing)).toEqual([
+			{ duration: 225, easing: 'ease-out' },
+			{ duration: 225, easing: 'ease-out' }
+		]);
+		action.destroy();
 	});
 	it('does not apply column animations to hide or reopen, even when both states change together', async () => {
 		const { action, calls, layout } = setup();

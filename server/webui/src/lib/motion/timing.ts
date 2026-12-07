@@ -58,13 +58,17 @@ export const MOTION_EASING = {
 	'transition-easing': 'linear'
 } as const;
 
+/** CSS time in milliseconds; accepts both `225ms` and minified `.225s`. */
+export function parseCssDuration(value: string): number | undefined {
+	const match = /^(\d*\.?\d+)(ms|s)$/.exec(value.trim());
+	return match ? Number(match[1]) * (match[2] === 'ms' ? 1 : 1000) : undefined;
+}
+
 export function readMotionDuration(node: Element, token: MotionDurationToken): number {
 	const fallback = MOTION_DURATION[token];
 	const css = node.ownerDocument?.defaultView?.getComputedStyle(node);
-	const value = css?.getPropertyValue(`--llampart-motion-${token}`).trim();
-	if (!value) return fallback;
-	const match = /^(\d*\.?\d+)(ms|s)$/.exec(value);
-	return match ? Number(match[1]) * (match[2] === 'ms' ? 1 : 1000) : fallback;
+	const value = css?.getPropertyValue(`--llampart-motion-${token}`);
+	return parseCssDuration(value ?? '') ?? fallback;
 }
 
 export function readMotionEasing(node: Element, token: keyof typeof MOTION_EASING = 'easing') {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { readMotionDuration, readMotionEasing, revealOpacity } from '$lib/motion/timing';
+import {
+	parseCssDuration,
+	readMotionDuration,
+	readMotionEasing,
+	revealOpacity
+} from '$lib/motion/timing';
 
 function node(value: string) {
 	return {
@@ -22,6 +27,15 @@ describe('shared motion tokens', () => {
 			expect(readMotionDuration(node(value), 'conversation')).toBe(700);
 		}
 		expect(readMotionDuration(node(''), 'menu')).toBe(100);
+	});
+
+	it('parses CSS durations in both source and minified notation', () => {
+		expect(parseCssDuration('.225s')).toBe(225);
+		expect(parseCssDuration('0.225s')).toBe(225);
+		expect(parseCssDuration('225ms')).toBe(225);
+		expect(parseCssDuration('0s')).toBe(0);
+		expect(parseCssDuration('0ms')).toBe(0);
+		for (const value of ['', '-2ms', '300oops']) expect(parseCssDuration(value)).toBeUndefined();
 	});
 
 	it('uses the same CSS curve for HTML and live text', () => {
