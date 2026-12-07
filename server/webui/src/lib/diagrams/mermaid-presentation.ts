@@ -1,7 +1,7 @@
 import type { MermaidConfig } from 'mermaid';
 import { chartPalette } from '$lib/themes/frosted-glass/chart-palette';
 import { visualizationLabelSize } from '$lib/utils/visualization-typography';
-import { MAX_DIAGRAM_EDGES, MAX_DIAGRAM_SOURCE } from './mermaid-policy';
+import { MAX_DIAGRAM_EDGES, MAX_DIAGRAM_SOURCE, SVG_NS } from './mermaid-policy';
 
 export interface DiagramTypography {
 	family: string;
@@ -31,6 +31,117 @@ export function edgeLabelTypography(id: string, size: number): string {
 }
 
 const FLOWCHART_CORNER_RADIUS = 8;
+
+export const DIAGRAM_EDGE = {
+	colorMix: 60,
+	labelMix: 75,
+	width: 1.25,
+	markerScale: 0.75
+} as const;
+
+export const DIAGRAM_TERMINAL = {
+	fill: 'rgb(44 44 46)',
+	stroke: 'rgb(255 255 255 / 0.22)',
+	strokeWidth: '1px',
+	center: '#c7c7cc'
+} as const;
+
+export function diagramEdgeColor(font: DiagramTypography): string {
+	return `color-mix(in srgb, ${font.color} ${DIAGRAM_EDGE.colorMix}%, transparent)`;
+}
+
+/** UML arrowheads share native ELK docking points, not Mermaid's filled barb.
+ * Coincident directed ports get one physical marker with all logical sources. */
+export function stateArrowPresentation(svg: SVGSVGElement, font: DiagramTypography) {
+	const inverse = svg.getScreenCTM()?.inverse();
+	if (!inverse) return;
+	const nodes = new Map(
+		[...svg.querySelectorAll<SVGGElement>('[data-visual-node]')].map((node) => [
+			node.dataset.visualNode,
+			node
+		])
+	);
+	const stroke = DIAGRAM_EDGE.width;
+	const edgeColor = diagramEdgeColor(font);
+	const plans = [...svg.querySelectorAll<SVGPathElement>('path.transition[marker-end]')]
+		.map((path) => {
+			const length = path.getTotalLength();
+			const end = path.getPointAtLength(length);
+			const previous = path.getPointAtLength(Math.max(0, length - 0.01));
+			const matrix = path.getScreenCTM();
+			if (!matrix || !length) return undefined;
+			const tip = new DOMPoint(end.x, end.y).matrixTransform(matrix).matrixTransform(inverse);
+			const before = new DOMPoint(previous.x, previous.y)
+				.matrixTransform(matrix)
+				.matrixTransform(inverse);
+			const angle = Math.atan2(tip.y - before.y, tip.x - before.x);
+			const target = nodes.get(path.dataset.visualTo);
+			const shape = target?.querySelector<SVGElement>('[data-visual-fill]');
+			const border = shape ? parseFloat(getComputedStyle(shape).strokeWidth) / 2 || 0 : 0;
+			const key = JSON.stringify([
+				path.dataset.visualTo,
+				tip.x.toFixed(3),
+				tip.y.toFixed(3),
+				angle.toFixed(6)
+			]);
+			return { path, length, tip, angle, border, key };
+		})
+		.filter((plan) => plan !== undefined);
+	const defs = document.createElementNS(SVG_NS, 'defs');
+	const layer = document.createElementNS(SVG_NS, 'g');
+	layer.setAttribute('pointer-events', 'none');
+	const ports = new Map<string, { carrier: SVGPathElement; sources: Set<string> }>();
+	for (const { path, length, tip, angle, border, key } of plans) {
+		path.removeAttribute('marker-end');
+		// Native docking is on the outline centerline. End the painted round cap
+		// at the outside of its border, rather than drawing into a translucent node.
+		path.style.strokeDasharray = `${Math.max(0, length - border - stroke / 2)} ${length + 1}`;
+		path.style.strokeDashoffset = '0';
+		const existing = ports.get(key);
+		if (existing) {
+			if (path.dataset.visualFrom) existing.sources.add(path.dataset.visualFrom);
+			existing.carrier.dataset.visualSources = JSON.stringify([...existing.sources]);
+			continue;
+		}
+		const marker = document.createElementNS(SVG_NS, 'marker');
+		const markerId = `${svg.id}-open-state-${ports.size}`;
+		marker.setAttribute('id', markerId);
+		marker.setAttribute('viewBox', '-1 -4 8 8');
+		marker.setAttribute('markerWidth', '8');
+		marker.setAttribute('markerHeight', '8');
+		marker.setAttribute('markerUnits', 'userSpaceOnUse');
+		// The rounded V extends half a stroke beyond its mathematical vertex.
+		// Include that radius and the target's half-border in the reference point.
+		marker.setAttribute('refX', String(5 + stroke / 2 + border));
+		marker.setAttribute('refY', '0');
+		marker.setAttribute('orient', 'auto');
+		const v = document.createElementNS(SVG_NS, 'path');
+		v.setAttribute('d', 'M0,-2.5 L5,0 L0,2.5');
+		v.style.setProperty('fill', 'none', 'important');
+		v.style.setProperty('stroke', edgeColor, 'important');
+		v.style.setProperty('stroke-width', String(stroke), 'important');
+		v.style.strokeLinecap = 'round';
+		v.style.strokeLinejoin = 'round';
+		marker.append(v);
+		defs.append(marker);
+		const carrier = document.createElementNS(SVG_NS, 'path');
+		carrier.setAttribute(
+			'd',
+			`M${tip.x - Math.cos(angle)},${tip.y - Math.sin(angle)} L${tip.x},${tip.y}`
+		);
+		carrier.setAttribute('fill', 'none');
+		carrier.setAttribute('stroke', 'none');
+		carrier.setAttribute('marker-end', `url(#${markerId})`);
+		carrier.dataset.visualFrom = path.dataset.visualFrom;
+		carrier.dataset.visualTo = path.dataset.visualTo;
+		const sources = new Set(path.dataset.visualFrom ? [path.dataset.visualFrom] : []);
+		carrier.dataset.visualSources = JSON.stringify([...sources]);
+		ports.set(key, { carrier, sources });
+		layer.append(carrier);
+	}
+	svg.prepend(defs);
+	svg.append(layer);
+}
 
 /** Presentation only: preserve native group/node bounds and routing. Titles stay
  * horizontal in the user's face; align measured ink inside the frame. */
@@ -135,6 +246,7 @@ export function diagramConfig(
 	const ink = (i: number) => diagramInk(fill(i));
 	const unit = (multiple: number) => Math.ceil(font.size * multiple);
 	const ganttUnit = (multiple: number) => Math.ceil((font.labelSize ?? font.size) * multiple);
+	const edgeColor = diagramEdgeColor(font);
 	const variables: Record<string, string | number> = {
 		THEME_COLOR_LIMIT: colors.length,
 		fontFamily: font.family,
@@ -219,12 +331,14 @@ export function diagramConfig(
 		themeCSS: `text,tspan,.nodeLabel,.label{font-family:${font.family}!important;font-size:${font.size}px!important;font-weight:${font.weight}!important;font-style:${font.style}!important;font-synthesis:none;text-shadow:none}
 		.node rect{rx:${FLOWCHART_CORNER_RADIUS}px;ry:${FLOWCHART_CORNER_RADIUS}px;stroke-width:1px}
 		.node polygon,.node circle{stroke-width:1px}
+		[data-visual-fill]{fill-opacity:var(--llampart-chart-fill-opacity,1)!important}
 		.section-root rect,.section-root path{fill:${colors[0]}!important;stroke:none}
 		.section-root text,.section-root tspan{fill:${diagramInk(colors[0])}!important}
-		.edge[class*="edge-depth-"]{stroke-width:3px;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
-		.flowchart-link,.transition{stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}
+		.edge[class*="edge-depth-"]{stroke:${edgeColor}!important;stroke-width:${DIAGRAM_EDGE.width}px!important;stroke-linecap:round;stroke-linejoin:round;opacity:1}
+		.flowchart-link,.transition{stroke:${edgeColor}!important;stroke-width:${DIAGRAM_EDGE.width}px!important;stroke-linecap:round;stroke-linejoin:round}
+		marker.llampart-diagram-marker path,marker.llampart-diagram-marker polygon,marker.llampart-diagram-marker circle{fill:${edgeColor}!important;stroke:${edgeColor}!important;stroke-linecap:round;stroke-linejoin:round}
 		.edgeLabel .label rect.background,.edgeLabel .labelBkg,.edgeLabel rect{fill:transparent!important;stroke:none!important;opacity:0!important}
-		.edgeLabel text,.edgeLabel tspan{stroke:none!important;fill:${font.color}}
+		.edgeLabel text,.edgeLabel tspan{stroke:none!important;fill:color-mix(in srgb, ${font.color} ${DIAGRAM_EDGE.labelMix}%, transparent)!important}
 		.grid .tick line{stroke:${font.color};stroke-opacity:.1} .grid path{stroke-width:0}
 		.task{rx:5px;ry:5px;stroke-width:0}
 		.taskText{dominant-baseline:auto}
@@ -247,7 +361,7 @@ export function diagramConfig(
 			padding: unit(1.4),
 			diagramPadding: unit(1.5),
 			nodeSpacing: unit(3.5),
-			rankSpacing: unit(6),
+			rankSpacing: unit(4),
 			wrappingWidth: unit(15),
 			useMaxWidth: false
 		},
@@ -269,7 +383,7 @@ export function diagramConfig(
 			minNodeWidth: Math.max(120, unit(7)),
 			padding: unit(1.4),
 			nodeSpacing: unit(5),
-			rankSpacing: unit(6),
+			rankSpacing: unit(4),
 			noteMargin: unit(1.5),
 			radius: 8,
 			wrappingWidth: unit(15)

@@ -1,5 +1,5 @@
 import { chartPalette } from '$lib/themes/frosted-glass/chart-palette';
-import { diagramInk } from './mermaid-presentation';
+import { DIAGRAM_EDGE, DIAGRAM_TERMINAL, diagramInk } from './mermaid-presentation';
 
 export interface GroupNode {
 	id: string;
@@ -7,6 +7,75 @@ export interface GroupNode {
 	parentId?: string;
 	isGroup?: boolean;
 	shape?: string;
+}
+
+export interface DiagramGraph {
+	nodes: GroupNode[];
+	edges: { id: string; start: string; end: string }[];
+}
+
+/** Match the pinned renderer's native identities, never the displayed label.
+ * Shared ELK ports do not merge the identities of the individual edge paths. */
+export function diagramHoverTargets(svg: SVGSVGElement, renderId: string, graph: DiagramGraph) {
+	const rendered = [...svg.querySelectorAll<SVGGElement>('g.node')];
+	for (const node of graph.nodes) {
+		if (node.isGroup) continue;
+		const target = rendered.find(
+			(element) =>
+				element.id === `${renderId}-${node.domId}` ||
+				element.id === node.domId ||
+				element.getAttribute('data-id') === node.id
+		);
+		if (!target) continue;
+		target.dataset.visualNode = node.id;
+		if (node.shape === 'stateStart' || node.shape === 'stateEnd') {
+			// Paint the outer roughjs paths without changing terminal geometry.
+			const shapes = target.querySelectorAll<SVGElement>(
+				node.shape === 'stateStart' ? ':scope > circle' : ':scope > .outer-path > path'
+			);
+			for (const shape of shapes) {
+				shape.style.setProperty('fill', DIAGRAM_TERMINAL.fill, 'important');
+				shape.style.setProperty('stroke', DIAGRAM_TERMINAL.stroke, 'important');
+				shape.style.setProperty('stroke-width', DIAGRAM_TERMINAL.strokeWidth, 'important');
+			}
+			if (node.shape === 'stateEnd') {
+				for (const center of target.querySelectorAll<SVGElement>(':scope > .outer-path > g path')) {
+					center.style.setProperty('fill', DIAGRAM_TERMINAL.center, 'important');
+					center.style.setProperty('stroke', DIAGRAM_TERMINAL.center, 'important');
+				}
+			}
+		}
+	}
+	const edges = new Map(graph.edges.map((edge) => [edge.id, edge]));
+	for (const element of svg.querySelectorAll<SVGElement>('path[data-id],.edgeLabel [data-id]')) {
+		const edge = edges.get(element.getAttribute('data-id') || '');
+		if (!edge) continue;
+		const target = element.closest<SVGElement>('.edgeLabel') ?? element;
+		target.dataset.visualFrom = edge.start;
+		target.dataset.visualTo = edge.end;
+	}
+	for (const marker of svg.querySelectorAll('marker')) {
+		marker.classList.add('llampart-diagram-marker');
+		for (const name of ['markerWidth', 'markerHeight']) {
+			const size = Number(marker.getAttribute(name));
+			if (size > 0) marker.setAttribute(name, String(size * DIAGRAM_EDGE.markerScale));
+		}
+	}
+}
+
+/** Tag only data shapes: never text, group surfaces, edges or markers. */
+export function diagramFillTargets(svg: SVGSVGElement) {
+	const nodes = 'g.node,.mindmap-node';
+	const containers = `${nodes},g.cluster,g.statediagram-cluster`;
+	for (const node of svg.querySelectorAll(nodes)) {
+		if (node.matches('g.cluster,g.statediagram-cluster')) continue;
+		for (const shape of node.querySelectorAll<SVGElement>('rect,path,circle,ellipse,polygon')) {
+			if (shape.closest(containers) !== node || shape.closest('.label,.nodeLabel,.cluster-label'))
+				continue;
+			shape.dataset.visualFill = '';
+		}
+	}
+	for (const task of svg.querySelectorAll<SVGElement>('rect.task')) task.dataset.visualFill = '';
 }
 
 /** Explicit parser groups determine colors; diamonds use the adjacent palette

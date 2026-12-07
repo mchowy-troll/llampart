@@ -29,6 +29,7 @@
 	--llampart-motion-transition-easing: linear;
 	--llampart-motion-layout-min: 80ms;
 	--llampart-motion-menu: 100ms;
+	--llampart-chart-legend-off-opacity: 0.45;
 	/* 1080p stays at the 12px baseline; 2560 CSS px and above now cap at 90% of the previous 16px desktop maximum. */
 	--llampart-ui-scale-min-font-size: 12px;
 	--llampart-ui-scale-fluid-font-size: 0.5625vw;

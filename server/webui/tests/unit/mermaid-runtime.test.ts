@@ -57,6 +57,7 @@ beforeEach(() => {
 	);
 	mocks.verified.mockImplementation((svg) => ({
 		source: svg,
+		dataset: {},
 		viewBox: { baseVal: { x: 0, y: 0, width: 100, height: 100 } },
 		setAttribute: vi.fn(),
 		querySelector: () => null,
@@ -65,7 +66,7 @@ beforeEach(() => {
 	mocks.render.mockResolvedValue({ svg: '<svg/>' });
 	mocks.parse.mockResolvedValue({
 		db: {
-			getData: () => ({ nodes: [] }),
+			getData: () => ({ nodes: [], edges: [] }),
 			getSubGraphs: () => []
 		}
 	});

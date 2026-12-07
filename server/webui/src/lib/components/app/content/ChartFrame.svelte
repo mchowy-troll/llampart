@@ -2,6 +2,7 @@
 	import {
 		LineChart,
 		BarChart,
+		Bars,
 		AreaChart,
 		PieChart as DonutChart,
 		Spline,
@@ -19,7 +20,7 @@
 	import { tick, untrack } from 'svelte';
 	import ChartSlice from './ChartSlice.svelte';
 	import { donutTooltipValues } from '$lib/charts/chart-donut-tooltip';
-	import { chartPresentation } from '$lib/charts/chart-presentation';
+	import { chartPresentation, barGridMask } from '$lib/charts/chart-presentation';
 	import { chartAxisLayout, categoryAxis } from '$lib/charts/chart-axis-layout';
 	import {
 		STATIC_CHART_POINTS,
@@ -29,6 +30,7 @@
 	import { applyChartPalette } from '$lib/themes/frosted-glass/chart-surface';
 	import { curveMonotoneX, curveLinear } from 'd3-shape';
 	import { contentEntrance } from '$lib/motion/content-entrance';
+	import { visualizationFocus } from '$lib/motion/focus';
 	import { entryReady, getConversationEntry } from '$lib/motion/conversation-entry.svelte';
 	import { getMotionPolicy } from '$lib/motion/policy.svelte';
 	import { MOTION_DURATION, readMotionDuration } from '$lib/motion/timing';
@@ -195,7 +197,8 @@
 			key: entry.key,
 			label: entry.label,
 			value: (row: Record<string, string | number>) => row[entry.key],
-			color: entry.color
+			color: entry.color,
+			props: { 'data-visual-series': entry.key }
 		}))
 	);
 	const numericFormat = (value: number) => formatChartValue(spec, value, getInterfaceLanguage());
@@ -208,6 +211,16 @@
 				}).format(value)
 			: numericFormat(value);
 	let horizontal = $derived('orientation' in spec && spec.orientation === 'horizontal');
+	let entranceChart = $derived({
+		type: spec.type,
+		horizontal,
+		series: entries.map((entry) => entry.key),
+		values: Object.fromEntries(
+			'series' in spec
+				? entries.map((entry) => [entry.key, data.map((row) => Number(row[entry.key]))])
+				: []
+		)
+	});
 	let numericX = $derived('xKey' in spec && typeof spec.data[0][spec.xKey] === 'number');
 	// Categorical points sit at band centers. Nearest band-start lookup can
 	// select the adjacent category at that midpoint after font/margin changes.
@@ -398,6 +411,7 @@
 	this={embedded ? 'div' : 'figure'}
 	bind:this={frame}
 	use:chartTiming
+	use:visualizationFocus={{ policy: motionPolicy, kind: 'chart', disabled: exporting }}
 	use:entryReady={{ entry: previewMode ? undefined : conversationEntry, ready: contentReady }}
 	use:applyChartPalette={(styles) => {
 		paletteStyle = styles;
@@ -427,6 +441,7 @@
 		</div>{/if}
 	<div
 		bind:this={plot}
+		use:barGridMask={spec.type === 'bar'}
 		use:observePlot
 		class="chart-plot"
 		use:contentEntrance={{
@@ -436,8 +451,9 @@
 			visible: !previewMode,
 			kind: 'chart',
 			seen: entranceReceipts,
-			historical: conversationEntry?.suppress(historical) ?? historical,
-			insetSafe: true
+			historical: historical || (conversationEntry?.suppress(false) ?? false),
+			disabled: exporting,
+			chart: entranceChart
 		}}
 	>
 		{#if 'series' in spec}
@@ -455,10 +471,24 @@
 					rule={false}
 					bandPadding={0.3}
 					groupPadding={0.14}
-					highlight={exporting ? false : { area: true }}
+					highlight={false}
 					motion="none"
 					legend={false}
-				/>
+				>
+					{#snippet marks({ context })}
+						{#each context.series.visibleSeries as item (item.key)}
+							<g data-visual-series={item.key}>
+								<Bars
+									seriesKey={item.key}
+									x1={!horizontal ? () => item.key : undefined}
+									y1={horizontal ? () => item.key : undefined}
+									{...barProps.bars}
+									{...item.props}
+								/>
+							</g>
+						{/each}
+					{/snippet}
+				</BarChart>
 			{:else if spec.type === 'area'}
 				<AreaChart
 					{tooltipContext}
@@ -486,13 +516,15 @@
 									/></linearGradient
 								></defs
 							>
-							<Area seriesKey={item.key} {curve} fill={`url(#${gradientId(index)})`} />
-							<Spline class="chart-series-line" seriesKey={item.key} {curve} strokeWidth={2.25} />
-							{#if showStaticChartPoints(data.length)}<Points
-									seriesKey={item.key}
-									{...STATIC_CHART_POINTS}
-									fill={item.color}
-								/>{/if}
+							<g data-visual-series={item.key}>
+								<Area seriesKey={item.key} {curve} fill={`url(#${gradientId(index)})`} />
+								<Spline class="chart-series-line" seriesKey={item.key} {curve} strokeWidth={2.25} />
+								{#if showStaticChartPoints(data.length)}<Points
+										seriesKey={item.key}
+										{...STATIC_CHART_POINTS}
+										fill={item.color}
+									/>{/if}
+							</g>
 						{/each}
 					{/snippet}
 				</AreaChart>
@@ -512,12 +544,14 @@
 				>
 					{#snippet marks({ context })}
 						{#each context.series.visibleSeries as item (item.key)}
-							<Spline class="chart-series-line" seriesKey={item.key} {curve} strokeWidth={2.25} />
-							{#if showStaticChartPoints(data.length)}<Points
-									seriesKey={item.key}
-									{...STATIC_CHART_POINTS}
-									fill={item.color}
-								/>{/if}
+							<g data-visual-series={item.key}>
+								<Spline class="chart-series-line" seriesKey={item.key} {curve} strokeWidth={2.25} />
+								{#if showStaticChartPoints(data.length)}<Points
+										seriesKey={item.key}
+										{...STATIC_CHART_POINTS}
+										fill={item.color}
+									/>{/if}
+							</g>
 						{/each}
 					{/snippet}
 				</LineChart>
@@ -542,6 +576,7 @@
 						arcProps={props}
 						radius={Math.max(0, Math.min(context.width, context.height) / 2 - 8)}
 						active={context.tooltip.data === row}
+						seriesKey={String(row[spec.labelKey])}
 						{exporting}
 					/>
 				{/snippet}
@@ -553,6 +588,7 @@
 			<button
 				type="button"
 				aria-pressed={!hidden.includes(entry.key)}
+				data-visual-series={entry.key}
 				onclick={() => toggle(entry.key)}
 			>
 				<span class="chart-swatch" style:background={entry.color}></span><span>{entry.label}</span>
@@ -591,9 +627,7 @@
 	.chart-plot {
 		height: var(--llampart-chart-plot-height, 20rem);
 		min-width: 0;
-		/* Static visualization frame reserves >=4px around the whole plot.
-		   Translate only this ready, non-glass body, never the material/header.
-		   Tight tables/code/ShadowRoot diagrams retain their fade-only contract. */
+		/* Animate SVG marks only; keep the material/header and plot layout static. */
 		margin: max(4px, var(--llampart-visualization-body-space));
 		font-size: var(--llampart-visualization-label-size);
 	}
@@ -637,6 +671,11 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
+	.chart-plot :global(.lc-bars-bar),
+	.chart-plot :global(.chart-slice),
+	.chart-plot :global(.lc-area-path) {
+		fill-opacity: var(--llampart-chart-fill-opacity, 1);
+	}
 	.chart-exporting .chart-plot {
 		pointer-events: none;
 	}
@@ -665,7 +704,7 @@
 		padding: 0.2rem;
 	}
 	.chart-legend button[aria-pressed='false'] {
-		opacity: 0.45;
+		opacity: var(--llampart-chart-legend-off-opacity);
 		text-decoration: line-through;
 	}
 	.chart-legend button:focus-visible {

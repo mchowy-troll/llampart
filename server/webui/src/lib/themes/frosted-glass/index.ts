@@ -8,7 +8,12 @@ import {
 	getFrostedGlassWallpaper,
 	resolveCustomWallpaperDisplaySrc
 } from './wallpapers';
-import { GLASS_STYLE_PROPERTIES, resolveGlassMaterials } from './materials';
+import {
+	GLASS_STYLE_PROPERTIES,
+	VISUALIZATION_STYLE_PROPERTIES,
+	resolveGlassMaterials,
+	resolveVisualizationFill
+} from './materials';
 import { getCachedWallpaperAccent, prepareWallpaper } from './wallpaper-accent';
 import { WALLPAPER_PROPERTIES } from '$lib/motion/wallpaper';
 import { CHART_STYLE_PROPERTIES, resolveChartPalette } from './chart-palette';
@@ -30,6 +35,7 @@ export const frostedGlassTheme = {
 		...WALLPAPER_PROPERTIES,
 		'--llampart-frosted-glass-accent',
 		...CHART_STYLE_PROPERTIES,
+		...VISUALIZATION_STYLE_PROPERTIES,
 		...GLASS_STYLE_PROPERTIES
 	],
 	runtimeRefreshEvents: [CUSTOM_FROSTED_GLASS_WALLPAPER_EVENT, BUNDLED_WALLPAPER_CACHE_EVENT],
@@ -73,6 +79,7 @@ export const frostedGlassTheme = {
 			styles: {
 				...resolveChartPalette(),
 				...resolveGlassMaterials(config),
+				...resolveVisualizationFill(config),
 				'--llampart-frosted-glass-accent': accent,
 				'--llampart-theme-wallpaper': `url("${initialSrc}")`
 			}

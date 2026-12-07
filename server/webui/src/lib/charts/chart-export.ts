@@ -11,6 +11,13 @@ export async function chartSvg(frame: HTMLElement, plot: HTMLElement): Promise<s
 	const chart = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
 	if (chart.nodeName !== 'svg') throw new Error('Invalid rendered SVG');
 	chart.querySelectorAll('[class*="lc-highlight-"]').forEach((node) => node.remove());
+	for (const element of chart.querySelectorAll<SVGElement>('[data-visual-series]'))
+		element.style.opacity = '1';
+	for (const element of chart.querySelectorAll<SVGElement>('[data-visual-fill-hover]')) {
+		element.style.fillOpacity =
+			getComputedStyle(frame).getPropertyValue('--llampart-chart-fill-opacity').trim() || '1';
+		element.style.opacity = '1';
+	}
 	const width = Math.ceil(plot.clientWidth + 32);
 	const style = getComputedStyle(frame);
 	const svg = document.createElementNS(NS, 'svg');

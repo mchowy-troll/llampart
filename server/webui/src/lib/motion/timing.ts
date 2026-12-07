@@ -2,6 +2,28 @@
 export const MOTION_WORK_BUDGET = { clocks: 64, wrappers: 256 } as const;
 export const CONVERSATION_ENTRY = { safetyMs: 3000, marginRatio: 0.5 } as const;
 
+export const VISUALIZATION_ENTRY = {
+	bar: 1000,
+	categoryGap: 120,
+	seriesGap: 80,
+	line: 1200,
+	slice: 760,
+	sliceGap: 120,
+	point: 400,
+	fade: 760,
+	maximum: 2600,
+	markLimit: 60,
+	easing: 'cubic-bezier(.2,.8,.2,1)',
+	lineEasing: 'ease-out'
+} as const;
+
+export const VISUALIZATION_FOCUS = {
+	dim: 0.3,
+	nodeDim: 0.45,
+	mark: 0.9,
+	lift: 1.03
+} as const;
+
 /** CSS tokens own presentation; these defaults serve missing styles/terminal tests. */
 export const MOTION_DURATION = {
 	'text-reveal': 550,

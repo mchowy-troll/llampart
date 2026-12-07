@@ -64,4 +64,26 @@ export function resolveGlassMaterials(config: SettingsConfigType): Record<string
 	return styles;
 }
 
+const VISUALIZATION_FRAME_ALPHA = 0.11;
+const VISUALIZATION_FILL_ALPHA_BOOST = 0.2;
+
+/** Data fill is a visualization style, not a glass surface material.
+ * Reference the visualization frame material, with a 20 percentage-point boost. */
+export function resolveVisualizationFill(config: SettingsConfigType): Record<string, string> {
+	return {
+		'--llampart-chart-fill-opacity': String(
+			config.frostedGlassOpaque
+				? 1
+				: Math.min(
+						1,
+						materialAlpha(VISUALIZATION_FRAME_ALPHA, Number(config.frostedGlassMilkiness)) +
+							VISUALIZATION_FILL_ALPHA_BOOST
+					)
+		)
+	};
+}
+
 export const GLASS_STYLE_PROPERTIES = Object.keys(resolveGlassMaterials({} as SettingsConfigType));
+export const VISUALIZATION_STYLE_PROPERTIES = Object.keys(
+	resolveVisualizationFill({} as SettingsConfigType)
+);

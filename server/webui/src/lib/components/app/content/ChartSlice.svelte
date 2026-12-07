@@ -14,11 +14,13 @@
 		arcProps,
 		radius,
 		active,
+		seriesKey,
 		exporting
 	}: {
 		arcProps: ArcProps;
 		radius: number;
 		active: boolean;
+		seriesKey: string;
 		exporting: boolean;
 	} = $props();
 	const expansion = new Tween(0, {
@@ -31,11 +33,26 @@
 	});
 </script>
 
-<Arc
-	{...arcProps}
-	class="chart-slice"
-	outerRadius={radius + (exporting ? 0 : expansion.current)}
-	innerRadius={radius * 0.59}
-	motion="none"
-	opacity={1}
-/>
+<g data-visual-series={seriesKey}>
+	<g data-visual-entry>
+		<Arc
+			{...arcProps}
+			class="chart-slice"
+			stroke="none"
+			outerRadius={radius + (exporting ? 0 : expansion.current)}
+			innerRadius={radius * 0.59}
+			motion="none"
+			opacity={1}
+		/>
+		<g pointer-events="none">
+			<Arc
+				{...arcProps}
+				fill="none"
+				outerRadius={radius + (exporting ? 0 : expansion.current)}
+				innerRadius={radius * 0.59}
+				motion="none"
+				opacity={1}
+			/>
+		</g>
+	</g>
+</g>

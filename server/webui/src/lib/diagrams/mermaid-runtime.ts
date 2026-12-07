@@ -12,6 +12,7 @@ import {
 	finishMindmapPresentation,
 	flowchartSectionPresentation,
 	stateSectionPresentation,
+	stateArrowPresentation,
 	edgeLabelTypography,
 	type DiagramTypography
 } from './mermaid-presentation';
@@ -22,9 +23,16 @@ import {
 	spaceGanttLabels,
 	type ScheduleTask
 } from './gantt-layout';
-import { diagramGroupColors, paintDiagramGroups, type GroupNode } from './diagram-groups';
+import {
+	diagramGroupColors,
+	paintDiagramGroups,
+	diagramHoverTargets,
+	diagramFillTargets,
+	type DiagramGraph
+} from './diagram-groups';
 import { spaceEdgeLabels } from './edge-label-layout';
 import { MINDMAP_LAYOUT } from './mindmap-layout';
+import { createGridMask } from '$lib/visualizations/grid-mask';
 
 let engine: Promise<typeof import('mermaid')> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
@@ -101,6 +109,7 @@ export function renderDiagram(
 				const measure = (text: string) => context.measureText(text).width;
 				let input = source;
 				let groupColors = new Map<string, string>();
+				let graph: DiagramGraph | undefined;
 				{
 					// Validate original syntax before any render-local presentation edits.
 					stage = 'diagram.syntax';
@@ -128,19 +137,21 @@ export function renderDiagram(
 						stage = 'diagram.render';
 					} else if (type === 'flowchart') {
 						const db = diagram.db as unknown as {
-							getData(): { nodes: GroupNode[] };
+							getData(): DiagramGraph;
 							getSubGraphs(): { id: string }[];
 						};
 						const order = db.getSubGraphs().map((group) => group.id);
-						groupColors = diagramGroupColors(db.getData().nodes, order);
+						graph = db.getData();
+						groupColors = diagramGroupColors(graph.nodes, order);
 					} else if (type === 'stateDiagram-v2') {
 						const db = diagram.db as unknown as {
 							extract(doc: unknown): void;
 							getRootDocV2(): unknown;
-							getData(): { nodes: GroupNode[] };
+							getData(): DiagramGraph;
 						};
 						db.extract(db.getRootDocV2());
-						groupColors = diagramGroupColors(db.getData().nodes);
+						graph = db.getData();
+						groupColors = diagramGroupColors(graph.nodes);
 					}
 				}
 				signal.throwIfAborted();
@@ -151,15 +162,31 @@ export function renderDiagram(
 				const safe = verifiedDiagramSvg(svg);
 				stage = 'diagram.render';
 				if (groupColors.size) paintDiagramGroups(safe, id, groupColors);
+				if (graph) diagramHoverTargets(safe, id, graph);
+				diagramFillTargets(safe);
+				if (type === 'mindmap') {
+					for (const node of safe.querySelectorAll<SVGGElement>('.mindmap-node'))
+						node.dataset.visualNode = node.id;
+				}
+				safe.dataset.visualLift = String(!!graph);
 				host.replaceChildren(safe);
 				if (type === 'flowchart') flowchartSectionPresentation(safe, font);
 				if (type === 'mindmap') finishMindmapPresentation(safe);
-				if (type === 'gantt') spaceGanttLabels(safe, font.size, availableWidth);
+				if (type === 'gantt') {
+					spaceGanttLabels(safe, font.size, availableWidth);
+					const tasks = [...safe.querySelectorAll<SVGGraphicsElement>('rect.task')];
+					// Measure every axis before writing; static masks travel with the SVG.
+					const masks = [...safe.querySelectorAll<SVGGElement>('g.grid')].map((grid) =>
+						createGridMask({ computedGeometry: true }).measure(safe, grid, tasks)
+					);
+					for (const apply of masks) apply?.();
+				}
 				if (type === 'stateDiagram-v2') {
 					await document.fonts.load(`${font.style} 700 ${font.size}px ${font.family}`, source);
 					signal.throwIfAborted();
 					centerStateLabels(safe);
 					stateSectionPresentation(safe, font);
+					stateArrowPresentation(safe, font);
 				}
 				if (type === 'flowchart' || type === 'stateDiagram-v2') {
 					safe

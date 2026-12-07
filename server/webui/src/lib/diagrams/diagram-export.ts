@@ -14,6 +14,11 @@ export function pngDimensions(width: number, height: number) {
 
 export async function diagramSvg(source: string, frame: HTMLElement): Promise<string> {
 	const svg = verifiedDiagramSvg(source);
+	// Serialize the current theme coefficient, not a snapshot of hovered DOM.
+	const fill = getComputedStyle(frame).getPropertyValue('--llampart-chart-fill-opacity').trim();
+	const opacity = fill && Number.isFinite(Number(fill)) ? Number(fill) : 1;
+	for (const shape of svg.querySelectorAll<SVGElement>('[data-visual-fill]'))
+		shape.style.setProperty('fill-opacity', String(Math.max(0, Math.min(1, opacity))), 'important');
 	svg.setAttribute(
 		'lang',
 		frame.closest('[lang]')?.getAttribute('lang') || document.documentElement.lang
