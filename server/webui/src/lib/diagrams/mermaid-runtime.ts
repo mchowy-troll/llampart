@@ -31,6 +31,7 @@ import {
 	type DiagramGraph
 } from './diagram-groups';
 import { spaceEdgeLabels } from './edge-label-layout';
+import { straightenDiagramEdges } from './edge-straightening';
 import { MINDMAP_LAYOUT } from './mindmap-layout';
 import { createGridMask } from '$lib/visualizations/grid-mask';
 
@@ -170,7 +171,10 @@ export function renderDiagram(
 				}
 				safe.dataset.visualLift = String(!!graph);
 				host.replaceChildren(safe);
-				if (type === 'flowchart') flowchartSectionPresentation(safe, font);
+				if (type === 'flowchart') {
+					flowchartSectionPresentation(safe, font);
+					straightenDiagramEdges(safe);
+				}
 				if (type === 'mindmap') finishMindmapPresentation(safe);
 				if (type === 'gantt') {
 					spaceGanttLabels(safe, font.size, availableWidth);
@@ -186,6 +190,7 @@ export function renderDiagram(
 					signal.throwIfAborted();
 					centerStateLabels(safe);
 					stateSectionPresentation(safe, font);
+					straightenDiagramEdges(safe);
 					stateArrowPresentation(safe, font);
 				}
 				if (type === 'flowchart' || type === 'stateDiagram-v2') {

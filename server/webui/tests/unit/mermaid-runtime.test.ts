@@ -23,6 +23,7 @@ vi.mock('$lib/diagrams/mermaid-policy', async (original) => ({
 	verifiedDiagramSvg: mocks.verified
 }));
 vi.mock('$lib/diagrams/edge-label-layout', () => ({ spaceEdgeLabels: mocks.spaceEdges }));
+vi.mock('$lib/diagrams/edge-straightening', () => ({ straightenDiagramEdges: vi.fn() }));
 const font = { family: 'Local Face', size: 16, weight: '400', style: 'normal', color: '#111' };
 function deferred<T>() {
 	let resolve!: (value: T) => void;

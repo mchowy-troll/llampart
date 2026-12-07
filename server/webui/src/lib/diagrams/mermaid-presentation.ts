@@ -39,6 +39,17 @@ export const DIAGRAM_EDGE = {
 	markerScale: 0.75
 } as const;
 
+/** Post-layout edge straightening, in px (`edge-straightening.ts`): nodes within
+ * `columnTolerance` of a shared axis are aligned, steps shorter than
+ * `jogTolerance` are removed. A moved node keeps `clearance` from neighbours it
+ * approaches; ports stay `portClearance` apart. */
+export const DIAGRAM_STRAIGHTEN = {
+	columnTolerance: 10,
+	jogTolerance: 16,
+	clearance: 24,
+	portClearance: 8
+} as const;
+
 export const DIAGRAM_TERMINAL = {
 	fill: 'rgb(44 44 46)',
 	stroke: 'rgb(255 255 255 / 0.22)',
